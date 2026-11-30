@@ -530,8 +530,6 @@ Object.defineProperty(window, "localStorage", { value: localStorageMock, writabl
 beforeEach(() => {
   vi.restoreAllMocks();
   localStorageMock.clear();
-  // Dismiss cookie consent banner so it doesn't cover UI elements
-  localStorageMock.setItem("jira-ui-cookie-consent", "accepted");
   setupFetchMock();
 });
 
