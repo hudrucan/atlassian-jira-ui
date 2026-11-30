@@ -73,7 +73,8 @@ export function BoardCell({ id, colIndex, children }: { id: string; colIndex: nu
   return (
     <div
       ref={setNodeRef}
-      className={`min-h-16 space-y-2 rounded-lg bg-zinc-950/50 p-2 transition-colors ${isOver ? "ring-2 ring-blue-500/30 bg-blue-950/20" : ""}`}
+      // No horizontal padding: cards line up with the column header above.
+      className={`min-h-16 space-y-2 rounded-lg bg-zinc-950/50 py-2 transition-colors ${isOver ? "ring-2 ring-blue-500/30 bg-blue-950/20" : ""}`}
       data-testid="board-cell"
     >
       {children}
@@ -180,7 +181,7 @@ export function JiraBoardView({ project, filters, onIssuesLoaded, onSelectIssue,
       onDragEnd={handleDragEnd}
       onDragCancel={() => setActiveIssue(null)}
     >
-      <div className="p-3" data-testid="jira-board">
+      <div className="px-4 py-3 sm:px-6" data-testid="jira-board">
         {/* Controls */}
         <div className="mb-3 flex flex-wrap items-center gap-2 text-xs">
           {boards.length > 1 ? (

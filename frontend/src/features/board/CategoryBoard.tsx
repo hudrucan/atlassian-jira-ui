@@ -315,7 +315,7 @@ export function CategoryBoardView({
       onDragStart={handleDragStart}
       onDragEnd={handleDragEnd}
     >
-      <div className="p-3">
+      <div className="px-4 py-3 sm:px-6">
         {/* Warning banner for large projects */}
         {showLargeProjectWarning && (
           <div className="mb-3 rounded-lg border border-amber-800 bg-amber-950/40 px-4 py-2.5 text-sm text-amber-300 flex items-center gap-2" data-testid="board-large-warning">
