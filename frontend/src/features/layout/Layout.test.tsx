@@ -2,7 +2,6 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import App from "../../App";
-import { localStorageMock } from "../../test/localStorage";
 import { createWrapper } from "../../test/utils";
 
 describe("Feature: Escape closes the issue panel", () => {
@@ -203,24 +202,6 @@ describe("Feature: Sidebar navigation (13.2)", () => {
 
       expect(screen.getByText("Projects")).toBeInTheDocument();
       expect(screen.getByText("My Project")).toBeInTheDocument();
-    });
-  });
-
-  describe("Scenario: Sidebar shows saved filters", () => {
-    it("Given saved filters exist, when the sidebar is opened, then the saved filters section is shown", async () => {
-      localStorageMock.setItem("jira-ui-saved-filters", JSON.stringify([
-        { id: "1", name: "My Sidebar Filter", project: "PROJ", filters: { status: "To Do", type: "", assignee: "" } },
-      ]));
-
-      render(<App />, { wrapper: createWrapper() });
-      await screen.findByText("Taskara");
-
-      const user = userEvent.setup();
-      await user.click(screen.getByLabelText("Toggle sidebar"));
-
-      const sidebar = screen.getByRole("navigation", { name: "Sidebar navigation" });
-      expect(within(sidebar).getByText("Saved Filters")).toBeInTheDocument();
-      expect(within(sidebar).getByText("My Sidebar Filter")).toBeInTheDocument();
     });
   });
 

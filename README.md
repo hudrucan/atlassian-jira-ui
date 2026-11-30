@@ -16,7 +16,7 @@ One `uvicorn` process serves the FastAPI backend and the built React frontend on
   hidden, Done limited to the last 14 days), swimlanes by epic/parent, assignee or
   priority; drag-and-drop uses the transition that lands in the target column.
 - **List** — sortable, single-line table; filters for type, status and assignee
-  (incl. *Me* / *Unassigned*); saved filters; view and filters survive a refresh.
+  (incl. *Me* / *Unassigned*); view and filters survive a refresh.
 - **Issue panel** — description and comments with a rich-text editor that keeps
   mentions, images and tables intact; `@` mentions with suggestions; threaded replies;
   paste, drop or pick files to attach (embedded so they render in Jira too);

@@ -11,7 +11,6 @@ import { CreateIssueModal } from "./features/create/CreateIssueModal";
 import { CreateProjectModal } from "./features/create/CreateProjectModal";
 import { DashboardPage } from "./features/dashboard/DashboardPage";
 import { FilterBar } from "./features/filters/FilterBar";
-import { SavedFiltersDropdown, loadSavedFilters, persistSavedFilters } from "./features/filters/SavedFilters";
 import { IssueDetailPanel } from "./features/issue/IssueDetailPanel";
 import { Breadcrumbs } from "./features/layout/Breadcrumbs";
 import { OfflineIndicator } from "./features/layout/OfflineIndicator";
@@ -30,7 +29,7 @@ import { isFilters, isString, usePersistentState } from "./lib/storage";
 import { useRouteSync } from "./lib/router";
 import { LinkRouterContext, type InternalTarget } from "./lib/links";
 import { ConfluenceView } from "./features/confluence/ConfluenceView";
-import type { Filters, Issue, SavedFilter, View } from "./types";
+import type { Filters, Issue, View } from "./types";
 
 /** Header controls share one height so the row lines up. */
 const HEADER_BTN = "flex h-[30px] shrink-0 items-center rounded-md transition-colors cursor-pointer";
@@ -72,7 +71,6 @@ export default function App() {
   const [showCreateProjectModal, setShowCreateProjectModal] = useState(false);
   const [showCreateMenu, setShowCreateMenu] = useState(false);
   const [selectedIssueIds, setSelectedIssueIds] = useState<Set<string>>(new Set());
-  const [savedFilters, setSavedFilters] = useState<SavedFilter[]>(loadSavedFilters);
   const createMenuRef = useRef<HTMLDivElement>(null);
 
   // Open Confluence page (read-only view); lives in the URL like the open issue.
@@ -116,45 +114,6 @@ export default function App() {
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
   }, [showCreateMenu]);
-
-  const hasActiveFilters = !!(project || filters.status || filters.type || filters.assignee);
-
-  const handleSaveFilter = useCallback(() => {
-    const name = prompt("Name for this filter:");
-    if (!name?.trim()) return;
-    const newFilter: SavedFilter = {
-      id: Date.now().toString(),
-      name: name.trim(),
-      project,
-      filters: { ...filters },
-    };
-    setSavedFilters((prev) => {
-      const updated = [...prev, newFilter];
-      persistSavedFilters(updated);
-      return updated;
-    });
-  }, [project, filters]);
-
-  const handleApplySavedFilter = useCallback((sf: SavedFilter) => {
-    setProject(sf.project);
-    setFilters(sf.filters);
-  }, []);
-
-  const handleRenameSavedFilter = useCallback((id: string, newName: string) => {
-    setSavedFilters((prev) => {
-      const updated = prev.map((sf) => (sf.id === id ? { ...sf, name: newName } : sf));
-      persistSavedFilters(updated);
-      return updated;
-    });
-  }, []);
-
-  const handleDeleteSavedFilter = useCallback((id: string) => {
-    setSavedFilters((prev) => {
-      const updated = prev.filter((sf) => sf.id !== id);
-      persistSavedFilters(updated);
-      return updated;
-    });
-  }, []);
 
   // Jira connection (host for "open in Jira" links; whether the API token is configured)
   // A failed request means the backend isn't up (yet) — not that Jira is unconfigured.
@@ -366,14 +325,6 @@ export default function App() {
               className={FILTER_SLOT_CLASS}
             />
             <FilterBar filters={filters} onChange={setFilters} issues={issuesForFilters} />
-            <SavedFiltersDropdown
-              savedFilters={savedFilters}
-              onApply={handleApplySavedFilter}
-              onSave={handleSaveFilter}
-              onRename={handleRenameSavedFilter}
-              onDelete={handleDeleteSavedFilter}
-              hasActiveFilters={hasActiveFilters}
-            />
           </div>
         )}
       </header>
@@ -389,8 +340,6 @@ export default function App() {
           projects={projects}
           currentProject={project}
           onSelectProject={setProject}
-          savedFilters={savedFilters}
-          onApplySavedFilter={handleApplySavedFilter}
           view={view}
           onSetView={setView}
         />

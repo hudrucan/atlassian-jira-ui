@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { Icon } from "../../components/ui/Icon";
 import type { IconName } from "../../components/ui/Icon";
 import { ProjectAvatar, ProjectSearchInput, useProjectPicker } from "../projects/ProjectPicker";
-import type { SavedFilter, View } from "../../types";
+import type { View } from "../../types";
 
 /* ── Sidebar Navigation (13.2) ── */
 
@@ -12,8 +12,6 @@ export function Sidebar({
   projects,
   currentProject,
   onSelectProject,
-  savedFilters,
-  onApplySavedFilter,
   view,
   onSetView,
 }: {
@@ -22,8 +20,6 @@ export function Sidebar({
   projects: { key: string; name: string; id: string; avatarUrl?: string }[] | undefined;
   currentProject: string;
   onSelectProject: (key: string) => void;
-  savedFilters: SavedFilter[];
-  onApplySavedFilter: (sf: SavedFilter) => void;
   view: View;
   onSetView: (v: View) => void;
 }) {
@@ -149,22 +145,6 @@ export function Sidebar({
             {picker.pending && <p className="px-2 py-1.5 text-xs text-zinc-600">{picker.query.trim() ? "Searching…" : "Loading…"}</p>}
           </div>
 
-          {/* Saved Filters */}
-          {savedFilters.length > 0 && (
-            <div className="border-t border-zinc-800 px-3 py-3">
-              <p className="mb-2 px-1 text-xs font-medium uppercase tracking-wider text-zinc-500">Saved Filters</p>
-              {savedFilters.map((sf) => (
-                <button
-                  key={sf.id}
-                  onClick={() => { onApplySavedFilter(sf); onSetView("list"); onClose(); }}
-                  className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-200 cursor-pointer"
-                >
-                  <span aria-hidden="true">\u2605</span>
-                  {sf.name}
-                </button>
-              ))}
-            </div>
-          )}
         </div>
       </aside>
     </>

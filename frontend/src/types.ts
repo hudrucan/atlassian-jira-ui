@@ -120,13 +120,6 @@ export interface Filters {
   assignee: string;
 }
 
-export interface SavedFilter {
-  id: string;
-  name: string;
-  project: string;
-  filters: Filters;
-}
-
 /* ── Board View (Kanban) ── */
 
 export type StatusCategory = "new" | "indeterminate" | "done";

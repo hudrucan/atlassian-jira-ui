@@ -8,7 +8,7 @@ import { useJiraHost } from "../../lib/jira";
 
 export const FEATURE_GROUPS: { icon: IconName; title: string; description: string }[] = [
   { icon: "board", title: "Board", description: "Your team's real Jira board columns, swimlanes, and drag-and-drop that uses the right transition." },
-  { icon: "list", title: "List", description: "Sortable single-line table with type, status and assignee filters (incl. Me / Unassigned) and saved filters." },
+  { icon: "list", title: "List", description: "Sortable single-line table with type, status and assignee filters (incl. Me / Unassigned)." },
   { icon: "file-text", title: "Issue panel", description: "Lossless rich-text editing, comments with threaded replies and @mentions, attachments, parent/children and links." },
   { icon: "home", title: "Home", description: "Your recent issues and Confluence pages, active sprints of the selected project and recent projects with search." },
   { icon: "file-text", title: "Confluence", description: "Read-only: recently viewed pages, search and a page reader; Jira ↔ Confluence links open in-app." },
