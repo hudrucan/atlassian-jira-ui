@@ -1,0 +1,178 @@
+import { useEffect, useRef, useState } from "react";
+
+/** Width behaviour of a filter dropdown in the header row: share the row below lg, natural width above. */
+export const FILTER_SLOT_CLASS = "min-w-0 flex-1 lg:flex-none";
+
+export const FILTER_SELECT_CLASS =
+  "w-full lg:w-auto rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-sm text-zinc-200 focus:border-blue-500 focus:outline-none";
+
+/* ── SearchableSelect ─────────────────────────────────────────────── */
+export function SearchableSelect({
+  value,
+  onChange,
+  options,
+  placeholder = "Select...",
+  className = "",
+  ariaLabel,
+  disabled = false,
+  id,
+  autoOpen = false,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  options: { value: string; label: string }[];
+  placeholder?: string;
+  className?: string;
+  ariaLabel?: string;
+  disabled?: boolean;
+  id?: string;
+  autoOpen?: boolean;
+}) {
+  const [open, setOpen] = useState(autoOpen);
+  const [search, setSearch] = useState("");
+  const containerRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const [highlightIdx, setHighlightIdx] = useState(-1);
+
+  const filtered = search
+    ? options.filter((o) => o.label.toLowerCase().includes(search.toLowerCase()))
+    : options;
+
+  // Close on outside click
+  useEffect(() => {
+    if (!open) return;
+    const handler = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+        setSearch("");
+      }
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [open]);
+
+  // Scroll highlighted item into view
+  useEffect(() => {
+    if (highlightIdx >= 0 && listRef.current) {
+      const item = listRef.current.children[highlightIdx] as HTMLElement | undefined;
+      item?.scrollIntoView({ block: "nearest" });
+    }
+  }, [highlightIdx]);
+
+  const selectedLabel = value
+    ? options.find((o) => o.value === value)?.label || value
+    : placeholder;
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (!open) {
+      if (e.key === "ArrowDown" || e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        setOpen(true);
+        setTimeout(() => inputRef.current?.focus(), 0);
+      }
+      return;
+    }
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setHighlightIdx((i) => Math.min(i + 1, filtered.length - 1));
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setHighlightIdx((i) => Math.max(i - 1, 0));
+    } else if (e.key === "Enter" && highlightIdx >= 0 && filtered[highlightIdx]) {
+      e.preventDefault();
+      onChange(filtered[highlightIdx].value);
+      setOpen(false);
+      setSearch("");
+      setHighlightIdx(-1);
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      setOpen(false);
+      setSearch("");
+      setHighlightIdx(-1);
+    }
+  };
+
+  const selectOption = (val: string) => {
+    onChange(val);
+    setOpen(false);
+    setSearch("");
+    setHighlightIdx(-1);
+  };
+
+  return (
+    <div ref={containerRef} className={`relative ${className}`} onKeyDown={handleKeyDown}>
+      <button
+        type="button"
+        id={id}
+        aria-label={ariaLabel}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        disabled={disabled}
+        onClick={() => {
+          if (!disabled) {
+            setOpen(!open);
+            if (!open) setTimeout(() => inputRef.current?.focus(), 0);
+          }
+        }}
+        className={`${FILTER_SELECT_CLASS} ${className.includes("w-full") ? "w-full" : "w-full lg:w-auto"} flex items-center justify-between gap-1 text-left ${disabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}
+      >
+        <span className={`min-w-0 truncate ${value ? "text-zinc-200" : "text-zinc-400"}`} title={selectedLabel}>{selectedLabel}</span>
+        <svg className="h-3.5 w-3.5 text-zinc-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={open ? "M18 15l-6-6-6 6" : "M6 9l6 6 6-6"} />
+        </svg>
+      </button>
+      {open && (
+        <div className="absolute z-50 mt-1 w-full min-w-[200px] rounded-md border border-zinc-700 bg-zinc-900 shadow-lg">
+          <div className="p-1.5">
+            <input
+              ref={inputRef}
+              type="text"
+              value={search}
+              onChange={(e) => { setSearch(e.target.value); setHighlightIdx(0); }}
+              placeholder="Search..."
+              className="w-full rounded border border-zinc-600 bg-zinc-800 px-2 py-1 text-sm text-zinc-200 placeholder-zinc-500 focus:border-blue-500 focus:outline-none"
+              aria-label="Search options"
+            />
+          </div>
+          <ul
+            ref={listRef}
+            role="listbox"
+            className="max-h-60 overflow-y-auto py-1"
+          >
+            <li
+              role="option"
+              aria-selected={value === ""}
+              onClick={() => selectOption("")}
+              className={`cursor-pointer px-3 py-1.5 text-sm ${
+                value === "" ? "bg-blue-600 text-white" : "text-zinc-300 hover:bg-zinc-800"
+              }`}
+            >
+              {placeholder}
+            </li>
+            {filtered.map((o, i) => (
+              <li
+                key={o.value}
+                role="option"
+                aria-selected={o.value === value}
+                onClick={() => selectOption(o.value)}
+                className={`cursor-pointer px-3 py-1.5 text-sm ${
+                  o.value === value
+                    ? "bg-blue-600 text-white"
+                    : i === highlightIdx
+                      ? "bg-zinc-800 text-zinc-200"
+                      : "text-zinc-300 hover:bg-zinc-800"
+                }`}
+              >
+                {o.label}
+              </li>
+            ))}
+            {filtered.length === 0 && (
+              <li className="px-3 py-2 text-sm text-zinc-500 italic">No matches</li>
+            )}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}

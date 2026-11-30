@@ -9,14 +9,17 @@ See README.md for setup and day-to-day commands.
   mounts the built SPA (`app/spa.py`). Jira calls go through `app/deps.py` (`authed_jira_request`,
   `authed_jira_stream`, `resolve_fresh_auth`) → `app/jira_client.py`.
 - `frontend/` — React 19 + Vite + Tailwind 4 + TanStack Query + TipTap. Built to `frontend/dist`,
-  served by the backend on :5173.
+  served by the backend on :5173. `src/App.tsx` is only the shell; code lives in `src/types.ts`,
+  `src/lib/` (api, storage, offline, hooks), `src/components/ui/`, `src/components/editor/` (ADF,
+  TipTap editor) and `src/features/<area>/`. Specs sit next to their feature (`*.test.tsx`) and
+  render `<App />`; shared setup/fixtures/fetch mock/helpers are in `src/test/`.
 - `scripts/start-local.sh`, `scripts/install-launch-agent.sh` — run natively / LaunchAgent `local.taskara`.
 
 ## Commands
 
 ```bash
 cd backend && .venv/bin/python -m pytest tests/ -q        # backend tests
-cd frontend && npx tsc --noEmit && npm test               # typecheck + unit tests
+cd frontend && npm run typecheck && npm test             # typecheck (app + specs) + unit tests
 cd frontend && npm run build                              # rebuild the served frontend
 launchctl kickstart -k gui/$(id -u)/local.taskara         # restart backend after Python changes
 ```
@@ -26,7 +29,8 @@ launchctl kickstart -k gui/$(id -u)/local.taskara         # restart backend afte
 - Conventional commits (`feat:`, `fix:`, `chore:`, `style:`). Commit locally after each finished
   part; this fork is never pushed.
 - Tests: BDD-style names ("Given … then …"). Backend mocks Jira by patching
-  `app.routers.<module>.authed_jira_request`; frontend mocks `global.fetch` (`setupFetchMock`).
+  `app.routers.<module>.authed_jira_request`; frontend mocks `globalThis.fetch` (`setupFetchMock`),
+  read calls with `fetchCalls()` / `fetchMock()` from `src/test/utils`.
 - User input that reaches JQL must go through `jql_str` / `assignee_jql` (`routers/issues.py`).
 - Attachment bytes are proxied; only passive types render inline (`routers/attachments.py`).
 - Rich text: ADF ↔ TipTap conversion keeps unsupported nodes as preserved atoms — never drop

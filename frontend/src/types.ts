@@ -1,0 +1,128 @@
+export type View = "dashboard" | "board" | "list" | "detail" | "sprint" | "about" | "settings";
+
+/** Compact reference to another issue: parent, child or linked issue. */
+export interface RelatedIssue {
+  key: string;
+  summary: string;
+  status: { name: string; category: string };
+  type: { name: string; iconUrl: string };
+}
+
+export interface Issue {
+  id: string;
+  key: string;
+  summary: string;
+  status: { id?: string; name: string; category: string };
+  parent?: RelatedIssue | null;
+  priority: { name: string; iconUrl: string };
+  assignee: { accountId: string; displayName: string; avatarUrl: string } | null;
+  type: { name: string; iconUrl: string };
+  updated: string;
+}
+
+export interface TimeTracking {
+  originalEstimate: string;
+  remainingEstimate: string;
+  timeSpent: string;
+  originalEstimateSeconds: number;
+  remainingEstimateSeconds: number;
+  timeSpentSeconds: number;
+}
+
+export interface WorklogEntry {
+  id: string;
+  timeSpent: string;
+  timeSpentSeconds: number;
+  comment: string;
+  created: string;
+  updated: string;
+  author: { accountId: string; displayName: string; avatarUrl: string };
+}
+
+export interface IssueDetail extends Issue {
+  description: string;
+  descriptionAdf: AdfNode | null;
+  reporter: { accountId: string; displayName: string; avatarUrl: string } | null;
+  project: { key: string; name: string };
+  labels: string[];
+  created: string;
+  dueDate: string | null;
+  transitions: { id: string; name: string; toStatusId?: string }[];
+  timeTracking?: TimeTracking;
+  attachments?: Attachment[];
+  commentCount?: number;
+  links?: { id: string; relation: string; issue: RelatedIssue }[];
+}
+
+export type JiraUser = { accountId: string; displayName: string; avatarUrl: string };
+
+export interface Attachment {
+  id: string;
+  filename: string;
+  mimeType: string;
+  size: number;
+  created: string | null;
+  author: JiraUser | null;
+  hasThumbnail: boolean;
+}
+
+export interface IssueComment {
+  id: string;
+  author: JiraUser | null;
+  updateAuthor: JiraUser | null;
+  bodyAdf: AdfNode | null;
+  created: string | null;
+  updated: string | null;
+  visibility: { type: string; value: string } | null;
+  jsdPublic: boolean;
+  parentId?: string | null;
+}
+
+export interface CommentPage {
+  comments: IssueComment[];
+  total: number;
+  startAt: number;
+}
+
+export interface JiraPriority {
+  id: string;
+  name: string;
+  iconUrl: string;
+}
+
+export interface ProjectMember {
+  accountId: string;
+  displayName: string;
+  avatarUrl: string;
+  active: boolean;
+}
+
+export interface AdfNode {
+  type: string;
+  version?: number;
+  content?: AdfNode[];
+  text?: string;
+  attrs?: Record<string, unknown>;
+  marks?: { type: string; attrs?: Record<string, unknown> }[];
+}
+
+export type SortField = "key" | "type" | "summary" | "status" | "priority" | "assignee" | "updated";
+
+export type SortOrder = "ASC" | "DESC";
+
+export interface Filters {
+  status: string;
+  type: string;
+  assignee: string;
+}
+
+export interface SavedFilter {
+  id: string;
+  name: string;
+  project: string;
+  filters: Filters;
+}
+
+/* ── Board View (Kanban) ── */
+
+export type StatusCategory = "new" | "indeterminate" | "done";

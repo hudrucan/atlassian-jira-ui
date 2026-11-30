@@ -1,0 +1,166 @@
+import { createContext, useContext } from "react";
+import { attachmentUrl } from "../../lib/api";
+import { safeHref } from "../../lib/format";
+import type { AdfNode, Attachment } from "../../types";
+
+/** Attachments of the issue being viewed — lets ADF `media` nodes resolve to real files. */
+export const AttachmentsContext = createContext<Attachment[]>([]);
+
+/* ── ADF Renderer ── */
+
+export function AdfRenderer({ node }: { node: AdfNode }) {
+  if (!node) return null;
+
+  if (node.type === "text") {
+    let element: React.ReactNode = node.text || "";
+    if (node.marks) {
+      for (const mark of node.marks) {
+        if (mark.type === "strong") element = <strong>{element}</strong>;
+        else if (mark.type === "em") element = <em>{element}</em>;
+        else if (mark.type === "code") element = <code className="rounded bg-zinc-800 px-1 py-0.5 text-sm font-mono text-pink-400">{element}</code>;
+        else if (mark.type === "link" && safeHref(mark.attrs?.href)) {
+          element = <a href={safeHref(mark.attrs?.href)} target="_blank" rel="noopener noreferrer" className="text-blue-400 underline hover:text-blue-300">{element}</a>;
+        }
+        else if (mark.type === "strike") element = <s>{element}</s>;
+        else if (mark.type === "underline") element = <u>{element}</u>;
+        else if (mark.type === "subsup") element = mark.attrs?.type === "sub" ? <sub>{element}</sub> : <sup>{element}</sup>;
+        else if (mark.type === "textColor" && typeof mark.attrs?.color === "string" && /^#[0-9a-f]{3,8}$/i.test(mark.attrs.color)) {
+          element = <span style={{ color: mark.attrs.color }}>{element}</span>;
+        }
+      }
+    }
+    return <>{element}</>;
+  }
+
+  const children = (node.content || []).map((child, i) => <AdfRenderer key={i} node={child} />);
+  const attrs = node.attrs || {};
+
+  switch (node.type) {
+    case "mention":
+      return <span className="rounded bg-blue-500/15 px-1 text-blue-300" data-testid="adf-mention">{(attrs.text as string) || "@unknown"}</span>;
+    case "emoji":
+      return <span>{(attrs.text as string) || (attrs.shortName as string) || ""}</span>;
+    case "inlineCard":
+    case "blockCard":
+    case "embedCard": {
+      const href = safeHref(attrs.url);
+      if (!href) return null;
+      const link = <a href={href} target="_blank" rel="noopener noreferrer" className="text-blue-400 underline hover:text-blue-300 break-all">{href}</a>;
+      return node.type === "inlineCard" ? link : <div>{link}</div>;
+    }
+    case "status":
+      return <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[11px] font-semibold uppercase text-zinc-300">{attrs.text as string}</span>;
+    case "date": {
+      const ts = Number(attrs.timestamp);
+      return <span className="rounded bg-zinc-800 px-1 text-zinc-300">{Number.isFinite(ts) ? new Date(ts).toLocaleDateString() : ""}</span>;
+    }
+    case "rule":
+      return <hr className="border-zinc-800" />;
+    case "panel": {
+      const tone: Record<string, string> = {
+        info: "border-blue-500 bg-blue-500/10",
+        note: "border-purple-500 bg-purple-500/10",
+        success: "border-green-500 bg-green-500/10",
+        warning: "border-yellow-500 bg-yellow-500/10",
+        error: "border-red-500 bg-red-500/10",
+      };
+      return <div className={`rounded-md border-l-4 px-3 py-2 space-y-2 ${tone[attrs.panelType as string] || "border-zinc-600 bg-zinc-800/40"}`}>{children}</div>;
+    }
+    case "table":
+      return (
+        <div className="overflow-x-auto">
+          <table className="min-w-full border-collapse text-sm"><tbody>{children}</tbody></table>
+        </div>
+      );
+    case "tableRow":
+      return <tr>{children}</tr>;
+    case "tableHeader":
+      return <th className="border border-zinc-700 bg-zinc-900 px-2 py-1 text-left align-top font-semibold text-zinc-200">{children}</th>;
+    case "tableCell":
+      return <td className="border border-zinc-800 px-2 py-1 align-top">{children}</td>;
+    case "taskList":
+    case "decisionList":
+      return <ul className="space-y-1 text-zinc-300">{children}</ul>;
+    case "taskItem":
+      return (
+        <li className="flex gap-2">
+          <input type="checkbox" checked={attrs.state === "DONE"} readOnly disabled className="mt-1" aria-label="Task" />
+          <div>{children}</div>
+        </li>
+      );
+    case "decisionItem":
+      return <li className="flex gap-2"><span className="text-green-400">✔</span><div>{children}</div></li>;
+    case "expand":
+    case "nestedExpand":
+      return (
+        <details className="rounded border border-zinc-800 px-3 py-2">
+          <summary className="cursor-pointer text-zinc-300">{(attrs.title as string) || "Details"}</summary>
+          <div className="mt-2 space-y-2">{children}</div>
+        </details>
+      );
+    case "mediaSingle":
+      return <div className="my-2">{children}</div>;
+    case "mediaGroup":
+      return <div className="flex flex-wrap gap-2">{children}</div>;
+    case "media":
+    case "mediaInline":
+      return <AdfMedia node={node} />;
+    case "doc":
+      return <div className="adf-content space-y-3">{children}</div>;
+    case "paragraph":
+      return <p className="text-zinc-300 leading-relaxed">{children}</p>;
+    case "heading": {
+      const level = (node.attrs?.level as number) || 1;
+      const cls = level === 1 ? "text-xl font-bold text-zinc-100" : level === 2 ? "text-lg font-semibold text-zinc-100" : "text-base font-semibold text-zinc-200";
+      return <div className={cls} role="heading" aria-level={level}>{children}</div>;
+    }
+    case "bulletList":
+      return <ul className="list-disc pl-5 space-y-1 text-zinc-300">{children}</ul>;
+    case "orderedList":
+      return <ol className="list-decimal pl-5 space-y-1 text-zinc-300">{children}</ol>;
+    case "listItem":
+      return <li>{children}</li>;
+    case "codeBlock":
+      return (
+        <pre className="rounded-lg bg-zinc-900 border border-zinc-800 p-3 text-sm font-mono text-zinc-300 overflow-x-auto">
+          <code>{children}</code>
+        </pre>
+      );
+    case "blockquote":
+      return <blockquote className="border-l-4 border-zinc-700 pl-4 text-zinc-400 italic">{children}</blockquote>;
+    case "hardBreak":
+      return <br />;
+    default:
+      return <>{children}</>;
+  }
+}
+
+/** ADF media node → the matching issue attachment (Jira puts the filename in `alt`). */
+export function AdfMedia({ node }: { node: AdfNode }) {
+  const attachments = useContext(AttachmentsContext);
+  const alt = (node.attrs?.alt as string) || "";
+  const att = alt ? attachments.find((a) => a.filename === alt) : undefined;
+
+  if (!att) {
+    return (
+      <span
+        className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-1 text-xs text-zinc-400"
+        title="Embedded file is not among this issue's attachments — open the issue in Jira to view it"
+        data-testid="adf-media-missing"
+      >
+        📎 {alt || "Embedded file"}
+      </span>
+    );
+  }
+
+  const isImage = att.mimeType.startsWith("image/") && !att.mimeType.includes("svg");
+  return (
+    <a href={attachmentUrl(att.id)} target="_blank" rel="noopener noreferrer" className="inline-block max-w-full" title={att.filename}>
+      {isImage ? (
+        <img src={attachmentUrl(att.id)} alt={att.filename} loading="lazy" className="max-h-96 max-w-full rounded border border-zinc-800" />
+      ) : (
+        <span className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-1 text-xs text-blue-400 hover:text-blue-300">📎 {att.filename}</span>
+      )}
+    </a>
+  );
+}

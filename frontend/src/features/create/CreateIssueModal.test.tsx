@@ -1,0 +1,271 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it } from "vitest";
+import App from "../../App";
+import { setupFetchMock } from "../../test/fetchMock";
+import { createWrapper, fetchCalls } from "../../test/utils";
+
+describe("Feature: Quick create modal — 'c' key opens create issue modal (6.1)", () => {
+  describe("Scenario: Pressing 'c' opens the create issue modal", () => {
+    it("Given the list view is displayed, when pressing 'c', then a create issue modal should appear", async () => {
+      render(<App />, { wrapper: createWrapper() });
+      await screen.findByText("PROJ-1");
+
+      await userEvent.keyboard("c");
+
+      expect(screen.getByRole("dialog", { name: /create issue/i })).toBeInTheDocument();
+      expect(screen.getByText("Create Issue")).toBeInTheDocument();
+    });
+  });
+
+  describe("Scenario: Create button in header opens the modal", () => {
+    it("Given the app is loaded, when clicking the Create button, then the create modal should open", async () => {
+      const user = userEvent.setup();
+      render(<App />, { wrapper: createWrapper() });
+      await screen.findByText("PROJ-1");
+
+      // Click Create dropdown, then Issue
+      await user.click(screen.getByRole("button", { name: "Create" }));
+      await user.click(screen.getByRole("button", { name: /create issue/i }));
+
+      expect(screen.getByRole("dialog", { name: /create issue/i })).toBeInTheDocument();
+    });
+  });
+
+  describe("Scenario: 'c' shortcut is disabled when typing in an input", () => {
+    it("Given focus is on a select input, when pressing 'c', then the create modal should not open", async () => {
+      const user = userEvent.setup();
+      render(<App />, { wrapper: createWrapper() });
+      await screen.findByText("PROJ-1");
+
+      await user.click(screen.getByLabelText("Filter by type"));
+      const searchInput = await screen.findByLabelText("Search options");
+      await user.click(searchInput);
+      await user.keyboard("c");
+
+      expect(screen.queryByRole("dialog", { name: /create issue/i })).not.toBeInTheDocument();
+    });
+  });
+
+  describe("Scenario: Escape closes the create modal", () => {
+    it("Given the create modal is open, when pressing Escape, then it should close", async () => {
+      render(<App />, { wrapper: createWrapper() });
+      await screen.findByText("PROJ-1");
+
+      await userEvent.keyboard("c");
+      expect(screen.getByRole("dialog", { name: /create issue/i })).toBeInTheDocument();
+
+      await userEvent.keyboard("{Escape}");
+
+      await waitFor(() => {
+        expect(screen.queryByRole("dialog", { name: /create issue/i })).not.toBeInTheDocument();
+      });
+    });
+  });
+});
+
+describe("Feature: Quick create modal — form fields (6.2)", () => {
+  describe("Scenario: Modal contains all required form fields", () => {
+    it("Given the create modal is open, then it should have project, summary, type, priority, assignee, and description fields", async () => {
+      render(<App />, { wrapper: createWrapper() });
+      await screen.findByText("PROJ-1");
+
+      await userEvent.keyboard("c");
+
+      const dialog = screen.getByRole("dialog", { name: /create issue/i });
+      expect(within(dialog).getByLabelText(/project/i)).toBeInTheDocument();
+      expect(within(dialog).getByLabelText(/summary/i)).toBeInTheDocument();
+      expect(within(dialog).getByLabelText(/type/i)).toBeInTheDocument();
+      expect(within(dialog).getByLabelText(/priority/i)).toBeInTheDocument();
+      expect(within(dialog).getByLabelText(/assignee/i)).toBeInTheDocument();
+      expect(within(dialog).getByLabelText(/description/i)).toBeInTheDocument();
+    });
+  });
+
+  describe("Scenario: Project dropdown is populated from API", () => {
+    it("Given the create modal is open, then the project dropdown should list projects from the API", async () => {
+      const user = userEvent.setup();
+      render(<App />, { wrapper: createWrapper() });
+      await screen.findByText("PROJ-1");
+
+      await userEvent.keyboard("c");
+
+      const dialog = screen.getByRole("dialog", { name: /create issue/i });
+      // Click the project SearchableSelect to open the dropdown
+      await user.click(within(dialog).getByText("Select project..."));
+      await waitFor(() => {
+        expect(screen.getByRole("listbox")).toBeInTheDocument();
+      });
+      expect(screen.getByText(/PROJ — My Project/)).toBeInTheDocument();
+    });
+  });
+
+  describe("Scenario: Type dropdown has Task, Bug, Story, Epic options", () => {
+    it("Given the create modal is open, then the type dropdown should have all 4 issue types", async () => {
+      render(<App />, { wrapper: createWrapper() });
+      await screen.findByText("PROJ-1");
+
+      await userEvent.keyboard("c");
+
+      const dialog = screen.getByRole("dialog", { name: /create issue/i });
+      const typeSelect = within(dialog).getByLabelText(/type/i);
+      expect(within(typeSelect).getByText("Task")).toBeInTheDocument();
+      expect(within(typeSelect).getByText("Bug")).toBeInTheDocument();
+      expect(within(typeSelect).getByText("Story")).toBeInTheDocument();
+      expect(within(typeSelect).getByText("Epic")).toBeInTheDocument();
+    });
+  });
+
+  describe("Scenario: Priority dropdown is populated from API", () => {
+    it("Given the create modal is open, then the priority dropdown should list priorities from the API", async () => {
+      render(<App />, { wrapper: createWrapper() });
+      await screen.findByText("PROJ-1");
+
+      await userEvent.keyboard("c");
+
+      const dialog = screen.getByRole("dialog", { name: /create issue/i });
+      const prioritySelect = within(dialog).getByLabelText(/priority/i);
+      await waitFor(() => {
+        expect(within(prioritySelect).getByText("Highest")).toBeInTheDocument();
+        expect(within(prioritySelect).getByText("High")).toBeInTheDocument();
+        expect(within(prioritySelect).getByText("Low")).toBeInTheDocument();
+      });
+    });
+  });
+});
+
+describe("Feature: Quick create modal — form validation (6.3)", () => {
+  describe("Scenario: Submitting without project shows error", () => {
+    it("Given the create modal is open with no project selected, when clicking Create, then a project error should appear", async () => {
+      const user = userEvent.setup();
+      render(<App />, { wrapper: createWrapper() });
+      await screen.findByText("PROJ-1");
+
+      await userEvent.keyboard("c");
+
+      const dialog = screen.getByRole("dialog", { name: /create issue/i });
+      await user.click(within(dialog).getByRole("button", { name: /^create$/i }));
+
+      expect(within(dialog).getByText("Project is required")).toBeInTheDocument();
+    });
+  });
+
+  describe("Scenario: Submitting without summary shows error", () => {
+    it("Given the create modal has a project selected but no summary, when clicking Create, then a summary error should appear", async () => {
+      const user = userEvent.setup();
+      render(<App />, { wrapper: createWrapper() });
+      await screen.findByText("PROJ-1");
+
+      await userEvent.keyboard("c");
+
+      const dialog = screen.getByRole("dialog", { name: /create issue/i });
+      // Select project via SearchableSelect
+      await user.click(within(dialog).getByText("Select project..."));
+      await waitFor(() => {
+        expect(screen.getByRole("listbox")).toBeInTheDocument();
+      });
+      await user.click(screen.getByText(/PROJ — My Project/));
+      await user.click(within(dialog).getByRole("button", { name: /^create$/i }));
+
+      expect(within(dialog).getByText("Summary is required")).toBeInTheDocument();
+    });
+  });
+
+  describe("Scenario: Errors clear when user fills in the fields", () => {
+    it("Given validation errors are shown, when the user types a summary, then the summary error should disappear", async () => {
+      const user = userEvent.setup();
+      render(<App />, { wrapper: createWrapper() });
+      await screen.findByText("PROJ-1");
+
+      await userEvent.keyboard("c");
+
+      const dialog = screen.getByRole("dialog", { name: /create issue/i });
+      await user.click(within(dialog).getByRole("button", { name: /^create$/i }));
+      expect(within(dialog).getByText("Summary is required")).toBeInTheDocument();
+
+      await user.type(within(dialog).getByLabelText(/summary/i), "New task");
+
+      expect(within(dialog).queryByText("Summary is required")).not.toBeInTheDocument();
+    });
+  });
+});
+
+describe("Feature: Quick create modal — optimistic UI update (6.4)", () => {
+  describe("Scenario: Creating an issue closes the modal and sends POST request", () => {
+    it("Given the create modal is filled out, when submitting, then a POST request should be sent and the modal should close", async () => {
+      const user = userEvent.setup();
+      render(<App />, { wrapper: createWrapper() });
+      await screen.findByText("PROJ-1");
+
+      await userEvent.keyboard("c");
+
+      const dialog = screen.getByRole("dialog", { name: /create issue/i });
+      // Select project via SearchableSelect
+      await user.click(within(dialog).getByText("Select project..."));
+      await waitFor(() => expect(screen.getByRole("listbox")).toBeInTheDocument());
+      await user.click(screen.getByText(/PROJ — My Project/));
+      await user.type(within(dialog).getByLabelText(/summary/i), "Brand new issue");
+      await user.click(within(dialog).getByRole("button", { name: /^create$/i }));
+
+      // Modal should close after successful creation
+      await waitFor(() => {
+        expect(screen.queryByRole("dialog", { name: /create issue/i })).not.toBeInTheDocument();
+      });
+
+      // Verify POST was called with correct data
+      const postCall = fetchCalls().find(
+        ([url, init]: [string, RequestInit?]) => url.toString().match(/\/api\/issues$/) && init?.method === "POST"
+      );
+      expect(postCall).toBeDefined();
+      const body = JSON.parse(postCall![1]!.body as string);
+      expect(body.project).toBe("PROJ");
+      expect(body.summary).toBe("Brand new issue");
+      expect(body.issue_type).toBe("Task");
+    });
+  });
+
+  describe("Scenario: API error shows error message in the modal", () => {
+    it("Given the API returns an error, when submitting, then an error message should appear", async () => {
+      setupFetchMock({ createError: true });
+      const user = userEvent.setup();
+      render(<App />, { wrapper: createWrapper() });
+      await screen.findByText("PROJ-1");
+
+      await userEvent.keyboard("c");
+
+      const dialog = screen.getByRole("dialog", { name: /create issue/i });
+      await user.click(within(dialog).getByText("Select project..."));
+      await waitFor(() => expect(screen.getByRole("listbox")).toBeInTheDocument());
+      await user.click(screen.getByText(/PROJ — My Project/));
+      await user.type(within(dialog).getByLabelText(/summary/i), "Failing issue");
+      await user.click(within(dialog).getByRole("button", { name: /^create$/i }));
+
+      await waitFor(() => {
+        expect(within(dialog).getByRole("alert")).toBeInTheDocument();
+        expect(within(dialog).getByText(/failed to create issue/i)).toBeInTheDocument();
+      });
+    });
+  });
+
+  describe("Scenario: Create modal inherits the selected project", () => {
+    it("Given a project is selected in the header, when opening the create modal via button, then the project field should be pre-filled", async () => {
+      const user = userEvent.setup();
+      render(<App />, { wrapper: createWrapper() });
+      await screen.findByText("PROJ-1");
+
+      // Select a project in the header via SearchableSelect
+      const projectBtns = screen.getAllByText("All Projects");
+      await user.click(projectBtns[0]);
+      await waitFor(() => expect(screen.getByRole("listbox")).toBeInTheDocument());
+      await user.click(screen.getByText(/PROJ — My Project/));
+
+      // Click Create dropdown, then Issue
+      await user.click(screen.getByRole("button", { name: "Create" }));
+      await user.click(screen.getByRole("button", { name: /create issue/i }));
+
+      const dialog = screen.getByRole("dialog", { name: /create issue/i });
+      // SearchableSelect shows the selected label as button text
+      expect(within(dialog).getByText(/PROJ — My Project/)).toBeInTheDocument();
+    });
+  });
+});
