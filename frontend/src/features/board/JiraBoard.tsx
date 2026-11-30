@@ -233,7 +233,7 @@ export function JiraBoardView({ project, filters, onIssuesLoaded, onSelectIssue,
           </p>
         )}
 
-        <div className="overflow-x-auto pb-2" role="region" aria-label="Kanban board">
+        <div className="-mx-4 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:px-6" role="region" aria-label="Kanban board">
           <div className="grid gap-3" style={{ ...gridStyle, minWidth: columns.length * 252 }}>
             {/* Column headers */}
             {columns.map((c, i) => (

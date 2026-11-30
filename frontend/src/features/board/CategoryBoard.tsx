@@ -347,7 +347,7 @@ export function CategoryBoardView({
         </div>
 
         {/* Columns */}
-        <div className="flex gap-3 overflow-x-auto pb-2" role="region" aria-label="Kanban board">
+        <div className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:px-6" role="region" aria-label="Kanban board">
           {CATEGORY_ORDER.map((cat) => (
             <DroppableColumn
               key={cat}
