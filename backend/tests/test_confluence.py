@@ -135,3 +135,56 @@ async def test_issue_confluence_links(client):
     with patch("app.routers.issues.authed_jira_request", AsyncMock(return_value=links)):
         body = (await client.get("/api/issues/PROJ-1/confluence")).json()
     assert [(p["pageId"], p["title"]) for p in body] == [("123", "Spec"), ("456", "Design")]
+
+
+def comment(cid: str, author: str, created: str, text: str, **extra):
+    body = {"type": "doc", "version": 1, "content": [{"type": "paragraph", "content": [{"type": "text", "text": text}]}]}
+    return {"id": cid, "version": {"authorId": author, "createdAt": created}, "body": {"atlas_doc_format": {"value": json.dumps(body)}}, **extra}
+
+
+@pytest.mark.asyncio
+async def test_page_comments_footer_and_inline_with_replies(client):
+    """Given footer and inline comments with replies, then threads come oldest-first with authors, selection and resolution."""
+    routes = {
+        "/wiki/api/v2/pages/42/footer-comments": {"results": [
+            comment("f2", "acc-2", "2026-11-03T00:00:00Z", "second"),
+            comment("f1", "acc-1", "2026-11-01T00:00:00Z", "first"),
+        ]},
+        "/wiki/api/v2/pages/42/inline-comments": {"results": [
+            comment("i1", "acc-2", "2026-11-02T00:00:00Z", "typo?", resolutionStatus="resolved",
+                    properties={"inlineOriginalSelection": "teh quick"}),
+        ]},
+        "/wiki/api/v2/footer-comments/f1/children": {"results": [comment("r1", "acc-2", "2026-11-04T00:00:00Z", "reply")]},
+        "/wiki/api/v2/footer-comments/f2/children": {"results": []},
+        "/wiki/api/v2/inline-comments/i1/children": {"results": []},
+        "/user/bulk": {"values": [
+            {"accountId": "acc-1", "displayName": "Alice", "avatarUrls": {"48x48": "a.png"}},
+            {"accountId": "acc-2", "displayName": "Bob", "avatarUrls": {}},
+        ]},
+    }
+    mock = fake_confluence(routes)
+    with patch("app.routers.confluence.authed_jira_request", mock):
+        body = (await client.get("/api/confluence/pages/42/comments")).json()
+
+    assert [c["id"] for c in body["footer"]] == ["f1", "f2"]
+    first = body["footer"][0]
+    assert first["author"]["displayName"] == "Alice"
+    assert first["adf"]["content"][0]["content"][0]["text"] == "first"
+    assert [(r["id"], r["author"]["displayName"]) for r in first["replies"]] == [("r1", "Bob")]
+    assert body["inline"] == [{
+        "id": "i1", "author": {"accountId": "acc-2", "displayName": "Bob", "avatarUrl": ""},
+        "created": "2026-11-02T00:00:00Z", "adf": body["inline"][0]["adf"],
+        "selection": "teh quick", "resolved": True, "replies": [],
+    }]
+    # authors resolved in one bulk call
+    assert sum(1 for path, *_ in mock.side_effect.calls if path == "/user/bulk") == 1
+
+
+@pytest.mark.asyncio
+async def test_page_comments_tolerate_failures(client):
+    """Given Confluence refuses the comment lists, then the page just has no comments."""
+    err = httpx.HTTPStatusError("nope", request=httpx.Request("GET", "http://x"), response=httpx.Response(403))
+    routes = {"/wiki/api/v2/pages/42/footer-comments": err, "/wiki/api/v2/pages/42/inline-comments": err}
+    with patch("app.routers.confluence.authed_jira_request", fake_confluence(routes)):
+        body = (await client.get("/api/confluence/pages/42/comments")).json()
+    assert body == {"footer": [], "inline": []}

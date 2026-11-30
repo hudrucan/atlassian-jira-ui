@@ -174,3 +174,82 @@ async def get_page_attachment(
         attachment_id,
         download,
     )
+
+
+# ── Comments (read-only) ─────────────────────────────────────────────
+
+COMMENT_LIMIT = 50
+
+
+def _comment_adf(c: dict) -> dict | None:
+    raw = ((c.get("body") or {}).get("atlas_doc_format") or {}).get("value")
+    try:
+        return json.loads(raw) if raw else None
+    except ValueError:
+        return None
+
+
+async def _comment_list(request: Request, path: str) -> list[dict]:
+    try:
+        data = await _call(request, path, {"limit": COMMENT_LIMIT, "body-format": "atlas_doc_format"})
+    except HTTPException:
+        return []
+    return (data or {}).get("results", [])
+
+
+async def _users(request: Request, account_ids: set[str]) -> dict[str, dict]:
+    """accountId → {accountId, displayName, avatarUrl} in one Jira call."""
+    if not account_ids:
+        return {}
+    try:
+        data = await authed_jira_request(
+            request, "GET", "/user/bulk", params={"accountId": sorted(account_ids), "maxResults": 200}
+        )
+    except httpx.HTTPStatusError:
+        return {}
+    return {u["accountId"]: _format_user(u) for u in (data or {}).get("values", []) if u.get("accountId")}
+
+
+@router.get("/pages/{page_id}/comments")
+async def get_page_comments(request: Request, page_id: str = PAGE_ID):
+    """Footer and inline comments (with one level of replies), oldest first, read-only."""
+    footer, inline = await asyncio.gather(
+        _comment_list(request, f"/wiki/api/v2/pages/{page_id}/footer-comments"),
+        _comment_list(request, f"/wiki/api/v2/pages/{page_id}/inline-comments"),
+    )
+    replies = await asyncio.gather(
+        *(_comment_list(request, f"/wiki/api/v2/footer-comments/{c['id']}/children") for c in footer),
+        *(_comment_list(request, f"/wiki/api/v2/inline-comments/{c['id']}/children") for c in inline),
+    )
+    replies_by_id = {c["id"]: r for c, r in zip([*footer, *inline], replies)}
+
+    every = [*footer, *inline, *(r for rs in replies for r in rs)]
+    authors = await _users(request, {(c.get("version") or {}).get("authorId") for c in every} - {None})
+
+    def fmt(c: dict) -> dict:
+        version = c.get("version") or {}
+        return {
+            "id": str(c.get("id", "")),
+            "author": authors.get(version.get("authorId")),
+            "created": version.get("createdAt"),
+            "adf": _comment_adf(c),
+        }
+
+    def thread(c: dict, **extra) -> dict:
+        kids = sorted(replies_by_id.get(c["id"], []), key=lambda r: (r.get("version") or {}).get("createdAt") or "")
+        return {**fmt(c), **extra, "replies": [fmt(r) for r in kids]}
+
+    def by_time(items: list[dict]) -> list[dict]:
+        return sorted(items, key=lambda c: (c.get("version") or {}).get("createdAt") or "")
+
+    return {
+        "footer": [thread(c) for c in by_time(footer)],
+        "inline": [
+            thread(
+                c,
+                selection=((c.get("properties") or {}).get("inlineOriginalSelection") or "")[:300],
+                resolved=(c.get("resolutionStatus") or "open") != "open",
+            )
+            for c in by_time(inline)
+        ],
+    }
