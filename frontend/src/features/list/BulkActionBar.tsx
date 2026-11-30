@@ -1,10 +1,11 @@
+import { useAssignableUsers } from "../../lib/users";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { SearchableSelect } from "../../components/ui/SearchableSelect";
 import { FALLBACK_PRIORITIES } from "../issue/IssueDetailPanel";
 import { API, CACHE_STATIC } from "../../lib/api";
-import type { IssueDetail, JiraPriority, ProjectMember } from "../../types";
+import type { IssueDetail, JiraPriority } from "../../types";
 
 /* ── End Create Project Modal ────────────────────────────────────── */
 
@@ -39,16 +40,7 @@ export function BulkActionBar({
     staleTime: CACHE_STATIC,
   });
 
-  const { data: members } = useQuery({
-    queryKey: ["members", project],
-    queryFn: async () => {
-      const res = await fetch(`${API}/api/projects/${project}/members`);
-      if (!res.ok) throw new Error(`${res.status}`);
-      return res.json() as Promise<ProjectMember[]>;
-    },
-    enabled: !!project,
-    staleTime: CACHE_STATIC,
-  });
+  const assignable = useAssignableUsers(project || undefined);
 
   const showResult = (r: BulkActionResult) => {
     setResult(r);
@@ -156,10 +148,12 @@ export function BulkActionBar({
               onChange={(v) => { if (v !== "") handleBulkAssign(v); }}
               options={[
                 { value: "__unassign__", label: "Unassigned" },
-                ...(members || []).filter((m) => m.active).map((m) => ({ value: m.accountId, label: m.displayName })),
+                ...assignable.users.map((m) => ({ value: m.accountId, label: m.displayName })),
               ]}
               placeholder="Assign..."
               disabled={busy || !project}
+              onSearch={assignable.setQuery}
+              loading={assignable.loading}
             />
 
             {/* Priority */}

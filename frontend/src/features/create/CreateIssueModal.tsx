@@ -1,10 +1,11 @@
+import { useAssignableUsers } from "../../lib/users";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { SearchableSelect } from "../../components/ui/SearchableSelect";
 import { API, CACHE_STATIC } from "../../lib/api";
 import { useEscapeKey } from "../../lib/hooks";
 import { offlineFetch } from "../../lib/offline";
-import type { Issue, JiraPriority, ProjectMember } from "../../types";
+import type { Issue, JiraPriority } from "../../types";
 
 /* ── Create Issue Modal ── */
 
@@ -57,16 +58,8 @@ export function CreateIssueModal({
     staleTime: CACHE_STATIC,
   });
 
-  const { data: members } = useQuery({
-    queryKey: ["members", formProject],
-    queryFn: async () => {
-      const res = await fetch(`${API}/api/projects/${formProject}/members`);
-      if (!res.ok) throw new Error(`${res.status}`);
-      return res.json() as Promise<ProjectMember[]>;
-    },
-    enabled: !!formProject,
-    staleTime: CACHE_STATIC,
-  });
+  const assignable = useAssignableUsers(formProject || undefined);
+  const members = assignable.users;
 
   const createMutation = useMutation({
     mutationFn: async (data: { project: string; summary: string; issue_type: string; priority?: string; assignee?: string; description?: string }) => {
@@ -240,7 +233,9 @@ export function CreateIssueModal({
               id="create-assignee"
               value={assignee}
               onChange={setAssignee}
-              options={(members || []).filter((m) => m.active).map((m) => ({ value: m.accountId, label: m.displayName }))}
+              options={members.map((m) => ({ value: m.accountId, label: m.displayName }))}
+              onSearch={assignable.setQuery}
+              loading={assignable.loading}
               placeholder="Unassigned"
               className="w-full"
               disabled={!formProject}

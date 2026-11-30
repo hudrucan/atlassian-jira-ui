@@ -1,23 +1,19 @@
+import { useUserSearch } from "../../lib/users";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { SearchableSelect } from "../../components/ui/SearchableSelect";
 import { CREATE_FIELD_CLASS } from "./CreateIssueModal";
 import { API } from "../../lib/api";
 import { useEscapeKey } from "../../lib/hooks";
-import type { ProjectMember } from "../../types";
 
 /* ── End Settings Page ───────────────────────────────────────────── */
 
 
 /* ── Create Project Modal ────────────────────────────────────────── */
-export function CreateProjectModal({
-  onClose,
-  members,
-}: {
-  onClose: () => void;
-  members?: ProjectMember[];
-}) {
+export function CreateProjectModal({ onClose }: { onClose: () => void }) {
   useEscapeKey(onClose);
+  // Lead: any user on the site, searched on the server as you type.
+  const leads = useUserSearch();
   const [name, setName] = useState("");
   const [key, setKey] = useState("");
   const [description, setDescription] = useState("");
@@ -158,7 +154,9 @@ export function CreateProjectModal({
                 id="create-project-lead"
                 value={leadAccountId}
                 onChange={setLeadAccountId}
-                options={(members || []).filter((m) => m.active).map((m) => ({ value: m.accountId, label: m.displayName }))}
+                options={leads.users.map((m) => ({ value: m.accountId, label: m.displayName }))}
+                onSearch={leads.setQuery}
+                loading={leads.loading}
                 placeholder="Select lead..."
                 className="w-full"
               />

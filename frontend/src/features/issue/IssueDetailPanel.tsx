@@ -1,4 +1,5 @@
 import { Collapsible } from "../../components/ui/Collapsible";
+import { useAssignableUsers } from "../../lib/users";
 import { Icon } from "../../components/ui/Icon";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
@@ -18,7 +19,7 @@ import { ChildIssues, LinkedIssues } from "./Hierarchy";
 import { IssueTimer, LogWorkModal, TimeTrackingBar, WorklogHistory } from "./TimeTracking";
 import { API, CACHE_DETAIL, CACHE_STATIC } from "../../lib/api";
 import { offlineFetch } from "../../lib/offline";
-import type { AdfNode, IssueDetail, JiraPriority, ProjectMember } from "../../types";
+import type { AdfNode, IssueDetail, JiraPriority } from "../../types";
 
 /* ── Issue Detail Panel ── */
 
@@ -72,16 +73,8 @@ export function IssueDetailPanel({
     staleTime: CACHE_STATIC,
   });
 
-  const { data: members } = useQuery({
-    queryKey: ["members", resolvedProjectKey],
-    queryFn: async () => {
-      const res = await fetch(`${API}/api/projects/${resolvedProjectKey}/members`);
-      if (!res.ok) throw new Error(`${res.status}`);
-      return res.json() as Promise<ProjectMember[]>;
-    },
-    enabled: !!resolvedProjectKey,
-    staleTime: CACHE_STATIC,
-  });
+  // Assignee picker: Jira's assignable-user search, so anyone on the site can be found by name.
+  const assignable = useAssignableUsers(resolvedProjectKey);
 
   const updateMutation = useMutation({
     mutationFn: async (fields: { summary?: string; description?: string; description_adf?: AdfNode; priority?: string; assignee?: string; duedate?: string | null; labels?: string[] }) => {
@@ -334,22 +327,16 @@ export function IssueDetailPanel({
                 {issue.assignee?.avatarUrl && (
                   <img src={issue.assignee.avatarUrl} alt="" className="w-5 h-5 rounded-full" />
                 )}
-                {members ? (
-                  <InlineEditSelect
-                    value={issue.assignee?.accountId || ""}
-                    displayValue={issue.assignee?.displayName || ""}
-                    options={members.map((m) => ({ value: m.accountId, label: m.displayName }))}
-                    onSave={(v) => updateMutation.mutate({ assignee: v })}
-                    label="assignee"
-                    placeholder="Unassigned"
-                  />
-                ) : (
-                  <InlineEditText
-                    value={issue.assignee?.displayName || ""}
-                    onSave={(v) => updateMutation.mutate({ assignee: v })}
-                    label="assignee"
-                  />
-                )}
+                <InlineEditSelect
+                  value={issue.assignee?.accountId || ""}
+                  displayValue={issue.assignee?.displayName || ""}
+                  options={assignable.users.map((m) => ({ value: m.accountId, label: m.displayName }))}
+                  onSave={(v) => updateMutation.mutate({ assignee: v })}
+                  label="assignee"
+                  placeholder="Unassigned"
+                  onSearch={assignable.setQuery}
+                  loading={assignable.loading}
+                />
               </div>
             </div>
 

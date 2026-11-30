@@ -1,10 +1,11 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AdfRenderer, AttachmentViewerContext, AttachmentsContext } from "../../components/editor/AdfRenderer";
 import { ErrorDisplay, LoadingSpinner } from "../../components/ui/Feedback";
 import { Icon } from "../../components/ui/Icon";
 import { API, CACHE_DETAIL } from "../../lib/api";
 import { timeAgo } from "../../lib/format";
+import { useDebounced } from "../../lib/hooks";
 import { usePersistentState } from "../../lib/storage";
 import type {
   ConfluenceComment,
@@ -24,15 +25,6 @@ import { AttachmentViewer } from "../issue/AttachmentViewer";
  */
 
 const PAGE_SIZE = 25;
-
-function useDebounced<T>(value: T, ms: number): T {
-  const [v, setV] = useState(value);
-  useEffect(() => {
-    const t = setTimeout(() => setV(value), ms);
-    return () => clearTimeout(t);
-  }, [value, ms]);
-  return v;
-}
 
 export function ConfluenceView({ pageId, onOpenPage }: { pageId: string | null; onOpenPage: (id: string | null) => void }) {
   // Desktop: the page list can be folded away to read full width (remembered); with no page open it always shows.
@@ -106,7 +98,7 @@ function PageList({ selectedId, onSelect }: { selectedId: string | null; onSelec
             className="h-[34px] w-full rounded-md border border-zinc-700 bg-zinc-900 pl-8 pr-2.5 text-sm text-zinc-200 placeholder-zinc-500 focus:border-blue-500 focus:outline-none"
           />
         </div>
-        <p className="mt-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">{q ? "Results" : "Recently viewed"}</p>
+        <p className="mt-3.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">{q ? "Results" : "Recently viewed"}</p>
       </div>
       <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto" data-testid="confluence-list">
         {list.isLoading && <p className="px-4 py-6 text-center text-sm text-zinc-500">Loading…</p>}
@@ -167,12 +159,14 @@ type SidebarMode = "recent" | "tree";
 /** Left pane: Recent/search, or the open page's space tree (like Confluence's sidebar). */
 function Sidebar({ pageId, onSelect }: { pageId: string | null; onSelect: (id: string) => void }) {
   const [mode, setMode] = usePersistentState<SidebarMode>("jira-ui-confluence-sidebar", "recent", (v) => v === "recent" || v === "tree");
-  // Same query as the reader, so this costs no extra request.
+  // Same query as the reader, so this costs no extra request. While the next page loads, keep the
+  // previous one: otherwise the tree would vanish (flip to Recent) and rebuild on every click.
   const { data: page } = useQuery({
     queryKey: ["confluence-page", pageId],
     queryFn: () => fetchPage(pageId!),
     enabled: !!pageId,
     staleTime: CACHE_DETAIL,
+    placeholderData: keepPreviousData,
   });
   const treeAvailable = !!page?.homepageId;
   const active: SidebarMode = mode === "tree" && treeAvailable ? "tree" : "recent";
@@ -195,7 +189,7 @@ function Sidebar({ pageId, onSelect }: { pageId: string | null; onSelect: (id: s
         {tab("tree", "Space tree", !treeAvailable)}
       </div>
       {active === "tree" && page?.homepageId ? (
-        <SpaceTree page={page} onSelect={onSelect} />
+        <SpaceTree key={page.homepageId} page={page} currentId={pageId ?? page.id} onSelect={onSelect} />
       ) : (
         <PageList selectedId={pageId} onSelect={onSelect} />
       )}
@@ -203,7 +197,8 @@ function Sidebar({ pageId, onSelect }: { pageId: string | null; onSelect: (id: s
   );
 }
 
-function SpaceTree({ page, onSelect }: { page: ConfluencePage; onSelect: (id: string) => void }) {
+/** `currentId` is the page just picked (highlighted at once); `page` may still be the previous one while it loads. */
+function SpaceTree({ page, currentId, onSelect }: { page: ConfluencePage; currentId: string; onSelect: (id: string) => void }) {
   // Path to the open page starts expanded (the home page is the root, not a row).
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set((page.ancestors ?? []).map((a) => a.id)));
   useEffect(() => {
@@ -226,13 +221,13 @@ function SpaceTree({ page, onSelect }: { page: ConfluencePage; onSelect: (id: st
     <div className="min-h-0 flex-1 overflow-y-auto py-2" data-testid="confluence-tree">
       <button
         onClick={() => onSelect(page.homepageId!)}
-        className={`mx-2 mb-1 flex w-[calc(100%-1rem)] items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm font-semibold text-zinc-200 hover:bg-zinc-800 cursor-pointer ${page.id === page.homepageId ? "bg-blue-600/15" : ""}`}
+        className={`mx-2 mb-1 flex w-[calc(100%-1rem)] items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm font-semibold text-zinc-200 hover:bg-zinc-800 cursor-pointer ${currentId === page.homepageId ? "bg-blue-600/15" : ""}`}
         title="Space home"
       >
         <Icon name="home" className="h-4 w-4 shrink-0 text-zinc-400" />
         <span className="truncate">{page.space.name || page.space.key || "Space"}</span>
       </button>
-      <TreeLevel kind="page" id={page.homepageId!} depth={0} currentId={page.id} expanded={expanded} onToggle={toggle} onSelect={onSelect} />
+      <TreeLevel kind="page" id={page.homepageId!} depth={0} currentId={currentId} expanded={expanded} onToggle={toggle} onSelect={onSelect} />
     </div>
   );
 }
@@ -307,7 +302,8 @@ function TreeItem({
   const current = node.id === currentId;
   const rowRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (current) rowRef.current?.scrollIntoView?.({ block: "center" });
+    // Only scrolls when the row is off-screen (e.g. the path was just expanded on load).
+    if (current) rowRef.current?.scrollIntoView?.({ block: "nearest" });
   }, [current]);
 
   return (

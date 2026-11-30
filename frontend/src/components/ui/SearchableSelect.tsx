@@ -20,6 +20,8 @@ export function SearchableSelect({
   clearable = true,
   searchable,
   displayLabel,
+  onSearch,
+  loading = false,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -36,8 +38,12 @@ export function SearchableSelect({
   searchable?: boolean;
   /** Button text instead of the selected option's label (e.g. the current status above its transitions). */
   displayLabel?: string;
+  /** Server-side search: called as the user types (options are then shown as given, not filtered here). */
+  onSearch?: (query: string) => void;
+  /** While a server-side search is running. */
+  loading?: boolean;
 }) {
-  const showSearch = searchable ?? options.length > 8;
+  const showSearch = searchable ?? (!!onSearch || options.length > 8);
   const [open, setOpen] = useState(autoOpen);
   const [search, setSearch] = useState("");
   const containerRef = useRef<HTMLDivElement>(null);
@@ -45,9 +51,13 @@ export function SearchableSelect({
   const listRef = useRef<HTMLUListElement>(null);
   const [highlightIdx, setHighlightIdx] = useState(-1);
 
-  const filtered = search
+  const filtered = search && !onSearch
     ? options.filter((o) => o.label.toLowerCase().includes(search.toLowerCase()))
     : options;
+  const updateSearch = (q: string) => {
+    setSearch(q);
+    onSearch?.(q);
+  };
 
   // Close on outside click
   useEffect(() => {
@@ -55,7 +65,7 @@ export function SearchableSelect({
     const handler = (e: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
         setOpen(false);
-        setSearch("");
+        updateSearch("");
       }
     };
     document.addEventListener("mousedown", handler);
@@ -97,12 +107,12 @@ export function SearchableSelect({
       e.preventDefault();
       onChange(filtered[highlightIdx].value);
       setOpen(false);
-      setSearch("");
+      updateSearch("");
       setHighlightIdx(-1);
     } else if (e.key === "Escape") {
       e.preventDefault();
       setOpen(false);
-      setSearch("");
+      updateSearch("");
       setHighlightIdx(-1);
     }
   };
@@ -110,7 +120,7 @@ export function SearchableSelect({
   const selectOption = (val: string) => {
     onChange(val);
     setOpen(false);
-    setSearch("");
+    updateSearch("");
     setHighlightIdx(-1);
   };
 
@@ -144,7 +154,7 @@ export function SearchableSelect({
               ref={inputRef}
               type="text"
               value={search}
-              onChange={(e) => { setSearch(e.target.value); setHighlightIdx(0); }}
+              onChange={(e) => { updateSearch(e.target.value); setHighlightIdx(0); }}
               placeholder="Search..."
               className="w-full rounded border border-zinc-600 bg-zinc-800 px-2 py-1 text-sm text-zinc-200 placeholder-zinc-500 focus:border-blue-500 focus:outline-none"
               aria-label="Search options"
@@ -186,7 +196,7 @@ export function SearchableSelect({
               </li>
             ))}
             {filtered.length === 0 && (
-              <li className="px-3 py-2 text-sm text-zinc-500 italic">No matches</li>
+              <li className="px-3 py-2 text-sm text-zinc-500 italic">{loading ? "Searching…" : "No matches"}</li>
             )}
           </ul>
         </div>

@@ -115,3 +115,16 @@ async def test_recent_projects(client):
 
     assert [p["key"] for p in resp.json()] == ["ROAD", "BAH"]
     assert mock.call_args.args[1:] == ("GET", "/project/recent")
+
+
+@pytest.mark.asyncio
+async def test_members_search_by_name_is_server_side(client):
+    """Given a query, then Jira's assignable search gets it (not just the first page of users)."""
+    from unittest.mock import AsyncMock, patch
+
+    users = [{"accountId": "a1", "displayName": "Huy Nguyen", "avatarUrls": {}, "active": True, "accountType": "atlassian"}]
+    with patch("app.routers.projects.authed_jira_request", AsyncMock(return_value=users)) as jira:
+        body = (await client.get("/api/projects/BAH/members?query=Huy&max_results=20")).json()
+    params = jira.call_args.kwargs["params"]
+    assert params == {"project": "BAH", "maxResults": 20, "query": "Huy"}
+    assert body[0]["displayName"] == "Huy Nguyen"

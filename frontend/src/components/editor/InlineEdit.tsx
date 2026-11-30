@@ -91,6 +91,8 @@ export function InlineEditSelect({
   onSave,
   label,
   placeholder,
+  onSearch,
+  loading,
 }: {
   value: string;
   displayValue?: string;
@@ -98,6 +100,9 @@ export function InlineEditSelect({
   onSave: (v: string) => void;
   label: string;
   placeholder?: string;
+  /** Server-side search (see SearchableSelect). */
+  onSearch?: (query: string) => void;
+  loading?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -144,6 +149,8 @@ export function InlineEditSelect({
         placeholder={placeholder || "Select..."}
         ariaLabel={label}
         autoOpen
+        onSearch={onSearch}
+        loading={loading}
       />
     </div>
   );

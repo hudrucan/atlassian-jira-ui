@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import App from "../../App";
 import { setupFetchMock } from "../../test/fetchMock";
 import { detailWithAttachments, mockIssueDetail } from "../../test/fixtures";
-import { chooseOption, createWrapper, fetchCalls, openIssuePanel } from "../../test/utils";
+import { chooseOption, createWrapper, fetchCalls, fetchMock, openIssuePanel } from "../../test/utils";
 
 /* ── Issue Detail Panel Tests ── */
 
@@ -1173,5 +1173,24 @@ describe("Feature: Read-only, collapsible description", () => {
       expect(spy.mock.contexts.some((el) => (el as Element).getAttribute("data-testid") === "comments-section")).toBe(true);
       spy.mockRestore();
     });
+  });
+});
+
+describe("Feature: Assignee search", () => {
+  it("Given a name typed in the assignee picker, then Jira's assignable search is queried and its results offered", async () => {
+    const base = fetchMock().getMockImplementation()!;
+    globalThis.fetch = vi.fn((url: string | URL | Request, init?: RequestInit) => {
+      const u = typeof url === "string" ? url : url.toString();
+      if (u.includes("/api/projects/PROJ/members") && u.includes("query=Huy")) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve([{ accountId: "h1", displayName: "Huy Nguyen Minh", avatarUrl: "", active: true }]) } as Response);
+      }
+      return base(url, init);
+    });
+    const { user, panel } = await openIssuePanel();
+    await user.click(await within(panel).findByLabelText("Edit assignee"));
+    await user.type(within(panel).getByLabelText("Search options"), "Huy");
+    const listbox = within(panel).getByRole("listbox");
+    expect(await within(listbox).findByRole("option", { name: "Huy Nguyen Minh" })).toBeInTheDocument();
+    expect(fetchCalls().some(([u]) => u.includes("/api/projects/PROJ/members?") && u.includes("query=Huy"))).toBe(true);
   });
 });

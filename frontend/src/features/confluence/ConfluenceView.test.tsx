@@ -269,6 +269,10 @@ describe("Feature: Confluence (read-only)", () => {
       expect(within(tree).queryByText("Older retro")).not.toBeInTheDocument();
       await user.click(within(tree).getByText("Decision log"));
       await waitFor(() => expect(new URLSearchParams(window.location.search).get("page")).toBe("6"));
+      // switching pages keeps the same tree (no flip to Recent, no rebuild) and highlights the new page
+      expect(screen.getByTestId("confluence-tree")).toBe(tree);
+      expect(screen.getByRole("tab", { name: "Space tree" })).toHaveAttribute("aria-selected", "true");
+      await waitFor(() => expect(within(tree).getByText("Decision log").closest('[role="treeitem"]')).toHaveAttribute("aria-selected", "true"));
     });
   });
 });

@@ -94,12 +94,20 @@ async def get_project(request: Request, key: str):
 
 
 @router.get("/{key}/members")
-async def list_project_members(request: Request, key: str, max_results: int = Query(default=50, le=1000)):
-    """List users assignable to issues in a project."""
+async def list_project_members(
+    request: Request,
+    key: str,
+    max_results: int = Query(default=50, le=1000),
+    query: str = Query(default="", max_length=100),
+):
+    """Users assignable to issues in a project; `query` searches them by name/email on Jira's side."""
+    params: dict = {"project": key, "maxResults": max_results}
+    if query.strip():
+        params["query"] = query.strip()
     data = await authed_jira_request(request,
         "GET",
         "/user/assignable/search",
-        params={"project": key, "maxResults": max_results},
+        params=params,
     )
     return [
         {
