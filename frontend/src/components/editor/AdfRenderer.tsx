@@ -7,6 +7,18 @@ import type { AdfNode, Attachment } from "../../types";
 /** Attachments of the issue being viewed — lets ADF `media` nodes resolve to real files. */
 export const AttachmentsContext = createContext<Attachment[]>([]);
 
+/** Opens the in-app attachment viewer (null outside an issue panel → plain links). */
+export const AttachmentViewerContext = createContext<((attachmentId: string) => void) | null>(null);
+
+/** Plain click opens the viewer; modified clicks (⌘/Ctrl/Shift/middle) keep the link's new-tab behaviour. */
+export function viewerClick(open: ((id: string) => void) | null, id: string) {
+  return (e: React.MouseEvent) => {
+    if (!open || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    open(id);
+  };
+}
+
 /* ── ADF Renderer ── */
 
 export function AdfRenderer({ node }: { node: AdfNode }) {
@@ -139,6 +151,7 @@ export function AdfRenderer({ node }: { node: AdfNode }) {
 /** ADF media node → the matching issue attachment (Jira puts the filename in `alt`). */
 export function AdfMedia({ node }: { node: AdfNode }) {
   const attachments = useContext(AttachmentsContext);
+  const openViewer = useContext(AttachmentViewerContext);
   const alt = (node.attrs?.alt as string) || "";
   const att = alt ? attachments.find((a) => a.filename === alt) : undefined;
 
@@ -156,11 +169,11 @@ export function AdfMedia({ node }: { node: AdfNode }) {
 
   const isImage = att.mimeType.startsWith("image/") && !att.mimeType.includes("svg");
   return (
-    <a href={attachmentUrl(att.id)} target="_blank" rel="noopener noreferrer" className="inline-block max-w-full" title={att.filename}>
+    <a href={attachmentUrl(att.id)} target="_blank" rel="noopener noreferrer" onClick={viewerClick(openViewer, att.id)} className="inline-block max-w-full" title={att.filename}>
       {isImage ? (
         <img src={attachmentUrl(att.id)} alt={att.filename} loading="lazy" className="max-h-96 max-w-full rounded border border-zinc-800" />
       ) : (
-        <span className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-1 text-xs text-blue-400 hover:text-blue-300">📎 {att.filename}</span>
+        <span className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-1 text-xs text-blue-400 hover:text-blue-300"><Icon name="paperclip" className="h-3.5 w-3.5" /> {att.filename}</span>
       )}
     </a>
   );

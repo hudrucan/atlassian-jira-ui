@@ -1,7 +1,7 @@
 import { Icon } from "../../components/ui/Icon";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
-import { AdfRenderer, AttachmentsContext } from "../../components/editor/AdfRenderer";
+import { useCallback, useEffect, useState } from "react";
+import { AdfRenderer, AttachmentViewerContext, AttachmentsContext } from "../../components/editor/AdfRenderer";
 import { InlineEditDate, InlineEditLabels, InlineEditSelect, InlineEditText } from "../../components/editor/InlineEdit";
 import { RichTextEditor } from "../../components/editor/RichTextEditor";
 import { adfIsEditable } from "../../components/editor/adf";
@@ -10,6 +10,7 @@ import { OpenInJira } from "../../components/ui/OpenInJira";
 import { FILTER_SELECT_CLASS } from "../../components/ui/SearchableSelect";
 import { PriorityIcon, StatusBadge } from "../../components/ui/StatusBadge";
 import { AttachmentList } from "./Attachments";
+import { AttachmentViewer } from "./AttachmentViewer";
 import { CommentsSection } from "./Comments";
 import { ChildIssues, LinkedIssues } from "./Hierarchy";
 import { IssueTimer, LogWorkModal, TimeTrackingBar, WorklogHistory } from "./TimeTracking";
@@ -41,6 +42,10 @@ export function IssueDetailPanel({
   focusComment?: { id: string; nonce: number } | null;
 }) {
   const queryClient = useQueryClient();
+  // In-app attachment viewer (by attachment id; null = closed).
+  const [viewerId, setViewerId] = useState<string | null>(null);
+  const openAttachment = useCallback((id: string) => setViewerId(id), []);
+  const closeViewer = useCallback(() => setViewerId(null), []);
 
   const { data: issue, isLoading, error } = useQuery({
     queryKey: ["issue", issueKey],
@@ -165,6 +170,7 @@ export function IssueDetailPanel({
 
   return (
     <AttachmentsContext.Provider value={issue.attachments ?? []}>
+    <AttachmentViewerContext.Provider value={openAttachment}>
     <div className="fixed inset-0 z-50 flex" role="dialog" aria-label="Issue detail">
       <div className="hidden md:block md:w-[10%] bg-black/50" onClick={onClose} aria-hidden="true" />
       <div className="w-full md:w-[90%] bg-zinc-950 border-l border-zinc-800 overflow-y-auto flex flex-col">
@@ -417,6 +423,15 @@ export function IssueDetailPanel({
         />
       )}
     </div>
+      {viewerId && (issue.attachments ?? []).some((a) => a.id === viewerId) && (
+        <AttachmentViewer
+          attachments={issue.attachments ?? []}
+          index={(issue.attachments ?? []).findIndex((a) => a.id === viewerId)}
+          onIndexChange={(i) => setViewerId((issue.attachments ?? [])[i]?.id ?? null)}
+          onClose={closeViewer}
+        />
+      )}
+    </AttachmentViewerContext.Provider>
     </AttachmentsContext.Provider>
   );
 }

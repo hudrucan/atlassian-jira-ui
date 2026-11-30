@@ -1,3 +1,5 @@
+import { useContext } from "react";
+import { AttachmentViewerContext, viewerClick } from "../../components/editor/AdfRenderer";
 import { Icon } from "../../components/ui/Icon";
 import type { IconName } from "../../components/ui/Icon";
 import { attachmentUrl, thumbnailUrl } from "../../lib/api";
@@ -18,6 +20,7 @@ export function attachmentIcon(mime: string): IconName {
 }
 
 export function AttachmentList({ attachments }: { attachments: Attachment[] }) {
+  const openViewer = useContext(AttachmentViewerContext);
   if (!attachments.length) return null;
   return (
     <div data-testid="attachments">
@@ -25,7 +28,7 @@ export function AttachmentList({ attachments }: { attachments: Attachment[] }) {
       <ul className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
         {attachments.map((a) => (
           <li key={a.id} className="overflow-hidden rounded-md border border-zinc-800 bg-zinc-900/50 hover:border-zinc-700 transition-colors" data-testid="attachment">
-            <a href={attachmentUrl(a.id)} target="_blank" rel="noopener noreferrer" title={`Open ${a.filename}`} className="block">
+            <a href={attachmentUrl(a.id)} target="_blank" rel="noopener noreferrer" onClick={viewerClick(openViewer, a.id)} title={`Open ${a.filename}`} className="block">
               {a.hasThumbnail ? (
                 <img src={thumbnailUrl(a.id)} alt="" loading="lazy" className="h-24 w-full object-cover bg-zinc-900" />
               ) : (
