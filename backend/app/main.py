@@ -80,6 +80,7 @@ app.include_router(settings_router.router)
 app.include_router(auth.router)
 app.include_router(comments.router)
 app.include_router(attachments.router)
+app.include_router(attachments.upload_router)
 app.include_router(users.router)
 
 

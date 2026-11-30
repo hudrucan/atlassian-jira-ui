@@ -177,3 +177,106 @@ async def test_issue_detail_includes_attachments_and_comment_count(client):
             "hasThumbnail": True,
         }
     ]
+
+
+# ── Uploads (paste/drop into comments) ──
+
+JIRA_CREATED = [{"id": 901, "filename": "shot.png", "mimeType": "image/png", "size": 5, "created": "2026-11-30T10:00:00.000+0000", "author": None, "thumbnail": "x"}]
+
+
+@pytest.mark.asyncio
+async def test_upload_returns_attachments_with_media_id(client):
+    """Given files, when POST attachments, then Jira receives them and each result has its media id."""
+    with patch("app.routers.attachments.jira_upload_attachments", new_callable=AsyncMock, return_value=JIRA_CREATED) as up, \
+         patch("app.routers.attachments.jira_media_id", new_callable=AsyncMock, return_value="3dde4b8f-77a5-4628-8fe7-34ad74696269"):
+        resp = await client.post(
+            "/api/issues/BAH-1/attachments",
+            files=[("files", ("../../etc/shot.png", b"bytes", "image/png"))],
+        )
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body[0]["id"] == "901" and body[0]["filename"] == "shot.png"
+    assert body[0]["mediaId"] == "3dde4b8f-77a5-4628-8fe7-34ad74696269"
+    issue_key, files = up.call_args.args
+    assert issue_key == "BAH-1"
+    assert files == [("shot.png", b"bytes", "image/png")]  # path components stripped
+
+
+@pytest.mark.asyncio
+async def test_upload_media_id_failure_is_not_fatal(client):
+    """Given the media id lookup fails, then the upload still succeeds with mediaId null."""
+    with patch("app.routers.attachments.jira_upload_attachments", new_callable=AsyncMock, return_value=JIRA_CREATED), \
+         patch("app.routers.attachments.jira_media_id", new_callable=AsyncMock, side_effect=httpx.ConnectError("x")):
+        resp = await client.post("/api/issues/BAH-1/attachments", files=[("files", ("a.png", b"x", "image/png"))])
+
+    assert resp.status_code == 200
+    assert resp.json()[0]["mediaId"] is None
+
+
+@pytest.mark.asyncio
+async def test_upload_rejects_oversized_file(client, monkeypatch):
+    monkeypatch.setattr("app.routers.attachments.MAX_UPLOAD_BYTES", 3)
+    with patch("app.routers.attachments.jira_upload_attachments", new_callable=AsyncMock) as up:
+        resp = await client.post("/api/issues/BAH-1/attachments", files=[("files", ("big.bin", b"12345", "application/octet-stream"))])
+
+    assert resp.status_code == 413
+    up.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_upload_rejects_bad_issue_key(client):
+    with patch("app.routers.attachments.jira_upload_attachments", new_callable=AsyncMock) as up:
+        traversal = await client.post("/api/issues/..%2Fx/attachments", files=[("files", ("a.png", b"x", "image/png"))])
+        malformed = await client.post("/api/issues/BAH-1%20OR%201/attachments", files=[("files", ("a.png", b"x", "image/png"))])
+
+    assert traversal.status_code in (404, 405, 422)
+    assert malformed.status_code == 422
+    up.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_upload_surfaces_jira_errors(client):
+    err = httpx.HTTPStatusError("x", request=httpx.Request("POST", "https://x"), response=httpx.Response(403, text="no permission"))
+    with patch("app.routers.attachments.jira_upload_attachments", new_callable=AsyncMock, side_effect=err):
+        resp = await client.post("/api/issues/BAH-1/attachments", files=[("files", ("a.png", b"x", "image/png"))])
+
+    assert resp.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_jira_upload_sends_multipart_with_xsrf_header():
+    """The Jira call must be multipart (not the client's JSON default) and carry X-Atlassian-Token."""
+    from app import jira_client
+
+    sent = {}
+
+    async def fake_send(req, **kw):
+        sent["req"] = req
+        return httpx.Response(200, json=JIRA_CREATED, request=req)
+
+    fake = AsyncMock()
+    fake.send = fake_send
+    with patch("app.jira_client.get_client", new_callable=AsyncMock, return_value=fake):
+        out = await jira_client.jira_upload_attachments("BAH-1", [("a.png", b"x", "image/png")])
+
+    req = sent["req"]
+    assert out == JIRA_CREATED
+    assert req.url.path.endswith("/rest/api/3/issue/BAH-1/attachments")
+    assert req.headers["content-type"].startswith("multipart/form-data; boundary=")
+    assert req.headers["x-atlassian-token"] == "no-check"
+    assert req.headers["authorization"].startswith("Basic ")
+
+
+@pytest.mark.asyncio
+async def test_jira_media_id_parses_redirect():
+    from app import jira_client
+
+    fake = AsyncMock()
+    fake.get = AsyncMock(return_value=httpx.Response(303, headers={"location": "https://api.media.atlassian.com/file/3dde4b8f-77a5-4628-8fe7-34ad74696269/binary?token=t"}))
+    with patch("app.jira_client.get_client", new_callable=AsyncMock, return_value=fake):
+        assert await jira_client.jira_media_id("901") == "3dde4b8f-77a5-4628-8fe7-34ad74696269"
+
+    fake.get = AsyncMock(return_value=httpx.Response(200))
+    with patch("app.jira_client.get_client", new_callable=AsyncMock, return_value=fake):
+        assert await jira_client.jira_media_id("901") is None

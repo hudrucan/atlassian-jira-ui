@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import re
 import httpx
 from base64 import b64encode
 from .config import get_settings
@@ -130,6 +131,61 @@ async def jira_stream(
     client = await get_client()
     req = client.build_request("GET", url, headers=headers)
     return await client.send(req, stream=True, follow_redirects=True)
+
+
+def _api_url(path: str, oauth_token: str | None, cloud_id: str | None) -> tuple[str, dict]:
+    if oauth_token and cloud_id:
+        return (
+            f"https://api.atlassian.com/ex/jira/{cloud_id}/rest/api/3{path}",
+            {"Authorization": f"Bearer {oauth_token}"},
+        )
+    return f"{get_settings().jira_base_url}{path}", {"Authorization": _auth_header()}
+
+
+async def jira_upload_attachments(
+    issue_key: str,
+    files: list[tuple[str, bytes, str]],
+    *,
+    oauth_token: str | None = None,
+    cloud_id: str | None = None,
+) -> list[dict]:
+    """Attach files (name, bytes, content type) to an issue; returns Jira's attachment objects."""
+    url, headers = _api_url(f"/issue/{issue_key}/attachments", oauth_token, cloud_id)
+    # Built standalone so the shared client's JSON Content-Type can't clobber the multipart boundary.
+    req = httpx.Request(
+        "POST",
+        url,
+        headers={**headers, "Accept": "application/json", "X-Atlassian-Token": "no-check"},
+        files=[("file", f) for f in files],
+    )
+    client = await get_client()
+    response = await client.send(req)
+    if response.status_code >= 400:
+        logger.error("Jira attachment upload failed %s: %s", response.status_code, response.text)
+        raise httpx.HTTPStatusError(
+            f"Jira API error {response.status_code}: {response.text}",
+            request=req,
+            response=response,
+        )
+    return response.json()
+
+
+async def jira_media_id(
+    attachment_id: str,
+    *,
+    oauth_token: str | None = None,
+    cloud_id: str | None = None,
+) -> str | None:
+    """Media Services file id of an attachment, needed to embed it in ADF (media nodes).
+
+    Jira's REST API doesn't return it, but the content endpoint redirects to
+    api.media.atlassian.com/file/<id>/binary — the same id Jira's editor writes into comments.
+    """
+    url, headers = _api_url(f"/attachment/content/{attachment_id}", oauth_token, cloud_id)
+    client = await get_client()
+    response = await client.get(url, headers={**headers, "Accept": "*/*"}, follow_redirects=False)
+    match = re.search(r"/file/([0-9a-fA-F-]{36})/", response.headers.get("location", ""))
+    return match.group(1) if match else None
 
 
 async def close_client():

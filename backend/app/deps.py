@@ -174,6 +174,11 @@ async def authed_jira_stream(request: Request, path: str) -> httpx.Response:
     )
 
 
+async def resolve_fresh_auth(request: Request) -> JiraAuth:
+    """Public: auth for endpoints that call jira_client helpers directly (uploads, media ids)."""
+    return await _resolve_fresh_auth(request)
+
+
 async def _resolve_fresh_auth(request: Request) -> JiraAuth:
     """Resolve auth and refresh the OAuth token if it is about to expire."""
     auth = await resolve_auth(request)

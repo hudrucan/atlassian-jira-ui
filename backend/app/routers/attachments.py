@@ -6,17 +6,63 @@ else (HTML, SVG, scripts, office docs, …) is forced to download so an attachme
 never execute script on this app's origin.
 """
 
+import asyncio
 import logging
+import os
 import re
 from urllib.parse import quote, unquote
-from fastapi import APIRouter, HTTPException, Path, Query, Request
+import httpx
+from fastapi import APIRouter, File, HTTPException, Path, Query, Request, UploadFile
 from fastapi.responses import StreamingResponse
 from starlette.background import BackgroundTask
-from ..deps import authed_jira_stream
+from ..config import get_settings
+from ..deps import authed_jira_stream, resolve_fresh_auth
+from ..jira_client import jira_media_id, jira_upload_attachments
+from .issues import _format_attachment, limiter
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/attachments", tags=["attachments"])
+upload_router = APIRouter(prefix="/api/issues", tags=["attachments"])
+
+MAX_UPLOAD_BYTES = 50 * 1024 * 1024  # per file
+MAX_UPLOAD_FILES = 10
+ISSUE_KEY = Path(pattern=r"^[A-Za-z][A-Za-z0-9_]*-\d+$")
+
+
+@upload_router.post("/{key}/attachments")
+@limiter.limit(get_settings().rate_limit_mutation)
+async def upload_attachments(request: Request, key: str = ISSUE_KEY, files: list[UploadFile] = File(...)):
+    """Attach files to an issue (e.g. pasted into a comment).
+
+    Each result carries `mediaId` — the Media Services id needed to embed the file in ADF so
+    it renders inline in Jira too — or null if Jira didn't expose it.
+    """
+    if not files or len(files) > MAX_UPLOAD_FILES:
+        raise HTTPException(status_code=422, detail=f"Attach between 1 and {MAX_UPLOAD_FILES} files at a time")
+
+    payload: list[tuple[str, bytes, str]] = []
+    for f in files:
+        data = await f.read(MAX_UPLOAD_BYTES + 1)
+        if len(data) > MAX_UPLOAD_BYTES:
+            raise HTTPException(status_code=413, detail=f"{f.filename} is larger than {MAX_UPLOAD_BYTES // (1024 * 1024)} MB")
+        name = os.path.basename(f.filename or "") or "attachment"
+        payload.append((name, data, f.content_type or "application/octet-stream"))
+
+    auth = await resolve_fresh_auth(request)
+    try:
+        created = await jira_upload_attachments(key, payload, oauth_token=auth.oauth_token, cloud_id=auth.cloud_id)
+    except httpx.HTTPStatusError as e:
+        raise HTTPException(status_code=e.response.status_code, detail=e.response.text)
+
+    async def with_media_id(a: dict) -> dict:
+        try:
+            media_id = await jira_media_id(str(a.get("id")), oauth_token=auth.oauth_token, cloud_id=auth.cloud_id)
+        except httpx.HTTPError:
+            media_id = None
+        return {**_format_attachment(a), "mediaId": media_id}
+
+    return await asyncio.gather(*(with_media_id(a) for a in created or []))
 
 ATTACHMENT_ID = Path(pattern=r"^\d+$")
 
