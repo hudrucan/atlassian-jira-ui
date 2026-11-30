@@ -78,7 +78,9 @@ async def jira_request(
     client = await get_client()
 
     for attempt in range(1, retries + 1):
-        response = await client.request(method, url, params=params, json=json, headers=headers)
+        response = await client.request(
+            method, url, params=params, json=json, headers=headers
+        )
 
         if response.status_code == 429:
             retry_after = int(response.headers.get("retry-after", "5"))
@@ -92,7 +94,9 @@ async def jira_request(
 
         if response.status_code >= 400:
             body = response.text
-            logger.error("Jira API error %s %s: %s %s", method, path, response.status_code, body)
+            logger.error(
+                "Jira API error %s %s: %s %s", method, path, response.status_code, body
+            )
             raise httpx.HTTPStatusError(
                 f"Jira API error {response.status_code}: {body}",
                 request=response.request,
@@ -101,6 +105,31 @@ async def jira_request(
         return response.json()
 
     return None
+
+
+async def jira_stream(
+    path: str,
+    *,
+    oauth_token: str | None = None,
+    cloud_id: str | None = None,
+) -> httpx.Response:
+    """Open a streaming GET against a Jira REST v3 path (e.g. attachment content).
+
+    Follows redirects (Jira hands attachment bytes off to the media service; httpx
+    drops the Authorization header on cross-origin redirects). The caller owns the
+    returned response and must ``aclose()`` it.
+    """
+    s = get_settings()
+    headers = {"Accept": "*/*"}
+    if oauth_token and cloud_id:
+        url = f"https://api.atlassian.com/ex/jira/{cloud_id}/rest/api/3{path}"
+        headers["Authorization"] = f"Bearer {oauth_token}"
+    else:
+        url = f"{s.jira_base_url}{path}"
+
+    client = await get_client()
+    req = client.build_request("GET", url, headers=headers)
+    return await client.send(req, stream=True, follow_redirects=True)
 
 
 async def close_client():

@@ -44,7 +44,9 @@ def _format_issue(issue: dict) -> dict:
         "descriptionAdf": fields.get("description"),
         "status": {
             "name": fields.get("status", {}).get("name", ""),
-            "category": fields.get("status", {}).get("statusCategory", {}).get("key", ""),
+            "category": fields.get("status", {})
+            .get("statusCategory", {})
+            .get("key", ""),
         },
         "priority": {
             "name": (fields.get("priority") or {}).get("name", ""),
@@ -108,7 +110,9 @@ async def list_issues(
         jql_parts.append(f'status = "{status}"')
     if assignee:
         jql_parts.append(
-            "assignee = currentUser()" if assignee == "me" else f'assignee = "{assignee}"'
+            "assignee = currentUser()"
+            if assignee == "me"
+            else f'assignee = "{assignee}"'
         )
     if type:
         jql_parts.append(f'issuetype = "{type}"')
@@ -119,10 +123,16 @@ async def list_issues(
     jql += f" ORDER BY {jql_field} {order}"
 
     fields = "summary,description,status,priority,issuetype,assignee,reporter,project,labels,created,updated,duedate"
-    data = await authed_jira_request(request,
+    data = await authed_jira_request(
+        request,
         "GET",
         "/search/jql",
-        params={"jql": jql, "startAt": start_at, "maxResults": max_results, "fields": fields},
+        params={
+            "jql": jql,
+            "startAt": start_at,
+            "maxResults": max_results,
+            "fields": fields,
+        },
     )
 
     issues = [_format_issue(i) for i in (data or {}).get("issues", [])]
@@ -138,11 +148,12 @@ async def list_issues(
 @router.get("/{key}")
 async def get_issue(request: Request, key: str):
     """Get issue details."""
-    data = await authed_jira_request(request, "GET", f"/issue/{key}", params={"expand": "transitions"})
+    data = await authed_jira_request(
+        request, "GET", f"/issue/{key}", params={"expand": "transitions"}
+    )
     issue = _format_issue(data)
     issue["transitions"] = [
-        {"id": t["id"], "name": t["name"]}
-        for t in (data or {}).get("transitions", [])
+        {"id": t["id"], "name": t["name"]} for t in (data or {}).get("transitions", [])
     ]
     # Include time tracking fields
     fields = (data or {}).get("fields", {})
@@ -155,7 +166,24 @@ async def get_issue(request: Request, key: str):
         "remainingEstimateSeconds": tt.get("remainingEstimateSeconds", 0),
         "timeSpentSeconds": tt.get("timeSpentSeconds", 0),
     }
+    issue["attachments"] = [
+        _format_attachment(a) for a in fields.get("attachment") or []
+    ]
+    issue["commentCount"] = (fields.get("comment") or {}).get("total", 0)
     return issue
+
+
+def _format_attachment(a: dict) -> dict:
+    """Normalize a Jira attachment. Bytes are fetched via /api/attachments/{id}/…"""
+    return {
+        "id": str(a.get("id", "")),
+        "filename": a.get("filename", ""),
+        "mimeType": a.get("mimeType", ""),
+        "size": a.get("size", 0),
+        "created": a.get("created"),
+        "author": _format_user(a.get("author")),
+        "hasThumbnail": bool(a.get("thumbnail")),
+    }
 
 
 class CreateIssueRequest(BaseModel):
@@ -237,7 +265,9 @@ async def update_issue(request: Request, key: str, req: UpdateIssueRequest):
         fields["labels"] = req.labels
 
     try:
-        await authed_jira_request(request, "PUT", f"/issue/{key}", json={"fields": fields})
+        await authed_jira_request(
+            request, "PUT", f"/issue/{key}", json={"fields": fields}
+        )
     except httpx.HTTPStatusError as e:
         logger.error("Failed to update issue %s: %s", key, e.response.text)
         raise HTTPException(status_code=e.response.status_code, detail=e.response.text)
@@ -252,7 +282,8 @@ class TransitionRequest(BaseModel):
 @limiter.limit(get_settings().rate_limit_mutation)
 async def transition_issue(request: Request, key: str, req: TransitionRequest):
     """Transition an issue to a new status."""
-    await authed_jira_request(request,
+    await authed_jira_request(
+        request,
         "POST",
         f"/issue/{key}/transitions",
         json={"transition": {"id": req.transition_id}},
@@ -282,7 +313,9 @@ async def log_work(request: Request, key: str, req: LogWorkRequest):
             ],
         }
     try:
-        result = await authed_jira_request(request, "POST", f"/issue/{key}/worklog", json=payload)
+        result = await authed_jira_request(
+            request, "POST", f"/issue/{key}/worklog", json=payload
+        )
         return {"status": "ok", "key": key, "worklog": result}
     except httpx.HTTPStatusError as e:
         logger.error("Failed to log work on %s: %s", key, e.response.text)

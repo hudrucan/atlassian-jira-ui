@@ -18,7 +18,9 @@ from slowapi.errors import RateLimitExceeded
 from .config import get_settings
 from .jira_client import close_client
 from .routers import projects, issues, boards, search, priorities, labels, sprints, auth
+from .routers import comments, attachments, users
 from .routers import settings as settings_router
+from .spa import mount_frontend, resolve_dist
 from .version import __version__
 
 
@@ -76,8 +78,15 @@ app.include_router(labels.router)
 app.include_router(sprints.router)
 app.include_router(settings_router.router)
 app.include_router(auth.router)
+app.include_router(comments.router)
+app.include_router(attachments.router)
+app.include_router(users.router)
 
 
 @app.get("/api/health")
 async def health():
     return {"status": "ok", "version": __version__}
+
+
+# Must be registered last: its catch-all GET route is the SPA fallback.
+mount_frontend(app, resolve_dist(settings.frontend_dist))

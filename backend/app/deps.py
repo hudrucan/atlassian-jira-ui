@@ -18,22 +18,26 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from fastapi import Request, HTTPException
 from .config import get_settings
-from .jira_client import jira_request as _jira_request
+import httpx
+from .jira_client import jira_request as _jira_request, jira_stream as _jira_stream
 
 logger = logging.getLogger(__name__)
 
 
 # ── Auth Result ──────────────────────────────────────────────────────
 
+
 @dataclass
 class JiraAuth:
     """Resolved authentication credentials for Jira API calls."""
+
     oauth_token: str | None = None
     cloud_id: str | None = None
     method: str = "none"  # "basic", "oauth", "none"
 
 
 # ── Strategy Interface ───────────────────────────────────────────────
+
 
 class AuthStrategy(ABC):
     """Abstract auth strategy."""
@@ -51,17 +55,21 @@ class AuthStrategy(ABC):
 
 # ── Concrete Strategies ─────────────────────────────────────────────
 
+
 class OAuthStrategy(AuthStrategy):
     """OAuth 2.0 Bearer Token strategy — per-user sessions."""
 
     def is_enabled(self) -> bool:
         s = get_settings()
-        return s.auth_oauth_enabled and bool(s.atlassian_client_id and s.atlassian_client_secret)
+        return s.auth_oauth_enabled and bool(
+            s.atlassian_client_id and s.atlassian_client_secret
+        )
 
     async def resolve(self, request: Request) -> JiraAuth | None:
         if not self.is_enabled():
             return None
         from .routers.auth import get_session
+
         session = await get_session(request)
         if not session:
             return None
@@ -116,13 +124,20 @@ async def resolve_auth(request: Request) -> JiraAuth:
     # No strategy resolved — check what's configured
     s = get_settings()
     if not s.auth_api_token_enabled and not s.auth_oauth_enabled:
-        raise HTTPException(status_code=401, detail="No authentication method is enabled. Enable API Token or OAuth in Settings.")
+        raise HTTPException(
+            status_code=401,
+            detail="No authentication method is enabled. Enable API Token or OAuth in Settings.",
+        )
     if s.auth_oauth_enabled and not s.auth_api_token_enabled:
-        raise HTTPException(status_code=401, detail="OAuth is enabled but you are not logged in. Click Login in the header.")
+        raise HTTPException(
+            status_code=401,
+            detail="OAuth is enabled but you are not logged in. Click Login in the header.",
+        )
     raise HTTPException(status_code=401, detail="Authentication required.")
 
 
 # ── Authenticated Jira Request ───────────────────────────────────────
+
 
 async def authed_jira_request(
     request: Request,
@@ -139,12 +154,35 @@ async def authed_jira_request(
     based on session state and feature toggles.
     Auto-refreshes expired OAuth tokens before making the call.
     """
+    auth = await _resolve_fresh_auth(request)
+    return await _jira_request(
+        method,
+        path,
+        base=base,
+        params=params,
+        json=json,
+        oauth_token=auth.oauth_token,
+        cloud_id=auth.cloud_id,
+    )
+
+
+async def authed_jira_stream(request: Request, path: str) -> httpx.Response:
+    """Streaming GET (attachments) using the resolved auth strategy. Caller must aclose()."""
+    auth = await _resolve_fresh_auth(request)
+    return await _jira_stream(
+        path, oauth_token=auth.oauth_token, cloud_id=auth.cloud_id
+    )
+
+
+async def _resolve_fresh_auth(request: Request) -> JiraAuth:
+    """Resolve auth and refresh the OAuth token if it is about to expire."""
     auth = await resolve_auth(request)
 
     # Auto-refresh expired OAuth tokens
     if auth.method == "oauth":
         import time
         from .routers.auth import get_session, _refresh_token, SESSION_COOKIE
+
         session = await get_session(request)
         session_id = request.cookies.get(SESSION_COOKIE) or ""
         if session and session.get("expires_at", 0) < time.time() + 120:
@@ -160,14 +198,11 @@ async def authed_jira_request(
             else:
                 logger.warning("OAuth token refresh failed — token may be revoked")
 
-    return await _jira_request(
-        method, path,
-        base=base, params=params, json=json,
-        oauth_token=auth.oauth_token, cloud_id=auth.cloud_id,
-    )
+    return auth
 
 
 # ── Auth Status (for frontend) ──────────────────────────────────────
+
 
 async def get_auth_status(request: Request) -> dict:
     """Get current auth configuration status for the Settings page."""
@@ -176,6 +211,7 @@ async def get_auth_status(request: Request) -> dict:
     token_strategy = ApiTokenStrategy()
 
     from .routers.auth import get_session
+
     session = await get_session(request)
 
     active = "none"
