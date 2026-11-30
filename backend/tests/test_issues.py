@@ -157,3 +157,16 @@ async def test_list_issues_assignee_filter(client, value, expected):
         await client.get("/api/issues", params={"assignee": value})
 
     assert expected in mock.call_args.kwargs["params"]["jql"]
+
+
+@pytest.mark.asyncio
+async def test_list_issues_involving_me(client):
+    """Given involving=me, then only issues I'm assigned to, reported or watch are requested."""
+    with patch("app.routers.issues.authed_jira_request", new_callable=AsyncMock) as mock:
+        mock.return_value = {"issues": [], "total": 0}
+        await client.get("/api/issues", params={"involving": "me", "max_results": 5})
+        bad = await client.get("/api/issues", params={"involving": "someone"})
+
+    jql = mock.call_args_list[0].kwargs["params"]["jql"]
+    assert jql.startswith("(assignee = currentUser() OR reporter = currentUser() OR watcher = currentUser())")
+    assert bad.status_code == 422

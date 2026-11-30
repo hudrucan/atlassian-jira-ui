@@ -154,9 +154,15 @@ async def list_issues(
     sort_order: str = Query(default="DESC"),
     start_at: int = Query(default=0, ge=0),
     max_results: int = Query(default=50, le=200),
+    involving: str | None = Query(default=None, pattern="^me$"),
 ):
-    """List issues with optional filters."""
+    """List issues with optional filters.
+
+    involving=me limits to issues the current user is assigned to, reported or watches.
+    """
     jql_parts = []
+    if involving:
+        jql_parts.append("(assignee = currentUser() OR reporter = currentUser() OR watcher = currentUser())")
     if project:
         jql_parts.append(f'project = "{project}"')
     if status:

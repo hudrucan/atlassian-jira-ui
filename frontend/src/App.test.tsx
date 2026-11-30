@@ -4213,10 +4213,11 @@ describe("Feature: Dark/Light mode toggle", () => {
       render(<App />, { wrapper: createWrapper() });
       await screen.findByText("PROJ-1");
       const user = userEvent.setup();
+      // Icons are SVGs now; the label tells which mode the button switches to.
       const toggleBtn = screen.getByLabelText("Switch to light mode");
-      expect(toggleBtn).toHaveTextContent("☀️");
+      expect(toggleBtn.querySelector("svg")).not.toBeNull();
       await user.click(toggleBtn);
-      expect(screen.getByLabelText("Switch to dark mode")).toHaveTextContent("🌙");
+      expect(screen.getByLabelText("Switch to dark mode").querySelector("svg")).not.toBeNull();
     });
   });
 
@@ -4582,7 +4583,12 @@ describe("Feature: Dashboard landing page (13.4)", () => {
       await user.click(screen.getByRole("tab", { name: /Home/ }));
       await screen.findByTestId("dashboard-page");
 
-      expect(await screen.findByText("Recent Issues")).toBeInTheDocument();
+      expect(await screen.findByText("My recent issues")).toBeInTheDocument();
+      // Only issues involving the current user, not the latest changes across the whole site.
+      await waitFor(() => {
+        const call = fetchCalls().find(([url]) => url.includes("/api/issues?") && new URL(url, "http://x").searchParams.get("max_results") === "5");
+        expect(new URL(call![0], "http://x").searchParams.get("involving")).toBe("me");
+      });
     });
   });
 
@@ -4679,9 +4685,37 @@ describe("Feature: Empty states (13.5)", () => {
       const user = userEvent.setup();
       await user.click(screen.getByRole("tab", { name: /Home/ }));
 
-      expect(await screen.findByTestId("empty-sprints-dashboard")).toBeInTheDocument();
-      expect(screen.getByText("No active sprints")).toBeInTheDocument();
-      expect(screen.getByText("Go to Sprint Dashboard")).toBeInTheDocument();
+      // Sprints are scoped to the selected project; with none selected the card asks for one.
+      expect(await screen.findByTestId("empty-sprints-dashboard")).toHaveTextContent("Pick a project to see its active sprints.");
+      expect(fetchCalls().some(([url]) => url.includes("/api/sprints"))).toBe(false);
+    });
+
+    it("Given a selected project, then only its sprints are requested and long-overdue ones are hidden", async () => {
+      localStorage.setItem("jira-ui-project", JSON.stringify("PROJ"));
+      localStorage.setItem("jira-ui-view", JSON.stringify("dashboard"));
+      const day = 86_400_000;
+      const iso = (offsetDays: number) => new Date(Date.now() + offsetDays * day).toISOString();
+      const inner = global.fetch;
+      global.fetch = vi.fn((url: string | URL | Request, init?: RequestInit) => {
+        const u = typeof url === "string" ? url : url.toString();
+        if (u.includes("/api/sprints")) {
+          return Promise.resolve({ ok: true, json: () => Promise.resolve({ sprints: [
+            { id: 1, name: "Current sprint", state: "active", startDate: iso(-5), endDate: iso(5), goal: "", boardId: 1, boardName: "B" },
+            { id: 2, name: "Just overdue", state: "active", startDate: iso(-16), endDate: iso(-2), goal: "", boardId: 1, boardName: "B" },
+            { id: 3, name: "Zombie sprint", state: "active", startDate: iso(-400), endDate: iso(-380), goal: "", boardId: 1, boardName: "B" },
+          ] }) } as Response);
+        }
+        return inner(url, init);
+      }) as typeof fetch;
+
+      render(<App />, { wrapper: createWrapper() });
+
+      expect(await screen.findByText("Current sprint")).toBeInTheDocument();
+      expect(screen.getByText("Just overdue")).toBeInTheDocument();
+      expect(screen.getByText("Overdue")).toBeInTheDocument();
+      expect(screen.queryByText("Zombie sprint")).not.toBeInTheDocument();
+      const call = fetchCalls().find(([url]) => url.includes("/api/sprints"));
+      expect(new URL(call![0], "http://x").searchParams.get("project")).toBe("PROJ");
     });
   });
 

@@ -162,6 +162,31 @@ function safeHref(href: unknown): string | undefined {
   }
 }
 
+/** Minimal stroke icons (emoji/unicode glyphs render inconsistently and look dated). */
+const ICON_PATHS = {
+  plus: "M12 5v14M5 12h14",
+  search: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4",
+  board: "M4 5h4v14H4zM10 5h4v9h-4zM16 5h4v6h-4z",
+  sprint: "M12 8v4l2.5 2.5M9 2h6M12 2v2M12 22a9 9 0 1 0 0-18 9 9 0 0 0 0 18z",
+  inbox: "M4 13h4l1.5 3h5L16 13h4M5 5h14l1 8v6H4v-6z",
+  home: "M4 11l8-7 8 7M6 9.5V20h12V9.5",
+  list: "M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01",
+  settings: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z",
+  info: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 16v-4M12 8h.01",
+  sun: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4",
+  moon: "M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z",
+} as const;
+
+type IconName = keyof typeof ICON_PATHS;
+
+function Icon({ name, className = "h-4 w-4" }: { name: keyof typeof ICON_PATHS; className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={ICON_PATHS[name]} />
+    </svg>
+  );
+}
+
 function formatBytes(bytes: number): string {
   if (!bytes) return "0 B";
   const units = ["B", "KB", "MB", "GB"];
@@ -661,6 +686,9 @@ function useEscapeKey(onClose: (() => void) | undefined) {
   }, [onClose]);
 }
 
+/** Width behaviour of a filter dropdown in the header row: share the row below lg, natural width above. */
+const FILTER_SLOT_CLASS = "min-w-0 flex-1 lg:flex-none";
+
 const FILTER_SELECT_CLASS =
   "w-full lg:w-auto rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-sm text-zinc-200 focus:border-blue-500 focus:outline-none";
 
@@ -775,7 +803,7 @@ function SearchableSelect({
         }}
         className={`${FILTER_SELECT_CLASS} ${className.includes("w-full") ? "w-full" : "w-full lg:w-auto"} flex items-center justify-between gap-1 text-left ${disabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}
       >
-        <span className={value ? "text-zinc-200" : "text-zinc-400"}>{selectedLabel}</span>
+        <span className={`min-w-0 truncate ${value ? "text-zinc-200" : "text-zinc-400"}`} title={selectedLabel}>{selectedLabel}</span>
         <svg className="h-3.5 w-3.5 text-zinc-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={open ? "M18 15l-6-6-6 6" : "M6 9l6 6 6-6"} />
         </svg>
@@ -863,6 +891,7 @@ function FilterBar({
     <>
       <SearchableSelect
         ariaLabel="Filter by type"
+        className={FILTER_SLOT_CLASS}
         value={filters.type}
         onChange={(v) => onChange({ ...filters, type: v })}
         options={types.map((t) => ({ value: t!, label: t! }))}
@@ -870,6 +899,7 @@ function FilterBar({
       />
       <SearchableSelect
         ariaLabel="Filter by status"
+        className={FILTER_SLOT_CLASS}
         value={filters.status}
         onChange={(v) => onChange({ ...filters, status: v })}
         options={statuses.map((s) => ({ value: s!, label: s! }))}
@@ -877,6 +907,7 @@ function FilterBar({
       />
       <SearchableSelect
         ariaLabel="Filter by assignee"
+        className={FILTER_SLOT_CLASS}
         value={filters.assignee}
         onChange={(v) => onChange({ ...filters, assignee: v })}
         options={assigneeOptions}
@@ -885,9 +916,11 @@ function FilterBar({
       {hasFilters && (
         <button
           onClick={() => onChange({ status: "", type: "", assignee: "" })}
-          className="rounded-md px-2 py-1 text-xs text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
+          className="shrink-0 whitespace-nowrap rounded-md px-2 py-1 text-xs text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
+          title="Clear filters"
         >
-          Clear filters
+          <span className="lg:hidden" aria-hidden="true">✕</span>
+          <span className="hidden lg:inline">Clear filters</span>
         </button>
       )}
     </>
@@ -941,12 +974,12 @@ function SavedFiltersDropdown({
   };
 
   return (
-    <div className="relative" ref={dropdownRef}>
+    <div className="relative shrink-0" ref={dropdownRef}>
       <div className="flex gap-2">
         {/* Menu trigger: styled like the filter dropdowns next to it */}
         <button
           onClick={() => setOpen(!open)}
-          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-sm text-zinc-300 transition-colors hover:border-zinc-600 hover:text-zinc-100 cursor-pointer"
+          className="inline-flex h-[34px] items-center gap-1.5 whitespace-nowrap rounded-md border border-zinc-700 bg-zinc-900 px-2.5 text-sm text-zinc-300 transition-colors hover:border-zinc-600 hover:text-zinc-100 cursor-pointer"
           aria-label="Saved filters"
           aria-expanded={open}
           title="Saved filters"
@@ -966,7 +999,7 @@ function SavedFiltersDropdown({
         {hasActiveFilters && (
           <button
             onClick={onSave}
-            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-dashed border-blue-500/60 px-2.5 py-1.5 text-sm text-blue-400 transition-colors hover:border-blue-400 hover:bg-blue-500/10 hover:text-blue-300 cursor-pointer"
+            className="inline-flex h-[34px] items-center gap-1.5 whitespace-nowrap rounded-md border border-dashed border-blue-500/60 px-2.5 text-sm text-blue-400 transition-colors hover:border-blue-400 hover:bg-blue-500/10 hover:text-blue-300 cursor-pointer"
             aria-label="Save current filter"
             title="Save current filter combination"
           >
@@ -3082,9 +3115,11 @@ function useProjectPicker(allProjects: ProjectSummary[] | undefined, limit: numb
 }
 
 function ProjectAvatar({ p, size }: { p: ProjectSummary; size: "sm" | "lg" }) {
+  // Custom avatars need a Jira session cookie; show initials when the image can't load.
+  const [broken, setBroken] = useState(false);
   const cls = size === "sm" ? "h-5 w-5 rounded text-[10px]" : "h-10 w-10 rounded-lg text-sm";
-  return p.avatarUrl ? (
-    <img src={p.avatarUrl} alt="" className={`${cls} shrink-0`} />
+  return p.avatarUrl && !broken ? (
+    <img src={p.avatarUrl} alt="" className={`${cls} shrink-0`} onError={() => setBroken(true)} />
   ) : (
     <span className={`${cls} flex shrink-0 items-center justify-center bg-zinc-700 font-bold text-zinc-200`}>{p.key.slice(0, 2)}</span>
   );
@@ -4628,7 +4663,7 @@ function CommandPalette({
       <div className="w-full max-w-lg md:max-w-2xl lg:max-w-3xl mx-4 rounded-xl border border-zinc-700 bg-zinc-900 shadow-2xl overflow-hidden">
         {/* Search input */}
         <div className="flex items-center gap-2 border-b border-zinc-700 px-4 py-3">
-          <span className="text-zinc-500 text-sm">🔍</span>
+          <Icon name="search" className="h-4 w-4 text-zinc-500" />
           <input
             ref={inputRef}
             type="text"
@@ -5466,7 +5501,7 @@ function SettingsPage() {
         <div className="space-y-3 text-sm text-zinc-400">
           <div className="flex items-center justify-between">
             <span>Theme</span>
-            <span className="text-zinc-300">Managed via header toggle (☀/🌙)</span>
+            <span className="text-zinc-300">Managed via the header theme toggle</span>
           </div>
           <div className="flex items-center justify-between">
             <span>Page size</span>
@@ -6601,13 +6636,13 @@ function Sidebar({
     return () => document.removeEventListener("keydown", handleKey);
   }, [open, onClose]);
 
-  const navItems: { id: View; label: string; icon: string }[] = [
-    { id: "dashboard", label: "Dashboard", icon: "\u2302" },
-    { id: "list", label: "List View", icon: "\u2630" },
-    { id: "board", label: "Board View", icon: "\u25A6" },
-    { id: "sprint", label: "Sprint Dashboard", icon: "\u23F1" },
-    { id: "settings", label: "Settings", icon: "⚙" },
-    { id: "about", label: "About", icon: "\u24D8" },
+  const navItems: { id: View; label: string; icon: IconName }[] = [
+    { id: "dashboard", label: "Dashboard", icon: "home" },
+    { id: "list", label: "List View", icon: "list" },
+    { id: "board", label: "Board View", icon: "board" },
+    { id: "sprint", label: "Sprint Dashboard", icon: "sprint" },
+    { id: "settings", label: "Settings", icon: "settings" },
+    { id: "about", label: "About", icon: "info" },
   ];
 
   if (!open) {
@@ -6655,7 +6690,7 @@ function Sidebar({
                     : "text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
                 }`}
               >
-                <span aria-hidden="true">{item.icon}</span>
+                <Icon name={item.icon} className="h-4 w-4 shrink-0" />
                 {item.label}
               </button>
             ))}
@@ -6746,7 +6781,7 @@ function Breadcrumbs({
   const crumbs: { label: string; onClick?: () => void }[] = [];
 
   // Home always first
-  crumbs.push({ label: "\u2302 Home", onClick: () => onNavigate("dashboard") });
+  crumbs.push({ label: "Home", onClick: () => onNavigate("dashboard") });
 
   // Project context
   if (project && projectName) {
@@ -6781,8 +6816,12 @@ function Breadcrumbs({
 
 /* ── Dashboard Landing Page (13.4) ── */
 
+/** Sprints left "active" in Jira long after their end date are noise, not work in progress. */
+const STALE_SPRINT_DAYS = 14;
+
 function DashboardPage({
   projects,
+  project,
   onSelectProject,
   onSetView,
   onCreateIssue,
@@ -6790,6 +6829,8 @@ function DashboardPage({
   onSelectIssue,
 }: {
   projects: { key: string; name: string; id: string; avatarUrl?: string }[] | undefined;
+  /** Selected project: active sprints are limited to its boards. */
+  project: string;
   onSelectProject: (key: string) => void;
   onSetView: (v: View) => void;
   onCreateIssue: () => void;
@@ -6797,25 +6838,33 @@ function DashboardPage({
   onSelectIssue?: (key: string) => void;
 }) {
   const picker = useProjectPicker(projects, 6);
-  const { data: sprintsData, isLoading: sprintsLoading } = useQuery({
-    queryKey: ["dashboard-sprints"],
+  const projectName = projects?.find((p) => p.key === project)?.name;
+  const { data: sprintsData, isLoading: sprintsQueryLoading } = useQuery({
+    queryKey: ["dashboard-sprints", project],
     queryFn: async () => {
-      const res = await fetch(`${API}/api/sprints?state=active`);
+      const res = await fetch(`${API}/api/sprints?state=active&project=${encodeURIComponent(project)}`);
       if (!res.ok) return { sprints: [] };
       return res.json() as Promise<{ sprints: { id: number; name: string; state: string; startDate: string; endDate: string; goal: string; boardId: number; boardName: string }[] }>;
     },
+    enabled: !!project,
+    staleTime: CACHE_LIST,
   });
+  const sprintsLoading = !!project && sprintsQueryLoading;
 
   const { data: recentIssues, isLoading: issuesLoading } = useQuery({
-    queryKey: ["dashboard-recent-issues"],
+    queryKey: ["dashboard-recent-issues", "involving-me"],
     queryFn: async () => {
-      const res = await fetch(`${API}/api/issues?sort_by=updated&sort_order=DESC&max_results=5`);
+      // Only issues I'm assigned to, reported or watch — not whatever changed last across the site.
+      const res = await fetch(`${API}/api/issues?sort_by=updated&sort_order=DESC&max_results=5&involving=me`);
       if (!res.ok) return { issues: [], total: 0 };
       return res.json() as Promise<{ issues: Issue[]; total: number }>;
     },
   });
 
-  const activeSprints = sprintsData?.sprints?.filter((s) => s.state === "active") || [];
+  const staleBefore = Date.now() - STALE_SPRINT_DAYS * 86_400_000;
+  const activeSprints = (sprintsData?.sprints ?? []).filter(
+    (s) => s.state === "active" && !(s.endDate && new Date(s.endDate).getTime() < staleBefore),
+  );
 
   if (sprintsLoading && issuesLoading) {
     return <LoadingSpinner message="Loading dashboard…" />;
@@ -6830,56 +6879,42 @@ function DashboardPage({
 
       {/* Quick Actions */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <button
-          onClick={onCreateIssue}
-          className="flex flex-col items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-800/50 p-4 text-sm text-zinc-300 transition-colors hover:border-blue-600 hover:bg-blue-600/10 cursor-pointer"
-          data-testid="quick-action-create"
-        >
-          <span className="text-2xl">+</span>
-          <span>Create Issue</span>
-        </button>
-        <button
-          onClick={onOpenSearch}
-          className="flex flex-col items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-800/50 p-4 text-sm text-zinc-300 transition-colors hover:border-blue-600 hover:bg-blue-600/10 cursor-pointer"
-          data-testid="quick-action-search"
-        >
-          <span className="text-2xl">🔍</span>
-          <span>Search</span>
-        </button>
-        <button
-          onClick={() => onSetView("board")}
-          className="flex flex-col items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-800/50 p-4 text-sm text-zinc-300 transition-colors hover:border-blue-600 hover:bg-blue-600/10 cursor-pointer"
-          data-testid="quick-action-board"
-        >
-          <span className="text-2xl">{"\u25A6"}</span>
-          <span>Board View</span>
-        </button>
-        <button
-          onClick={() => onSetView("sprint")}
-          className="flex flex-col items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-800/50 p-4 text-sm text-zinc-300 transition-colors hover:border-blue-600 hover:bg-blue-600/10 cursor-pointer"
-          data-testid="quick-action-sprint"
-        >
-          <span className="text-2xl">{"\u23F1"}</span>
-          <span>Sprints</span>
-        </button>
+        {([
+          { id: "create", label: "Create issue", icon: "plus", onClick: onCreateIssue },
+          { id: "search", label: "Search", icon: "search", onClick: onOpenSearch },
+          { id: "board", label: "Board", icon: "board", onClick: () => onSetView("board") },
+          { id: "sprint", label: "Sprints", icon: "sprint", onClick: () => onSetView("sprint") },
+        ] as const).map((a) => (
+          <button
+            key={a.id}
+            onClick={a.onClick}
+            className="group flex items-center gap-3 rounded-lg border border-zinc-800 bg-zinc-900/60 px-3 py-3 text-sm text-zinc-300 transition-colors hover:border-blue-600/60 hover:bg-blue-600/10 hover:text-zinc-100 cursor-pointer"
+            data-testid={`quick-action-${a.id}`}
+          >
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-zinc-800 text-zinc-400 transition-colors group-hover:bg-blue-600/20 group-hover:text-blue-300">
+              <Icon name={a.icon} />
+            </span>
+            <span className="truncate">{a.label}</span>
+          </button>
+        ))}
       </div>
 
-      {/* Active Sprints */}
+      {/* Active Sprints — only the selected project's boards */}
       <div>
-        <h3 className="mb-3 text-sm font-semibold text-zinc-300 uppercase tracking-wider">Active Sprints</h3>
-        {sprintsLoading ? (
+        <h3 className="mb-3 text-sm font-semibold text-zinc-300 uppercase tracking-wider">
+          Active sprints{projectName ? <span className="ml-1.5 normal-case tracking-normal text-zinc-500">· {projectName}</span> : null}
+        </h3>
+        {!project ? (
+          <p className="rounded-lg border border-dashed border-zinc-800 px-4 py-3 text-sm text-zinc-500" data-testid="empty-sprints-dashboard">
+            Pick a project to see its active sprints.
+          </p>
+        ) : sprintsLoading ? (
           <LoadingSpinner message="Loading sprints…" />
         ) : activeSprints.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-zinc-700 p-6 text-center" data-testid="empty-sprints-dashboard">
-            <p className="text-3xl mb-2">{"\u23F1"}</p>
-            <p className="text-sm text-zinc-400">No active sprints</p>
-            <button
-              onClick={() => onSetView("sprint")}
-              className="mt-3 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-500 cursor-pointer"
-            >
-              Go to Sprint Dashboard
-            </button>
-          </div>
+          <p className="flex items-center gap-2 rounded-lg border border-dashed border-zinc-800 px-4 py-3 text-sm text-zinc-500" data-testid="empty-sprints-dashboard">
+            <Icon name="sprint" className="h-4 w-4 shrink-0" />
+            No active sprints in {projectName ?? project}.
+          </p>
         ) : (
           <div className="grid gap-3 sm:grid-cols-2">
             {activeSprints.map((sprint) => {
@@ -6909,7 +6944,11 @@ function DashboardPage({
                         return <OpenInJira path={boardPath} className="text-xs ml-2" />;
                       })()}
                     </h4>
-                    <span className="rounded-full bg-green-900 px-2 py-0.5 text-xs text-green-300">Active</span>
+                    {end && end.getTime() < now.getTime() ? (
+                      <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-xs text-amber-300" title="Past its end date but not closed in Jira">Overdue</span>
+                    ) : (
+                      <span className="rounded-full bg-green-500/15 px-2 py-0.5 text-xs text-green-300">Active</span>
+                    )}
                   </div>
                   {sprint.goal && <p className="text-xs text-zinc-400 mb-2">{sprint.goal}</p>}
                   <div className="mt-2">
@@ -6931,12 +6970,12 @@ function DashboardPage({
 
       {/* Recent Issues */}
       <div>
-        <h3 className="mb-3 text-sm font-semibold text-zinc-300 uppercase tracking-wider">Recent Issues</h3>
+        <h3 className="mb-3 text-sm font-semibold text-zinc-300 uppercase tracking-wider" title="Assigned to you, reported by you, or watched">My recent issues</h3>
         {issuesLoading ? (
           <LoadingSpinner message="Loading issues…" />
         ) : (!recentIssues || recentIssues.issues.length === 0) ? (
           <div className="rounded-lg border border-dashed border-zinc-700 p-6 text-center" data-testid="empty-issues-dashboard">
-            <p className="text-3xl mb-2">{"📋"}</p>
+            <Icon name="inbox" className="mx-auto mb-2 h-7 w-7 text-zinc-600" />
             <p className="text-sm text-zinc-400">No issues found</p>
             <button
               onClick={onCreateIssue}
@@ -7120,7 +7159,7 @@ function UserMenu({
               onClick={() => { onToggleTheme(); }}
               className="w-full flex items-center gap-3 px-4 py-2 text-sm text-zinc-300 hover:bg-zinc-800 cursor-pointer text-left"
             >
-              <span className="w-5 text-center">{theme === "dark" ? "☀️" : "🌙"}</span> {theme === "dark" ? "Light mode" : "Dark mode"}
+              <span className="flex w-5 justify-center"><Icon name={theme === "dark" ? "sun" : "moon"} className="h-4 w-4" /></span> {theme === "dark" ? "Light mode" : "Dark mode"}
             </button>
           </div>
 
@@ -7846,7 +7885,7 @@ export default function App() {
               aria-label="Open command palette"
               title="Search (Ctrl+K)"
             >
-              <span>🔍</span>
+              <Icon name="search" className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Search</span>
               <kbd className="hidden sm:inline rounded border border-zinc-700 bg-zinc-800 px-1 py-0.5 text-[10px]">⌘K</kbd>
             </button>
@@ -7864,7 +7903,7 @@ export default function App() {
               aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
               title={theme === "dark" ? "Light mode" : "Dark mode"}
             >
-              {theme === "dark" ? "☀️" : "🌙"}
+              <Icon name={theme === "dark" ? "sun" : "moon"} className="h-4 w-4" />
             </button>
             {/* Auth: Login/User button */}
             {isAuthenticated && authUser ? (
@@ -7903,12 +7942,13 @@ export default function App() {
               </a>
             ) : null}
           </div>
-            <nav className="flex w-full items-center rounded-lg border border-zinc-700 bg-zinc-900 p-0.5 lg:w-auto" role="tablist" aria-label="View switcher">
+            {/* Below lg the sidebar (☰) switches views; the tabs would eat vertical space */}
+            <nav className="hidden items-center rounded-lg border border-zinc-700 bg-zinc-900 p-0.5 lg:flex" role="tablist" aria-label="View switcher">
               {([
-                { id: "dashboard" as View, label: "Home", icon: "\u2302" },
-                { id: "list" as View, label: "List", icon: "\u2630" },
-                { id: "board" as View, label: "Board", icon: "\u25A6" },
-                { id: "sprint" as View, label: "Sprint", icon: "\u23F1" },
+                { id: "dashboard" as View, label: "Home", icon: "home" as IconName },
+                { id: "list" as View, label: "List", icon: "list" as IconName },
+                { id: "board" as View, label: "Board", icon: "board" as IconName },
+                { id: "sprint" as View, label: "Sprint", icon: "sprint" as IconName },
               ]).map((v) => (
                 <button
                   key={v.id}
@@ -7921,20 +7961,21 @@ export default function App() {
                       : "text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800"
                   }`}
                 >
-                  <span aria-hidden="true">{v.icon}</span>
+                  <Icon name={v.icon} className="h-4 w-4 shrink-0" />
                   {v.label}
                 </button>
               ))}
             </nav>
         </div>
         {view !== "dashboard" && view !== "about" && view !== "settings" && (
-          <div className="mt-2 grid grid-cols-2 sm:grid-cols-3 lg:flex gap-2 lg:items-center">
+          // One compact row on every width: selects share the space (labels truncate) below lg.
+          <div className="mt-2 flex items-center gap-2">
             <SearchableSelect
               value={project}
               onChange={setProject}
               options={(projects || []).map((p) => ({ value: p.key, label: `${p.key} — ${p.name}` }))}
               placeholder="All Projects"
-              className="col-span-2 sm:col-span-1"
+              className={FILTER_SLOT_CLASS}
             />
             <FilterBar filters={filters} onChange={setFilters} issues={issuesForFilters} />
             <SavedFiltersDropdown
@@ -7969,6 +8010,7 @@ export default function App() {
           {view === "dashboard" && (
             <DashboardPage
               projects={projects}
+              project={project}
               onSelectProject={setProject}
               onSetView={setView}
               onCreateIssue={() => setShowCreateModal(true)}

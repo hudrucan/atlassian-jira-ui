@@ -172,6 +172,8 @@ async def list_sprints(request: Request,
         seen_ids: set[int] = set()
         for board in all_boards:
             board_id = board["id"]
+            if board.get("type") == "kanban":
+                continue  # kanban boards never have sprints (Jira answers 400 "does not support sprints")
             try:
                 sp_start = 0
                 while True:
