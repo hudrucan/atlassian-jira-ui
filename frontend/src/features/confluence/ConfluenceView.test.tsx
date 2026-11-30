@@ -1,0 +1,175 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import App from "../../App";
+import { mockIssueDetail } from "../../test/fixtures";
+import { setupFetchMock } from "../../test/fetchMock";
+import { createWrapper, fetchCalls, fetchMock, openIssuePanel } from "../../test/utils";
+
+const SITE = "https://test.atlassian.net";
+
+const summary = (id: string, title: string) => ({
+  id,
+  title,
+  space: { key: "ENG", name: "Engineering" },
+  excerpt: `about ${title}`,
+  lastModified: "2026-11-29T10:00:00.000Z",
+  url: `${SITE}/wiki/spaces/ENG/pages/${id}`,
+});
+
+const doc = (...content: object[]) => ({ type: "doc", version: 1, content });
+const para = (...content: object[]) => ({ type: "paragraph", content });
+
+const PAGE = {
+  id: "42",
+  title: "Chat design",
+  space: { key: "ENG", name: "Engineering" },
+  createdAt: "2026-11-01T00:00:00Z",
+  version: { number: 3, createdAt: "2026-11-20T00:00:00Z", author: { accountId: "a", displayName: "Alice Martin", avatarUrl: "" } },
+  url: `${SITE}/wiki/spaces/ENG/pages/42/Chat+design`,
+  adf: doc(
+    para({ type: "text", text: "Tracks " }, { type: "inlineCard", attrs: { url: `${SITE}/browse/PROJ-1` } }),
+    { type: "extension", attrs: { extensionKey: "toc" } },
+    { type: "mediaSingle", content: [{ type: "media", attrs: { id: "uuid-9", type: "file", collection: "contentId-42" } }] },
+  ),
+  attachments: [
+    { id: "att9", filename: "diagram.png", mimeType: "image/png", size: 1234, created: null, author: null, hasThumbnail: false, mediaId: "uuid-9", url: "/api/confluence/pages/42/attachments/att9" },
+  ],
+};
+
+/** Confluence endpoints on top of the default mock; `recent` pages split by `start`. */
+function mockConfluence(recent = [[summary("42", "Chat design"), summary("43", "Runbook")]]) {
+  const base = fetchMock().getMockImplementation()!;
+  globalThis.fetch = vi.fn((url: string | URL | Request, init?: RequestInit) => {
+    const u = new URL(typeof url === "string" ? url : url.toString(), "http://x");
+    const json = (body: unknown) => Promise.resolve({ ok: true, json: () => Promise.resolve(body) } as Response);
+    if (u.pathname === "/api/confluence/recent") {
+      const i = Number(u.searchParams.get("start")) ? 1 : 0;
+      return json({ results: recent[i] ?? [], nextStart: i + 1 < recent.length ? 25 : null });
+    }
+    if (u.pathname === "/api/confluence/search") {
+      return json({ results: [summary("77", `Found ${u.searchParams.get("q")}`)], nextStart: null });
+    }
+    if (u.pathname === "/api/confluence/pages/42") return json(PAGE);
+    if (u.pathname.startsWith("/api/confluence/pages/")) {
+      return json({ ...PAGE, id: u.pathname.split("/").pop(), title: "Other page", adf: doc(para({ type: "text", text: "other" })), attachments: [] });
+    }
+    if (u.pathname === "/api/issues/PROJ-1/confluence") {
+      return json([{ id: "1", pageId: "42", title: "Chat design", url: `${SITE}/wiki/pages/viewpage.action?pageId=42` }]);
+    }
+    return base(url, init);
+  });
+}
+
+async function openConfluence() {
+  const user = userEvent.setup();
+  render(<App />, { wrapper: createWrapper() });
+  await screen.findByText("PROJ-1");
+  await user.click(screen.getByRole("tab", { name: /Confluence/ }));
+  const list = await screen.findByTestId("confluence-list");
+  return { user, list };
+}
+
+describe("Feature: Confluence (read-only)", () => {
+  describe("Scenario: Recently viewed pages and reading one", () => {
+    it("Given recently viewed pages, when one is picked, then it opens with its space, editor and content, and the URL names it", async () => {
+      mockConfluence();
+      const { user, list } = await openConfluence();
+      const items = await within(list).findAllByTestId("confluence-page-item");
+      expect(items).toHaveLength(2);
+      expect(items[0]).toHaveTextContent("Chat design");
+      expect(items[0]).toHaveTextContent("Engineering");
+
+      await user.click(items[0]);
+      const page = await screen.findByTestId("confluence-page");
+      expect(within(page).getByRole("heading", { name: "Chat design" })).toBeInTheDocument();
+      expect(page).toHaveTextContent("Updated by Alice Martin");
+      expect(within(page).getByRole("link", { name: /Open in Confluence/ })).toHaveAttribute("href", PAGE.url);
+      expect(window.location.pathname + window.location.search).toBe("/confluence?page=42");
+    });
+
+    it("Given a page with a macro, a Jira smart link and an image, then they render as a placeholder, the issue key and the proxied image", async () => {
+      mockConfluence();
+      window.history.replaceState(null, "", "/confluence?page=42");
+      render(<App />, { wrapper: createWrapper() });
+      const page = await screen.findByTestId("confluence-page");
+      expect(within(page).getByTestId("adf-macro")).toHaveTextContent("toc macro");
+      expect(within(page).getByTestId("adf-card")).toHaveTextContent("PROJ-1");
+      const img = within(page).getByRole("img", { name: "diagram.png" });
+      expect(img).toHaveAttribute("src", "/api/confluence/pages/42/attachments/att9");
+
+      await userEvent.setup().click(img);
+      const viewer = await screen.findByTestId("attachment-viewer");
+      expect(within(viewer).getAllByRole("link", { name: /Download/ })[0]).toHaveAttribute("href", "/api/confluence/pages/42/attachments/att9?download=1");
+    });
+  });
+
+  describe("Scenario: Search and lazy loading", () => {
+    it("Given a query, then results come from search", async () => {
+      mockConfluence();
+      const { user, list } = await openConfluence();
+      await within(list).findAllByTestId("confluence-page-item");
+      await user.type(screen.getByLabelText("Search Confluence"), "chat");
+      expect(await within(list).findByText("Found chat")).toBeInTheDocument();
+      expect(fetchCalls().some(([u]) => u.includes("/api/confluence/search?") && u.includes("q=chat"))).toBe(true);
+    });
+
+    it("Given more recent pages, then the next page loads with its offset and the list ends with a marker", async () => {
+      mockConfluence([[summary("42", "Chat design")], [summary("50", "Older page")]]);
+      const { user, list } = await openConfluence();
+      await within(list).findByText("Chat design");
+      expect(within(list).queryByTestId("confluence-list-end")).not.toBeInTheDocument();
+      await user.click(within(list).getByRole("button", { name: "Load more" }));
+      expect(await within(list).findByText("Older page")).toBeInTheDocument();
+      expect(fetchCalls().some(([u]) => u.includes("/api/confluence/recent?start=25"))).toBe(true);
+      expect(within(list).getByTestId("confluence-list-end")).toBeInTheDocument();
+    });
+  });
+
+  describe("Scenario: Moving between Jira and Confluence", () => {
+    it("Given a page links an issue, when the card is clicked, then the issue panel opens in-app", async () => {
+      mockConfluence();
+      window.history.replaceState(null, "", "/confluence?page=42");
+      render(<App />, { wrapper: createWrapper() });
+      const page = await screen.findByTestId("confluence-page");
+      await userEvent.setup().click(within(page).getByTestId("adf-card"));
+      expect(await screen.findByRole("dialog", { name: /Issue detail/ })).toBeInTheDocument();
+      expect(new URLSearchParams(window.location.search).get("issue")).toBe("PROJ-1");
+    });
+
+    it("Given an issue description links a Confluence page, when clicked, then the page opens in-app and Back returns to the issue", async () => {
+      setupFetchMock({
+        issueDetail: {
+          ...mockIssueDetail,
+          descriptionAdf: doc(para({ type: "text", text: "spec", marks: [{ type: "link", attrs: { href: `${SITE}/wiki/spaces/ENG/pages/42/Chat+design` } }] })),
+        },
+      });
+      mockConfluence();
+      const { user, panel } = await openIssuePanel();
+      await user.click(within(panel).getByRole("link", { name: "spec" }));
+      expect(await screen.findByTestId("confluence-page")).toHaveTextContent("Chat design");
+      expect(screen.queryByRole("dialog", { name: /Issue detail/ })).not.toBeInTheDocument();
+
+      window.history.back();
+      await waitFor(() => expect(screen.getByRole("dialog", { name: /Issue detail/ })).toBeInTheDocument());
+    });
+
+    it("Given the issue has linked Confluence pages, then they are listed and open in-app", async () => {
+      mockConfluence();
+      const { user, panel } = await openIssuePanel();
+      const links = await within(panel).findByTestId("confluence-links");
+      await user.click(within(links).getByText("Chat design"));
+      expect(await screen.findByTestId("confluence-page")).toBeInTheDocument();
+      expect(new URLSearchParams(window.location.search).get("page")).toBe("42");
+    });
+
+    it("Given a modified click on an internal link, then the browser handles it (new tab)", async () => {
+      mockConfluence();
+      window.history.replaceState(null, "", "/confluence?page=42");
+      render(<App />, { wrapper: createWrapper() });
+      const card = within(await screen.findByTestId("confluence-page")).getByTestId("adf-card");
+      card.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, metaKey: true }));
+      expect(screen.queryByRole("dialog", { name: /Issue detail/ })).not.toBeInTheDocument();
+    });
+  });
+});

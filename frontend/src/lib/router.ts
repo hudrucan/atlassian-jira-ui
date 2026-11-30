@@ -5,16 +5,18 @@ import type { View } from "../types";
  * Minimal URL ↔ state sync so the browser Back/Forward buttons move between views,
  * projects and open issues instead of leaving the app.
  *
- * URL shape: `/<view>?project=KEY&issue=KEY-1`. Opening an issue pushes an "overlay" entry;
+ * URL shape: `/<view>?project=KEY&issue=KEY-1&page=123` (page = Confluence page id). Opening an issue pushes an "overlay" entry;
  * closing it pops that entry, so Back after closing goes to the previous page, not the issue.
  */
 export interface Route {
   view: View;
   project: string;
   issue: string | null;
+  page: string | null;
 }
 
-const VIEWS: readonly View[] = ["dashboard", "list", "board", "sprint", "about", "settings"];
+const VIEWS: readonly View[] = ["dashboard", "list", "board", "sprint", "confluence", "about", "settings"];
+const PAGE_ID = /^\d{1,20}$/;
 const PROJECT_KEY = /^[A-Z][A-Z0-9_]{0,19}$/;
 const ISSUE_KEY = /^[A-Z][A-Z0-9_]{0,19}-\d{1,9}$/;
 
@@ -28,6 +30,8 @@ export function parseRoute(loc: { pathname: string; search: string } = window.lo
   if (project !== null && (project === "" || PROJECT_KEY.test(project))) out.project = project;
   const issue = params.get("issue");
   if (issue && ISSUE_KEY.test(issue)) out.issue = issue;
+  const page = params.get("page");
+  if (page && PAGE_ID.test(page)) out.page = page;
   return out;
 }
 
@@ -35,12 +39,14 @@ export function routeUrl(route: Route): string {
   const params = new URLSearchParams();
   if (route.project) params.set("project", route.project);
   if (route.issue) params.set("issue", route.issue);
+  if (route.page) params.set("page", route.page);
   const qs = params.toString();
   return `/${route.view}${qs ? `?${qs}` : ""}`;
 }
 
 const currentUrl = () => window.location.pathname + window.location.search;
-const sameRoute = (a: Route, b: Route) => a.view === b.view && a.project === b.project && a.issue === b.issue;
+const sameRoute = (a: Route, b: Route) =>
+  a.view === b.view && a.project === b.project && a.issue === b.issue && a.page === b.page;
 
 interface HistoryState {
   taskara: true;
@@ -61,7 +67,7 @@ export function useRouteSync(route: Route, apply: (route: Partial<Route>) => voi
   useEffect(() => {
     const onPop = () => {
       const r = parseRoute();
-      const next: Route = { view: r.view ?? "dashboard", project: r.project ?? "", issue: r.issue ?? null };
+      const next: Route = { view: r.view ?? "dashboard", project: r.project ?? "", issue: r.issue ?? null, page: r.page ?? null };
       prev.current = next;
       applyRef.current(next);
     };
@@ -92,13 +98,13 @@ export function useRouteSync(route: Route, apply: (route: Partial<Route>) => voi
 
     const state = window.history.state as HistoryState | null;
     const closingOverlay = state?.overlay && before?.issue && !route.issue
-      && before.view === route.view && before.project === route.project;
+      && before.view === route.view && before.project === route.project && before.page === route.page;
     if (closingOverlay) {
       window.history.back();
       return;
     }
     const openingOverlay = !!route.issue && !before?.issue
-      && before?.view === route.view && before?.project === route.project;
+      && before?.view === route.view && before?.project === route.project && before?.page === route.page;
     window.history.pushState({ taskara: true, overlay: openingOverlay } satisfies HistoryState, "", url);
-  }, [route.view, route.project, route.issue]);
+  }, [route.view, route.project, route.issue, route.page]);
 }

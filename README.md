@@ -30,6 +30,10 @@ One `uvicorn` process serves the FastAPI backend and the built React frontend on
   loads 20 at a time as you scroll; clicking one opens the issue and scrolls to the comment.
   (Atlassian's own notification inbox isn't available to API tokens, so @mentions on issues
   you don't watch are not picked up.)
+- **Confluence (read-only)** — recently viewed pages and search (loaded as you scroll), and a
+  page reader with images, tables and smart links; macros show a placeholder. Links to Jira
+  issues or Confluence pages — in descriptions, comments, pages, and an issue's "Confluence
+  pages" — open inside Taskara (⌘/Ctrl-click still opens a new tab).
 - **Navigation** — the URL tracks the view, project and open issue (`/board?issue=ABC-12`),
   so browser Back/Forward, refresh and bookmarks work.
 

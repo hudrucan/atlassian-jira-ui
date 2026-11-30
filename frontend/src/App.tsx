@@ -30,6 +30,8 @@ import { JiraHostContext } from "./lib/jira";
 import { useOfflineQueue } from "./lib/offline";
 import { isFilters, isString, usePersistentState } from "./lib/storage";
 import { useRouteSync } from "./lib/router";
+import { LinkRouterContext, type InternalTarget } from "./lib/links";
+import { ConfluenceView } from "./features/confluence/ConfluenceView";
 import type { Filters, Issue, SavedFilter, View } from "./types";
 
 /** Header controls share one height so the row lines up (the ⌘K badge used to make Search taller). */
@@ -40,7 +42,7 @@ export default function App() {
 
   const { isOnline, queueCount, syncing, syncQueue, queueMutation, lastSyncResult, dismissSyncResult } = useOfflineQueue();
   const [view, setView] = usePersistentState<View>("jira-ui-view", "list", (v) =>
-    ["dashboard", "list", "board", "sprint", "about", "settings"].includes(v as string));
+    ["dashboard", "list", "board", "sprint", "confluence", "about", "settings"].includes(v as string));
 
   // Listen for navigate-settings events from ErrorDisplay
   useEffect(() => {
@@ -77,12 +79,27 @@ export default function App() {
   const [savedFilters, setSavedFilters] = useState<SavedFilter[]>(loadSavedFilters);
   const createMenuRef = useRef<HTMLDivElement>(null);
 
-  // Browser Back/Forward: mirror view, project and open issue in the URL.
-  useRouteSync({ view, project, issue: selectedIssueKey }, (r) => {
+  // Open Confluence page (read-only view); lives in the URL like the open issue.
+  const [confluencePage, setConfluencePage] = useState<string | null>(null);
+
+  // Browser Back/Forward: mirror view, project, open issue and Confluence page in the URL.
+  useRouteSync({ view, project, issue: selectedIssueKey, page: confluencePage }, (r) => {
     if (r.view !== undefined) setView(r.view);
     if (r.project !== undefined) setProject(r.project);
     if (r.issue !== undefined) setSelectedIssueKey(r.issue);
+    if (r.page !== undefined) setConfluencePage(r.page);
   });
+
+  // Links to this site's issues / Confluence pages (descriptions, comments, pages) open in-app.
+  const openInternal = useCallback((target: InternalTarget) => {
+    if (target.kind === "issue") {
+      setSelectedIssueKey(target.key);
+    } else {
+      setSelectedIssueKey(null);
+      setView("confluence");
+      setConfluencePage(target.id);
+    }
+  }, []);
 
   const handleCloseDetail = useCallback(() => { setSelectedIssueKey(null); setFocusComment(null); }, []);
   const openFromNotification = useCallback((key: string, commentId?: string) => {
@@ -318,6 +335,7 @@ export default function App() {
 
   return (
     <JiraHostContext.Provider value={jiraHost}>
+    <LinkRouterContext.Provider value={openInternal}>
     <div className="flex h-screen flex-col">
       {/* Offline indicator banner */}
       <OfflineIndicator
@@ -421,6 +439,7 @@ export default function App() {
                 { id: "list" as View, label: "List", icon: "list" as IconName },
                 { id: "board" as View, label: "Board", icon: "board" as IconName },
                 { id: "sprint" as View, label: "Sprint", icon: "sprint" as IconName },
+                { id: "confluence" as View, label: "Confluence", icon: "file-text" as IconName },
               ]).map((v) => (
                 <button
                   key={v.id}
@@ -439,7 +458,7 @@ export default function App() {
               ))}
             </nav>
         </div>
-        {view !== "dashboard" && view !== "about" && view !== "settings" && (
+        {view !== "dashboard" && view !== "about" && view !== "settings" && view !== "confluence" && (
           // One compact row on every width: selects share the space (labels truncate) below lg.
           <div className="mt-2 flex items-center gap-2">
             <SearchableSelect
@@ -495,6 +514,7 @@ export default function App() {
             <BoardView project={project} filters={filters} onIssuesLoaded={setIssuesForFilters} onSelectIssue={setSelectedIssueKey} isOnline={isOnline} queueMutation={queueMutation} />
           )}
           {view === "sprint" && <SprintDashboard project={project} onSelectIssue={setSelectedIssueKey} />}
+          {view === "confluence" && <ConfluenceView pageId={confluencePage} onOpenPage={setConfluencePage} />}
           {view === "about" && <AboutPage />}
           {view === "settings" && <SettingsPage />}
         </main>
@@ -539,6 +559,7 @@ export default function App() {
         />
       )}
     </div>
+    </LinkRouterContext.Provider>
     </JiraHostContext.Provider>
   );
 }

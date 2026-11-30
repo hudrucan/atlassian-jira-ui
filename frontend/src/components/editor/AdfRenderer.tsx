@@ -1,6 +1,8 @@
 import { Icon } from "../ui/Icon";
 import { createContext, useContext } from "react";
-import { attachmentUrl } from "../../lib/api";
+import { fileUrl } from "../../lib/api";
+import { useJiraHost } from "../../lib/jira";
+import { LinkRouterContext, cardLabel, internalLinkClick, internalTarget } from "../../lib/links";
 import { safeHref } from "../../lib/format";
 import type { AdfNode, Attachment } from "../../types";
 
@@ -32,7 +34,7 @@ export function AdfRenderer({ node }: { node: AdfNode }) {
         else if (mark.type === "em") element = <em>{element}</em>;
         else if (mark.type === "code") element = <code className="rounded bg-zinc-800 px-1 py-0.5 text-sm font-mono text-pink-400">{element}</code>;
         else if (mark.type === "link" && safeHref(mark.attrs?.href)) {
-          element = <a href={safeHref(mark.attrs?.href)} target="_blank" rel="noopener noreferrer" className="text-blue-400 underline hover:text-blue-300">{element}</a>;
+          element = <AdfLink href={safeHref(mark.attrs?.href)!}>{element}</AdfLink>;
         }
         else if (mark.type === "strike") element = <s>{element}</s>;
         else if (mark.type === "underline") element = <u>{element}</u>;
@@ -58,7 +60,7 @@ export function AdfRenderer({ node }: { node: AdfNode }) {
     case "embedCard": {
       const href = safeHref(attrs.url);
       if (!href) return null;
-      const link = <a href={href} target="_blank" rel="noopener noreferrer" className="text-blue-400 underline hover:text-blue-300 break-all">{href}</a>;
+      const link = <AdfCard href={href} />;
       return node.type === "inlineCard" ? link : <div>{link}</div>;
     }
     case "status":
@@ -111,6 +113,16 @@ export function AdfRenderer({ node }: { node: AdfNode }) {
           <div className="mt-2 space-y-2">{children}</div>
         </details>
       );
+    case "extension":
+    case "inlineExtension":
+      // Confluence macros (TOC, Jira issues, charts…) render server-side only.
+      return <MacroPlaceholder name={(attrs.extensionKey as string) || "macro"} inline={node.type === "inlineExtension"} />;
+    case "bodiedExtension":
+      return <div className="space-y-2">{children}</div>;
+    case "layoutSection":
+      return <div className="grid gap-4 md:grid-flow-col md:auto-cols-fr">{children}</div>;
+    case "layoutColumn":
+      return <div className="min-w-0 space-y-3">{children}</div>;
     case "mediaSingle":
       return <div className="my-2">{children}</div>;
     case "mediaGroup":
@@ -148,12 +160,55 @@ export function AdfRenderer({ node }: { node: AdfNode }) {
   }
 }
 
-/** ADF media node → the matching issue attachment (Jira puts the filename in `alt`). */
+/** A text link; links to this site's issues / Confluence pages open in-app. */
+function AdfLink({ href, children }: { href: string; children: React.ReactNode }) {
+  const open = useContext(LinkRouterContext);
+  const host = useJiraHost();
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" onClick={internalLinkClick(open, href, host)} className="text-blue-400 underline hover:text-blue-300">
+      {children}
+    </a>
+  );
+}
+
+/** Smart-link card: shows the issue key / page title instead of the raw URL. */
+function AdfCard({ href }: { href: string }) {
+  const open = useContext(LinkRouterContext);
+  const host = useJiraHost();
+  const target = internalTarget(href, host);
+  const label = cardLabel(href, host);
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={internalLinkClick(open, href, host)}
+      title={href}
+      className={target ? "inline-flex max-w-full items-center gap-1 rounded border border-zinc-700 bg-zinc-800/60 px-1.5 align-baseline text-blue-400 no-underline hover:border-zinc-600 hover:text-blue-300" : "break-all text-blue-400 underline hover:text-blue-300"}
+      data-testid="adf-card"
+    >
+      {target && <Icon name={target.kind === "issue" ? "check-circle" : "file-text"} className="h-3.5 w-3.5 shrink-0" />}
+      <span className={target ? "truncate" : undefined}>{label}</span>
+    </a>
+  );
+}
+
+function MacroPlaceholder({ name, inline }: { name: string; inline: boolean }) {
+  const Tag = inline ? "span" : "div";
+  return (
+    <Tag className="inline-flex items-center gap-1.5 rounded border border-dashed border-zinc-700 px-2 py-1 text-xs text-zinc-500" data-testid="adf-macro">
+      <Icon name="info" className="h-3.5 w-3.5" /> {name} macro — view in Confluence
+    </Tag>
+  );
+}
+
+/** ADF media node → its attachment: by media id (Confluence) or by filename in `alt` (Jira). */
 export function AdfMedia({ node }: { node: AdfNode }) {
   const attachments = useContext(AttachmentsContext);
   const openViewer = useContext(AttachmentViewerContext);
   const alt = (node.attrs?.alt as string) || "";
-  const att = alt ? attachments.find((a) => a.filename === alt) : undefined;
+  const mediaId = (node.attrs?.id as string) || "";
+  const att = (mediaId && attachments.find((a) => a.mediaId === mediaId)) || (alt ? attachments.find((a) => a.filename === alt) : undefined);
 
   if (!att) {
     return (
@@ -169,9 +224,9 @@ export function AdfMedia({ node }: { node: AdfNode }) {
 
   const isImage = att.mimeType.startsWith("image/") && !att.mimeType.includes("svg");
   return (
-    <a href={attachmentUrl(att.id)} target="_blank" rel="noopener noreferrer" onClick={viewerClick(openViewer, att.id)} className="inline-block max-w-full" title={att.filename}>
+    <a href={fileUrl(att)} target="_blank" rel="noopener noreferrer" onClick={viewerClick(openViewer, att.id)} className="inline-block max-w-full" title={att.filename}>
       {isImage ? (
-        <img src={attachmentUrl(att.id)} alt={att.filename} loading="lazy" className="max-h-96 max-w-full rounded border border-zinc-800" />
+        <img src={fileUrl(att)} alt={att.filename} loading="lazy" className="max-h-96 max-w-full rounded border border-zinc-800" />
       ) : (
         <span className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-1 text-xs text-blue-400 hover:text-blue-300"><Icon name="paperclip" className="h-3.5 w-3.5" /> {att.filename}</span>
       )}

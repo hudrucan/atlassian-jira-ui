@@ -12,6 +12,7 @@ import { SearchableSelect } from "../../components/ui/SearchableSelect";
 import { PriorityIcon, StatusBadge } from "../../components/ui/StatusBadge";
 import { AttachmentList } from "./Attachments";
 import { AttachmentViewer } from "./AttachmentViewer";
+import { ConfluenceLinks } from "./ConfluenceLinks";
 import { CommentsSection } from "./Comments";
 import { ChildIssues, LinkedIssues } from "./Hierarchy";
 import { IssueTimer, LogWorkModal, TimeTrackingBar, WorklogHistory } from "./TimeTracking";
@@ -322,6 +323,7 @@ export function IssueDetailPanel({
           {/* Hierarchy: an epic's issues or a story's subtasks, then issue links */}
           <ChildIssues issueKey={issueKey} onOpen={onOpenIssue} />
           <LinkedIssues links={issue.links ?? []} onOpen={onOpenIssue} />
+          <ConfluenceLinks issueKey={issue.key} />
 
           {/* Metadata grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">

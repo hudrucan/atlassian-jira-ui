@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Icon } from "../../components/ui/Icon";
-import { attachmentUrl } from "../../lib/api";
+import { fileUrl } from "../../lib/api";
 import { formatBytes } from "../../lib/format";
 import type { Attachment } from "../../types";
 
@@ -67,7 +67,7 @@ export function AttachmentViewer({
   }, [index, count, onIndexChange]);
 
   if (!att) return null;
-  const url = attachmentUrl(att.id);
+  const url = fileUrl(att);
   const isImage = IMAGE_TYPES.has(att.mimeType);
   const inFrame = FRAME_TYPES.has(att.mimeType);
   const navBtn = "absolute top-1/2 z-10 -translate-y-1/2 rounded-full bg-black/60 p-2 text-white hover:bg-black/80 cursor-pointer";
@@ -89,7 +89,7 @@ export function AttachmentViewer({
           </p>
         </div>
         <a
-          href={attachmentUrl(att.id, true)}
+          href={fileUrl(att, true)}
           download
           className="flex items-center gap-1.5 rounded-md border border-white/20 px-2.5 py-1.5 text-xs text-white hover:bg-white/10"
         >
@@ -126,7 +126,7 @@ export function AttachmentViewer({
               <p className="mb-1 text-sm text-zinc-200">No preview for this file type</p>
               <p className="mb-4 text-xs text-zinc-500">{att.mimeType || "unknown type"}</p>
               <a
-                href={attachmentUrl(att.id, true)}
+                href={fileUrl(att, true)}
                 download
                 className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-500"
               >

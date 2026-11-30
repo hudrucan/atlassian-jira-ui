@@ -83,7 +83,10 @@ describe("Feature: Browser Back/Forward navigation", () => {
       expect(parseRoute({ pathname: "/evil", search: "?issue=<x>&project=a b" })).toEqual({});
       expect(parseRoute({ pathname: "/sprint/", search: "?project=PROJ&issue=PROJ-12" }))
         .toEqual({ view: "sprint", project: "PROJ", issue: "PROJ-12" });
-      expect(routeUrl({ view: "board", project: "", issue: null })).toBe("/board");
+      expect(routeUrl({ view: "board", project: "", issue: null, page: null })).toBe("/board");
+      expect(routeUrl({ view: "confluence", project: "", issue: null, page: "123" })).toBe("/confluence?page=123");
+      expect(parseRoute({ pathname: "/confluence", search: "?page=123" })).toEqual({ view: "confluence", page: "123" });
+      expect(parseRoute({ pathname: "/confluence", search: "?page=abc" })).toEqual({ view: "confluence" });
     });
   });
 });

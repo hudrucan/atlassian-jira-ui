@@ -247,7 +247,7 @@ describe("Feature: Empty states (13.5)", () => {
   });
 
   describe("Scenario: About page summarises the feature areas", () => {
-    it("Given the About page is displayed, then the six feature areas are listed without upstream version badges", async () => {
+    it("Given the About page is displayed, then the seven feature areas are listed without upstream version badges", async () => {
       globalThis.fetch = vi.fn((url: string | URL | Request) => {
         const urlStr = typeof url === "string" ? url : url.toString();
         const settingsResp = _handleSettingsUrl(urlStr);
@@ -274,8 +274,8 @@ describe("Feature: Empty states (13.5)", () => {
       await screen.findByTestId("about-page");
 
       const featureCards = screen.getAllByTestId("feature-card");
-      expect(featureCards).toHaveLength(6);
-      for (const title of ["Board", "List", "Issue panel", "Home", "Sprints", "Notifications & navigation"]) {
+      expect(featureCards).toHaveLength(7);
+      for (const title of ["Board", "List", "Issue panel", "Home", "Sprints", "Confluence", "Notifications & navigation"]) {
         expect(featureCards.some((c) => c.querySelector("h4")?.textContent === title)).toBe(true);
       }
       expect(screen.queryByText(/^v1\.\d+\.\d+$/)).not.toBeInTheDocument();

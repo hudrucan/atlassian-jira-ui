@@ -1,4 +1,4 @@
-export type View = "dashboard" | "board" | "list" | "detail" | "sprint" | "about" | "settings";
+export type View = "dashboard" | "board" | "list" | "detail" | "sprint" | "confluence" | "about" | "settings";
 
 /** Compact reference to another issue: parent, child or linked issue. */
 export interface RelatedIssue {
@@ -64,6 +64,10 @@ export interface Attachment {
   created: string | null;
   author: JiraUser | null;
   hasThumbnail: boolean;
+  /** Media Services file id (ADF media nodes reference it) — Confluence page attachments. */
+  mediaId?: string | null;
+  /** Proxy URL when not a Jira issue attachment (Confluence); download = `${url}?download=1`. */
+  url?: string;
 }
 
 export interface IssueComment {
@@ -147,4 +151,38 @@ export interface NotificationEvent {
 export interface NotificationPage {
   events: NotificationEvent[];
   nextCursor: string | null;
+}
+
+/* ── Confluence (read-only) ── */
+
+export interface ConfluencePageSummary {
+  id: string;
+  title: string;
+  space: { key: string; name: string };
+  excerpt: string;
+  lastModified: string | null;
+  url: string | null;
+}
+
+export interface ConfluenceSearchPage {
+  results: ConfluencePageSummary[];
+  nextStart: number | null;
+}
+
+export interface ConfluencePage {
+  id: string;
+  title: string;
+  space: { key: string; name: string };
+  createdAt: string | null;
+  version: { number: number | null; createdAt: string | null; author: JiraUser | null };
+  url: string | null;
+  adf: AdfNode | null;
+  attachments: Attachment[];
+}
+
+export interface IssueConfluenceLink {
+  id: string;
+  pageId: string;
+  title: string;
+  url: string;
 }

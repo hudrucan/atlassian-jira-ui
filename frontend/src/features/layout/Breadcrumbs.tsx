@@ -21,6 +21,7 @@ export function Breadcrumbs({
     list: "List View",
     board: "Board View",
     sprint: "Sprint Dashboard",
+    confluence: "Confluence",
     detail: "Detail",
     about: "About",
     settings: "Settings",
