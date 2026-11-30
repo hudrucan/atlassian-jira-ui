@@ -12,7 +12,7 @@ See README.md for setup and day-to-day commands.
   `backend/.env` only — no OAuth, sessions or login (removed from upstream; don't reintroduce).
 - `frontend/` — React 19 + Vite + Tailwind 4 + TanStack Query + TipTap. Built to `frontend/dist`,
   served by the backend on :5173. `src/App.tsx` is only the shell; code lives in `src/types.ts`,
-  `src/lib/` (api, storage, offline, hooks), `src/components/ui/`, `src/components/editor/` (ADF,
+  `src/lib/` (api, router, links, users, storage, offline, hooks), `src/components/ui/`, `src/components/editor/` (ADF,
   TipTap editor) and `src/features/<area>/`. Specs sit next to their feature (`*.test.tsx`) and
   render `<App />`; shared setup/fixtures/fetch mock/helpers are in `src/test/`.
 - `scripts/start-local.sh`, `scripts/install-launch-agent.sh` — run natively / LaunchAgent `local.taskara`.

@@ -17,25 +17,29 @@ One `uvicorn` process serves the FastAPI backend and the built React frontend on
   priority; drag-and-drop uses the transition that lands in the target column.
 - **List** — sortable, single-line table; filters for type, status and assignee
   (incl. *Me* / *Unassigned*); view and filters survive a refresh.
-- **Issue panel** — description and comments with a rich-text editor that keeps
-  mentions, images and tables intact; `@` mentions with suggestions; threaded replies;
-  paste, drop or pick files to attach (embedded so they render in Jira too);
-  attachments; parent, child issues with progress, and issue links.
+- **Issue panel** — description (read-only and collapsible until you click *Edit*) and
+  comments with a rich-text editor that keeps mentions, images and tables intact; `@` mentions
+  with suggestions; threaded replies; paste, drop or pick files to attach (embedded so they
+  render in Jira too); attachments open in an in-app viewer; assignee search by name with
+  *Assign to me* on top; parent, child issues with progress, and issue links.
 - **Home** — my recent issues, the last five Confluence pages I viewed, active sprints of the
-  selected project, recent projects with server-side search. Time tracking, bulk actions,
-  a search palette (header Search button).
+  selected project, recent projects with server-side search. Time tracking and bulk actions
+  on the List.
 - **Notifications** — a bell with your unread count, built from Jira activity on issues you're
   assigned to, reported or watch (last 14 days): @mentions, replies, comments, assignments,
-  status changes and other updates by others. *Direct* vs *All*, unread-only, mark all read,
-  loads 20 at a time as you scroll; clicking one opens the issue and scrolls to the comment.
+  status changes and other updates by others. *Direct* vs *All*, unread-only, mark all read;
+  older activity is fetched from Jira only as you scroll (a couple of days at a time), with an
+  end marker; clicking one opens the issue and scrolls to the comment.
   (Atlassian's own notification inbox isn't available to API tokens, so @mentions on issues
   you don't watch are not picked up.)
-- **Confluence (read-only)** — recently viewed pages and search (loaded as you scroll), and a
-  page reader with images, tables and smart links; macros show a placeholder. Links to Jira
+- **Confluence (read-only)** — recently viewed pages and search (loaded as you scroll), the
+  space's page tree, and a page reader with images, tables, smart links and comments; macros
+  show a placeholder. The page list can be hidden for a wider reader. Links to Jira
   issues or Confluence pages — in descriptions, comments, pages, and an issue's "Confluence
   pages" — open inside Taskara (⌘/Ctrl-click still opens a new tab).
-- **Navigation** — the URL tracks the view, project and open issue (`/board?issue=ABC-12`),
-  so browser Back/Forward, refresh and bookmarks work.
+- **Search & navigation** — the header *Search* finds issues and Confluence pages. The URL
+  tracks the view, project, open issue and Confluence page (`/board?issue=ABC-12`), so browser
+  Back/Forward, refresh and bookmarks work. No keyboard shortcuts (Esc still closes things).
 
 Things it deliberately leaves to Jira: workflow screens with required fields, custom
 fields, watchers, history, admin.
