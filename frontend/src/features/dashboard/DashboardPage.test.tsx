@@ -246,8 +246,8 @@ describe("Feature: Empty states (13.5)", () => {
     });
   });
 
-  describe("Scenario: About page shows all features with version badges", () => {
-    it("Given the About page is displayed, then all 23 features are listed with version badges", async () => {
+  describe("Scenario: About page summarises the feature areas", () => {
+    it("Given the About page is displayed, then the six feature areas are listed without upstream version badges", async () => {
       globalThis.fetch = vi.fn((url: string | URL | Request) => {
         const urlStr = typeof url === "string" ? url : url.toString();
         const settingsResp = _handleSettingsUrl(urlStr);
@@ -273,24 +273,17 @@ describe("Feature: Empty states (13.5)", () => {
 
       await screen.findByTestId("about-page");
 
-      // Check all 21 feature cards are rendered
       const featureCards = screen.getAllByTestId("feature-card");
-      expect(featureCards).toHaveLength(23);
-
-      // Check specific features and versions
-      expect(screen.getByText("List View")).toBeInTheDocument();
-      expect(screen.getByText("v1.15.0")).toBeInTheDocument();
-      expect(screen.getByText("Kanban Board")).toBeInTheDocument();
-      expect(screen.getByText("v1.25.0")).toBeInTheDocument();
-      expect(screen.getByText("Sprint CRUD")).toBeInTheDocument();
-      expect(screen.getByText("v1.36.0")).toBeInTheDocument();
-      expect(screen.getByText("UI Navigation")).toBeInTheDocument();
-      expect(screen.getByText("v1.37.0")).toBeInTheDocument();
+      expect(featureCards).toHaveLength(6);
+      for (const title of ["Board", "List", "Issue panel", "Home", "Sprints", "Navigation"]) {
+        expect(featureCards.some((c) => c.querySelector("h4")?.textContent === title)).toBe(true);
+      }
+      expect(screen.queryByText(/^v1\.\d+\.\d+$/)).not.toBeInTheDocument();
     });
   });
 
-  describe("Scenario: About page shows app version, build date, and links", () => {
-    it("Given the About page is displayed, then the current version, build date, GitHub link, and upstream link are shown", async () => {
+  describe("Scenario: About page shows app version and links", () => {
+    it("Given the About page is displayed, then the current version, GitHub link, and upstream link are shown", async () => {
       globalThis.fetch = vi.fn((url: string | URL | Request) => {
         const urlStr = typeof url === "string" ? url : url.toString();
         const settingsResp = _handleSettingsUrl(urlStr);
@@ -321,24 +314,21 @@ describe("Feature: Empty states (13.5)", () => {
       expect(versionEl).toBeInTheDocument();
       expect(versionEl.textContent).toMatch(/^v/);
 
-      // Build date
-      expect(screen.getByTestId("about-build-date")).toBeInTheDocument();
-
       // GitHub link
       const githubLink = screen.getByTestId("about-github-link");
       expect(githubLink).toBeInTheDocument();
       expect(githubLink).toHaveAttribute("href", "https://github.com/hudrucan/atlassian-jira-ui");
       expect(githubLink).toHaveAttribute("target", "_blank");
 
-      // Changelog link
+      // Upstream link
       const upstreamLink = screen.getByTestId("about-upstream-link");
       expect(upstreamLink).toBeInTheDocument();
       expect(upstreamLink).toHaveAttribute("href", "https://github.com/ALT-F1-OpenClaw/atlassian-jira-ui");
     });
   });
 
-  describe("Scenario: About page has responsive feature grid layout", () => {
-    it("Given the About page is displayed, then features are rendered in a grid with descriptions", async () => {
+  describe("Scenario: About page describes this install", () => {
+    it("Given the About page is displayed, then the Jira site, auth mode, logs and stack are shown", async () => {
       globalThis.fetch = vi.fn((url: string | URL | Request) => {
         const urlStr = typeof url === "string" ? url : url.toString();
         const settingsResp = _handleSettingsUrl(urlStr);
@@ -364,18 +354,11 @@ describe("Feature: Empty states (13.5)", () => {
 
       await screen.findByTestId("about-page");
 
-      // Check feature descriptions are present
-      expect(screen.getByText(/Table with sorting, filters, and pagination/)).toBeInTheDocument();
-      expect(screen.getByText(/Drag-and-drop board with columns/)).toBeInTheDocument();
-
-      // Check tech stack section
-      expect(screen.getByText("Tech Stack")).toBeInTheDocument();
-      expect(screen.getByText("React 19")).toBeInTheDocument();
-      expect(screen.getByText("FastAPI")).toBeInTheDocument();
-      expect(screen.getByText("TypeScript")).toBeInTheDocument();
-
-      // Check features count header
-      expect(screen.getByText("Features (23)")).toBeInTheDocument();
+      const local = screen.getByTestId("about-local");
+      expect(local).toHaveTextContent("https://test.atlassian.net");
+      expect(local).toHaveTextContent(/API token/);
+      expect(local).toHaveTextContent("~/Library/Logs/taskara.log");
+      expect(screen.getByTestId("about-stack")).toHaveTextContent(/React 19.*FastAPI/);
     });
   });
 

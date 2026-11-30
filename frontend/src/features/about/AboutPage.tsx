@@ -1,117 +1,97 @@
+import { Icon } from "../../components/ui/Icon";
+import type { IconName } from "../../components/ui/Icon";
 import { Logo } from "../../components/ui/Logo";
 import { APP_VERSION } from "../../lib/api";
+import { useJiraHost } from "../../lib/jira";
 
-/* ── About / Features Page (14.1–14.4) ── */
+/* ── About ── */
 
-export const FEATURES_LIST: { name: string; version: string; description: string }[] = [
-  { name: "List View", version: "v1.15.0", description: "Table with sorting, filters, and pagination for browsing issues" },
-  { name: "Responsive Design", version: "v1.17.0", description: "Mobile-first layout that works on phone, tablet, and desktop" },
-  { name: "Issue Detail Panel", version: "v1.18.0", description: "Slide-in side panel with ADF rendering and inline editing" },
-  { name: "Rich Text Editor", version: "v1.20.0", description: "TipTap-based ADF editor with toolbar for rich text formatting" },
-  { name: "PWA", version: "v1.21.0", description: "Installable web app with offline support and home screen icon" },
-  { name: "Assignee & Priority Dropdowns", version: "v1.22.0", description: "Smart dropdowns populated from Jira project members and priorities" },
-  { name: "Due Date Picker", version: "v1.23.0", description: "Native date widget for setting and clearing issue due dates" },
-  { name: "Editable Labels with Autocomplete", version: "v1.24.0", description: "Add and remove labels with autocomplete from existing Jira labels" },
-  { name: "Kanban Board", version: "v1.25.0", description: "Drag-and-drop board with columns by status and swimlanes" },
-  { name: "Mobile Kanban Arrows", version: "v1.26.0", description: "Arrow buttons on mobile for status transitions without drag-and-drop" },
-  { name: "Command Palette", version: "v1.27.0", description: "Ctrl+K fuzzy search overlay for quick issue navigation" },
-  { name: "Keyboard Shortcuts", version: "v1.28.0", description: "j/k navigation, Enter to open, Escape to close, view switching" },
-  { name: "Quick Create Modal", version: "v1.29.0", description: "Press c to quickly create issues with project, type, and priority" },
-  { name: "Bulk Actions", version: "v1.30.0", description: "Select multiple issues for bulk transition, assign, or priority change" },
-  { name: "Saved Filters", version: "v1.31.0", description: "Save and reuse filter combinations with localStorage persistence" },
-  { name: "Sprint Dashboard", version: "v1.32.0", description: "Burndown chart, velocity chart, and sprint progress overview" },
-  { name: "Time Tracking", version: "v1.33.0", description: "Built-in timer, work logging, and time tracking progress bar" },
-  { name: "Dark/Light Mode Toggle", version: "v1.34.0", description: "Theme switching with system preference detection and persistence" },
-  { name: "Offline Mode", version: "v1.35.0", description: "Mutation queue with auto-sync on reconnect and offline indicator" },
-  { name: "Sprint CRUD", version: "v1.36.0", description: "Create, edit, start, complete, and delete sprints with scope management" },
-  { name: "UI Navigation", version: "v1.37.0", description: "Sidebar navigation, breadcrumbs, dashboard, and empty states" },
-  { name: "Clickable Sprint Scope Issues", version: "v1.41.0", description: "Issue keys in sprint scope modal open the issue detail panel" },
-  { name: "Loading Spinner", version: "v1.42.0", description: "Animated spinner shown while waiting for backend API responses" },
+export const FEATURE_GROUPS: { icon: IconName; title: string; description: string }[] = [
+  { icon: "board", title: "Board", description: "Your team's real Jira board columns, swimlanes, and drag-and-drop that uses the right transition." },
+  { icon: "list", title: "List", description: "Sortable single-line table with type, status and assignee filters (incl. Me / Unassigned) and saved filters." },
+  { icon: "file-text", title: "Issue panel", description: "Lossless rich-text editing, comments with threaded replies and @mentions, attachments, parent/children and links." },
+  { icon: "home", title: "Home", description: "Your recent issues, active sprints of the selected project and recent projects with search." },
+  { icon: "sprint", title: "Sprints", description: "Sprint dashboard with burndown, velocity and scope changes; create, start and complete sprints." },
+  { icon: "search", title: "Navigation", description: "⌘K command palette, keyboard shortcuts (press ?) and URLs that work with Back/Forward and refresh." },
 ];
 
+const STACK = ["React 19", "TanStack Query", "TipTap", "Tailwind CSS", "FastAPI", "Vite"];
+
 export function AboutPage() {
-  const buildDate = "2026-03-11";
+  const jiraHost = useJiraHost();
 
   return (
-    <div className="mx-auto max-w-4xl px-4 sm:px-6 py-6 space-y-6" data-testid="about-page">
-      {/* App Info Card */}
-      <div className="rounded-lg border border-zinc-700 bg-zinc-800/50 p-6">
-        <div className="flex items-center gap-3 mb-4">
-          <Logo className="h-10 w-10" />
-          <div>
-            <h2 className="text-xl font-bold text-zinc-100">Taskara</h2>
-            <p className="text-sm text-zinc-400">A lightweight UI for Jira Cloud</p>
-          </div>
+    <div className="mx-auto max-w-4xl space-y-6 px-4 py-6 sm:px-6" data-testid="about-page">
+      {/* App */}
+      <div className="flex flex-wrap items-center gap-4 rounded-lg border border-zinc-700 bg-zinc-800/50 p-6">
+        <Logo className="h-12 w-12" />
+        <div className="mr-auto">
+          <h2 className="flex items-baseline gap-2 text-xl font-bold text-zinc-100">
+            Taskara
+            <span className="text-sm font-normal text-zinc-500" data-testid="about-version">v{APP_VERSION}</span>
+          </h2>
+          <p className="text-sm text-zinc-400">A lightweight UI for Jira Cloud — personal fork, runs locally.</p>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
-          <div>
-            <span className="text-zinc-500">Version</span>
-            <p className="font-medium text-zinc-200" data-testid="about-version">v{APP_VERSION}</p>
-          </div>
-          <div>
-            <span className="text-zinc-500">Build Date</span>
-            <p className="font-medium text-zinc-200" data-testid="about-build-date">{buildDate}</p>
-          </div>
-          <div>
-            <span className="text-zinc-500">Links</span>
-            <div className="flex gap-3">
-              <a
-                href="https://github.com/hudrucan/atlassian-jira-ui"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-medium text-blue-400 hover:text-blue-300 transition-colors"
-                data-testid="about-github-link"
-              >
-                GitHub
-              </a>
-              <a
-                href="https://github.com/ALT-F1-OpenClaw/atlassian-jira-ui"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-medium text-blue-400 hover:text-blue-300 transition-colors"
-                data-testid="about-upstream-link"
-                title="Forked from Taskara by ALT-F1 SRL (MIT)"
-              >
-                Upstream
-              </a>
-            </div>
-          </div>
+        <div className="flex gap-4 text-sm">
+          <a
+            href="https://github.com/hudrucan/atlassian-jira-ui"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-medium text-blue-400 transition-colors hover:text-blue-300"
+            data-testid="about-github-link"
+          >
+            GitHub
+          </a>
+          <a
+            href="https://github.com/ALT-F1-OpenClaw/atlassian-jira-ui"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-medium text-blue-400 transition-colors hover:text-blue-300"
+            data-testid="about-upstream-link"
+            title="Forked from Taskara by ALT-F1 SRL (MIT)"
+          >
+            Upstream
+          </a>
         </div>
       </div>
 
-      {/* Features List */}
+      {/* Features */}
       <div>
-        <h3 className="mb-4 text-sm font-semibold text-zinc-300 uppercase tracking-wider">Features ({FEATURES_LIST.length})</h3>
+        <h3 className="mb-3 text-sm font-semibold uppercase tracking-wider text-zinc-300">What's in it</h3>
         <div className="grid gap-3 sm:grid-cols-2">
-          {FEATURES_LIST.map((feature) => (
-            <div
-              key={feature.version}
-              className="rounded-lg border border-zinc-700 bg-zinc-800/50 p-4 transition-colors hover:border-zinc-600"
-              data-testid="feature-card"
-            >
-              <div className="flex items-start justify-between gap-2 mb-1">
-                <h4 className="font-medium text-zinc-200 text-sm">{feature.name}</h4>
-                <span className="shrink-0 rounded-full bg-blue-600/20 px-2 py-0.5 text-xs font-medium text-blue-400">
-                  {feature.version}
-                </span>
+          {FEATURE_GROUPS.map((f) => (
+            <div key={f.title} className="flex gap-3 rounded-lg border border-zinc-700 bg-zinc-800/50 p-4" data-testid="feature-card">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-zinc-700/60 text-zinc-300">
+                <Icon name={f.icon} />
+              </span>
+              <div>
+                <h4 className="text-sm font-medium text-zinc-200">{f.title}</h4>
+                <p className="text-xs leading-relaxed text-zinc-400">{f.description}</p>
               </div>
-              <p className="text-xs text-zinc-400 leading-relaxed">{feature.description}</p>
             </div>
           ))}
         </div>
+        <p className="mt-3 text-xs text-zinc-500">
+          Left to Jira: workflow screens with required fields, custom fields, watchers, history and admin.
+        </p>
       </div>
 
-      {/* Tech Stack */}
-      <div className="rounded-lg border border-zinc-700 bg-zinc-800/50 p-6">
-        <h3 className="mb-3 text-sm font-semibold text-zinc-300 uppercase tracking-wider">Tech Stack</h3>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
-          {["React 19", "TypeScript", "Tailwind CSS", "FastAPI", "TanStack Query", "Recharts", "TipTap", "Vite"].map((tech) => (
-            <span key={tech} className="rounded-md bg-zinc-900 px-3 py-1.5 text-center text-zinc-300 border border-zinc-700 text-xs">
-              {tech}
-            </span>
-          ))}
-        </div>
+      {/* Local setup */}
+      <div className="rounded-lg border border-zinc-700 bg-zinc-800/50 p-5 text-sm" data-testid="about-local">
+        <h3 className="mb-3 text-sm font-semibold uppercase tracking-wider text-zinc-300">This install</h3>
+        <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-[max-content_1fr]">
+          <dt className="text-zinc-500">Jira site</dt>
+          <dd className="truncate text-zinc-200">{jiraHost || "Not configured"}</dd>
+          <dt className="text-zinc-500">Auth</dt>
+          <dd className="text-zinc-200">API token from <code>backend/.env</code> (edit in Settings)</dd>
+          <dt className="text-zinc-500">Logs</dt>
+          <dd><code className="text-zinc-200">~/Library/Logs/taskara.log</code></dd>
+          <dt className="text-zinc-500">Restart</dt>
+          <dd className="overflow-x-auto"><code className="whitespace-nowrap text-zinc-200">launchctl kickstart -k gui/$(id -u)/local.taskara</code></dd>
+        </dl>
       </div>
+
+      <p className="text-center text-xs text-zinc-600" data-testid="about-stack">{STACK.join(" · ")}</p>
     </div>
   );
 }
