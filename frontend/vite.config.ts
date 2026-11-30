@@ -44,10 +44,13 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ["**/*.{js,css,html,ico,png,svg,woff,woff2}"],
-        navigateFallbackDenylist: [/^\/auth\//], // Never cache auth routes
+        // Never answer auth routes or direct API navigations (e.g. an attachment opened in a
+        // new tab) with the SPA shell.
+        navigateFallbackDenylist: [/^\/auth\//, /^\/api\//],
         runtimeCaching: [
           {
-            urlPattern: /\/api\//,
+            // Attachment bytes can be large and are not needed offline — keep them out of the cache.
+            urlPattern: ({ url }) => url.pathname.startsWith("/api/") && !url.pathname.startsWith("/api/attachments/"),
             handler: "NetworkFirst",
             options: {
               cacheName: "api-cache",

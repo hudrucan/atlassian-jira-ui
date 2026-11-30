@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Link from "@tiptap/extension-link";
@@ -97,6 +97,62 @@ interface IssueDetail extends Issue {
   dueDate: string | null;
   transitions: { id: string; name: string }[];
   timeTracking?: TimeTracking;
+  attachments?: Attachment[];
+  commentCount?: number;
+}
+
+type JiraUser = { accountId: string; displayName: string; avatarUrl: string };
+
+interface Attachment {
+  id: string;
+  filename: string;
+  mimeType: string;
+  size: number;
+  created: string | null;
+  author: JiraUser | null;
+  hasThumbnail: boolean;
+}
+
+interface IssueComment {
+  id: string;
+  author: JiraUser | null;
+  updateAuthor: JiraUser | null;
+  bodyAdf: AdfNode | null;
+  created: string | null;
+  updated: string | null;
+  visibility: { type: string; value: string } | null;
+  jsdPublic: boolean;
+}
+
+interface CommentPage {
+  comments: IssueComment[];
+  total: number;
+  startAt: number;
+}
+
+const attachmentUrl = (id: string, download = false) =>
+  `${API}/api/attachments/${id}/content${download ? "?download=1" : ""}`;
+const thumbnailUrl = (id: string) => `${API}/api/attachments/${id}/thumbnail`;
+
+/** Attachments of the issue being viewed — lets ADF `media` nodes resolve to real files. */
+const AttachmentsContext = createContext<Attachment[]>([]);
+
+/** Only allow navigable, non-script URLs from Jira content. */
+function safeHref(href: unknown): string | undefined {
+  if (typeof href !== "string") return undefined;
+  try {
+    const { protocol } = new URL(href, window.location.origin);
+    return ["http:", "https:", "mailto:"].includes(protocol) ? href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function formatBytes(bytes: number): string {
+  if (!bytes) return "0 B";
+  const units = ["B", "KB", "MB", "GB"];
+  const i = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+  return `${(bytes / 1024 ** i).toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
 }
 
 interface JiraPriority {
@@ -915,18 +971,93 @@ function AdfRenderer({ node }: { node: AdfNode }) {
         if (mark.type === "strong") element = <strong>{element}</strong>;
         else if (mark.type === "em") element = <em>{element}</em>;
         else if (mark.type === "code") element = <code className="rounded bg-zinc-800 px-1 py-0.5 text-sm font-mono text-pink-400">{element}</code>;
-        else if (mark.type === "link" && mark.attrs?.href) {
-          element = <a href={mark.attrs.href as string} target="_blank" rel="noopener noreferrer" className="text-blue-400 underline hover:text-blue-300">{element}</a>;
+        else if (mark.type === "link" && safeHref(mark.attrs?.href)) {
+          element = <a href={safeHref(mark.attrs?.href)} target="_blank" rel="noopener noreferrer" className="text-blue-400 underline hover:text-blue-300">{element}</a>;
         }
         else if (mark.type === "strike") element = <s>{element}</s>;
+        else if (mark.type === "underline") element = <u>{element}</u>;
+        else if (mark.type === "subsup") element = mark.attrs?.type === "sub" ? <sub>{element}</sub> : <sup>{element}</sup>;
+        else if (mark.type === "textColor" && typeof mark.attrs?.color === "string" && /^#[0-9a-f]{3,8}$/i.test(mark.attrs.color)) {
+          element = <span style={{ color: mark.attrs.color }}>{element}</span>;
+        }
       }
     }
     return <>{element}</>;
   }
 
   const children = (node.content || []).map((child, i) => <AdfRenderer key={i} node={child} />);
+  const attrs = node.attrs || {};
 
   switch (node.type) {
+    case "mention":
+      return <span className="rounded bg-blue-500/15 px-1 text-blue-300" data-testid="adf-mention">{(attrs.text as string) || "@unknown"}</span>;
+    case "emoji":
+      return <span>{(attrs.text as string) || (attrs.shortName as string) || ""}</span>;
+    case "inlineCard":
+    case "blockCard":
+    case "embedCard": {
+      const href = safeHref(attrs.url);
+      if (!href) return null;
+      const link = <a href={href} target="_blank" rel="noopener noreferrer" className="text-blue-400 underline hover:text-blue-300 break-all">{href}</a>;
+      return node.type === "inlineCard" ? link : <div>{link}</div>;
+    }
+    case "status":
+      return <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[11px] font-semibold uppercase text-zinc-300">{attrs.text as string}</span>;
+    case "date": {
+      const ts = Number(attrs.timestamp);
+      return <span className="rounded bg-zinc-800 px-1 text-zinc-300">{Number.isFinite(ts) ? new Date(ts).toLocaleDateString() : ""}</span>;
+    }
+    case "rule":
+      return <hr className="border-zinc-800" />;
+    case "panel": {
+      const tone: Record<string, string> = {
+        info: "border-blue-500 bg-blue-500/10",
+        note: "border-purple-500 bg-purple-500/10",
+        success: "border-green-500 bg-green-500/10",
+        warning: "border-yellow-500 bg-yellow-500/10",
+        error: "border-red-500 bg-red-500/10",
+      };
+      return <div className={`rounded-md border-l-4 px-3 py-2 space-y-2 ${tone[attrs.panelType as string] || "border-zinc-600 bg-zinc-800/40"}`}>{children}</div>;
+    }
+    case "table":
+      return (
+        <div className="overflow-x-auto">
+          <table className="min-w-full border-collapse text-sm"><tbody>{children}</tbody></table>
+        </div>
+      );
+    case "tableRow":
+      return <tr>{children}</tr>;
+    case "tableHeader":
+      return <th className="border border-zinc-700 bg-zinc-900 px-2 py-1 text-left align-top font-semibold text-zinc-200">{children}</th>;
+    case "tableCell":
+      return <td className="border border-zinc-800 px-2 py-1 align-top">{children}</td>;
+    case "taskList":
+    case "decisionList":
+      return <ul className="space-y-1 text-zinc-300">{children}</ul>;
+    case "taskItem":
+      return (
+        <li className="flex gap-2">
+          <input type="checkbox" checked={attrs.state === "DONE"} readOnly disabled className="mt-1" aria-label="Task" />
+          <div>{children}</div>
+        </li>
+      );
+    case "decisionItem":
+      return <li className="flex gap-2"><span className="text-green-400">✔</span><div>{children}</div></li>;
+    case "expand":
+    case "nestedExpand":
+      return (
+        <details className="rounded border border-zinc-800 px-3 py-2">
+          <summary className="cursor-pointer text-zinc-300">{(attrs.title as string) || "Details"}</summary>
+          <div className="mt-2 space-y-2">{children}</div>
+        </details>
+      );
+    case "mediaSingle":
+      return <div className="my-2">{children}</div>;
+    case "mediaGroup":
+      return <div className="flex flex-wrap gap-2">{children}</div>;
+    case "media":
+    case "mediaInline":
+      return <AdfMedia node={node} />;
     case "doc":
       return <div className="adf-content space-y-3">{children}</div>;
     case "paragraph":
@@ -957,7 +1088,57 @@ function AdfRenderer({ node }: { node: AdfNode }) {
   }
 }
 
+/** ADF media node → the matching issue attachment (Jira puts the filename in `alt`). */
+function AdfMedia({ node }: { node: AdfNode }) {
+  const attachments = useContext(AttachmentsContext);
+  const alt = (node.attrs?.alt as string) || "";
+  const att = alt ? attachments.find((a) => a.filename === alt) : undefined;
+
+  if (!att) {
+    return (
+      <span
+        className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-1 text-xs text-zinc-400"
+        title="Embedded file is not among this issue's attachments — open the issue in Jira to view it"
+        data-testid="adf-media-missing"
+      >
+        📎 {alt || "Embedded file"}
+      </span>
+    );
+  }
+
+  const isImage = att.mimeType.startsWith("image/") && !att.mimeType.includes("svg");
+  return (
+    <a href={attachmentUrl(att.id)} target="_blank" rel="noopener noreferrer" className="inline-block max-w-full" title={att.filename}>
+      {isImage ? (
+        <img src={attachmentUrl(att.id)} alt={att.filename} loading="lazy" className="max-h-96 max-w-full rounded border border-zinc-800" />
+      ) : (
+        <span className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-1 text-xs text-blue-400 hover:text-blue-300">📎 {att.filename}</span>
+      )}
+    </a>
+  );
+}
+
 /* ── ADF ↔ TipTap Conversion ── */
+
+// What the TipTap editor below can round-trip. Anything else (mentions, images, tables, panels…)
+// would be silently dropped on save, so such content is edited in Jira instead.
+const EDITOR_NODE_TYPES = new Set(["doc", "paragraph", "text", "heading", "bulletList", "orderedList", "listItem", "codeBlock", "blockquote", "hardBreak"]);
+const EDITOR_MARK_TYPES = new Set(["strong", "em", "strike", "code", "link"]);
+
+function adfIsEditable(node: AdfNode | null | undefined): boolean {
+  if (!node) return true;
+  if (!EDITOR_NODE_TYPES.has(node.type)) return false;
+  if (node.marks?.some((m) => !EDITOR_MARK_TYPES.has(m.type))) return false;
+  return (node.content || []).every(adfIsEditable);
+}
+
+function adfIsBlank(node: AdfNode): boolean {
+  if (node.type === "text") return !(node.text || "").trim();
+  if (node.type === "doc" || node.type === "paragraph" || node.type === "hardBreak") {
+    return (node.content || []).every(adfIsBlank);
+  }
+  return false;
+}
 
 const ADF_TO_TIPTAP_MARKS: Record<string, string> = {
   strong: "bold",
@@ -1051,12 +1232,21 @@ function RichTextEditor({
   initialAdf,
   onSave,
   onCancel,
+  placeholder = "Write a description...",
+  saveLabel = "Save",
+  saving = false,
+  autoFocus = false,
 }: {
   initialAdf: AdfNode | null;
   onSave: (adf: AdfNode) => void;
   onCancel: () => void;
+  placeholder?: string;
+  saveLabel?: string;
+  saving?: boolean;
+  autoFocus?: boolean;
 }) {
   const editor = useEditor({
+    autofocus: autoFocus ? "end" : false,
     extensions: [
       StarterKit.configure({
         heading: { levels: [1, 2, 3] },
@@ -1065,7 +1255,7 @@ function RichTextEditor({
         openOnClick: false,
         HTMLAttributes: { class: "text-blue-400 underline" },
       }),
-      Placeholder.configure({ placeholder: "Write a description..." }),
+      Placeholder.configure({ placeholder }),
     ],
     content: initialAdf ? adfToTiptap(initialAdf) : undefined,
     editorProps: {
@@ -1220,9 +1410,10 @@ function RichTextEditor({
       <div className="flex gap-2 mt-2">
         <button
           onClick={handleSave}
-          className="rounded bg-blue-600 px-3 py-1 text-xs text-white hover:bg-blue-500 transition-colors cursor-pointer"
+          disabled={saving}
+          className="rounded bg-blue-600 px-3 py-1 text-xs text-white hover:bg-blue-500 transition-colors cursor-pointer disabled:opacity-50"
         >
-          Save
+          {saving ? "Saving…" : saveLabel}
         </button>
         <button
           onClick={onCancel}
@@ -1934,6 +2125,263 @@ function WorklogHistory({ issueKey }: { issueKey: string }) {
   );
 }
 
+/* ── Attachments ── */
+
+function attachmentIcon(mime: string): string {
+  if (mime.startsWith("image/")) return "🖼️";
+  if (mime === "application/pdf") return "📄";
+  if (mime.startsWith("video/")) return "🎞️";
+  if (mime.startsWith("audio/")) return "🎵";
+  if (/zip|compressed|tar|gzip/.test(mime)) return "🗜️";
+  if (/sheet|excel|csv/.test(mime)) return "📊";
+  if (/text|json|xml/.test(mime)) return "📝";
+  return "📎";
+}
+
+function AttachmentList({ attachments }: { attachments: Attachment[] }) {
+  if (!attachments.length) return null;
+  return (
+    <div data-testid="attachments">
+      <label className="block text-xs text-zinc-500 mb-2">Attachments ({attachments.length})</label>
+      <ul className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
+        {attachments.map((a) => (
+          <li key={a.id} className="overflow-hidden rounded-md border border-zinc-800 bg-zinc-900/50 hover:border-zinc-700 transition-colors" data-testid="attachment">
+            <a href={attachmentUrl(a.id)} target="_blank" rel="noopener noreferrer" title={`Open ${a.filename}`} className="block">
+              {a.hasThumbnail ? (
+                <img src={thumbnailUrl(a.id)} alt="" loading="lazy" className="h-24 w-full object-cover bg-zinc-900" />
+              ) : (
+                <div className="flex h-24 items-center justify-center bg-zinc-900 text-3xl" aria-hidden="true">{attachmentIcon(a.mimeType)}</div>
+              )}
+            </a>
+            <div className="flex items-center gap-1 px-2 py-1.5">
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-xs text-zinc-200" title={a.filename}>{a.filename}</p>
+                <p className="text-[11px] text-zinc-500">
+                  {formatBytes(a.size)}
+                  {a.created ? ` · ${new Date(a.created).toLocaleDateString()}` : ""}
+                </p>
+              </div>
+              <a
+                href={attachmentUrl(a.id, true)}
+                download
+                aria-label={`Download ${a.filename}`}
+                title="Download"
+                className="shrink-0 rounded px-1.5 py-0.5 text-sm text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+              >
+                ↓
+              </a>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/* ── Comments ── */
+
+const COMMENT_PAGE_SIZE = 50;
+
+async function sendJson(url: string, method: string, body?: unknown) {
+  const res = await fetch(url, {
+    method,
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(typeof data?.detail === "string" ? data.detail : `Request failed (${res.status})`);
+  }
+  return res.json();
+}
+
+function CommentsSection({ issueKey, commentCount }: { issueKey: string; commentCount?: number }) {
+  const queryClient = useQueryClient();
+  const host = useJiraHost();
+  const [composing, setComposing] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  const { data: me } = useQuery({
+    queryKey: ["myself"],
+    queryFn: async () => {
+      const res = await fetch(`${API}/api/myself`);
+      if (!res.ok) throw new Error(`${res.status}`);
+      return res.json() as Promise<JiraUser>;
+    },
+    staleTime: CACHE_STATIC,
+  });
+
+  const commentsQuery = useInfiniteQuery({
+    queryKey: ["comments", issueKey],
+    queryFn: async ({ pageParam }) => {
+      const res = await fetch(`${API}/api/issues/${issueKey}/comments?start_at=${pageParam}&max_results=${COMMENT_PAGE_SIZE}`);
+      if (!res.ok) throw new Error(`${res.status}`);
+      return res.json() as Promise<CommentPage>;
+    },
+    initialPageParam: 0,
+    getNextPageParam: (last) => {
+      const loaded = last.comments?.length ?? 0;
+      const next = (last.startAt ?? 0) + loaded;
+      return loaded > 0 && next < last.total ? next : undefined;
+    },
+    enabled: !!issueKey,
+    staleTime: CACHE_DETAIL,
+  });
+
+  const refresh = () => {
+    queryClient.invalidateQueries({ queryKey: ["comments", issueKey] });
+    queryClient.invalidateQueries({ queryKey: ["issue", issueKey] });
+  };
+
+  const addMutation = useMutation({
+    mutationFn: (adf: AdfNode) => sendJson(`${API}/api/issues/${issueKey}/comments`, "POST", { body_adf: adf }),
+    onSuccess: () => { setComposing(false); refresh(); },
+  });
+  const editMutation = useMutation({
+    mutationFn: ({ id, adf }: { id: string; adf: AdfNode }) =>
+      sendJson(`${API}/api/issues/${issueKey}/comments/${id}`, "PUT", { body_adf: adf }),
+    onSuccess: () => { setEditingId(null); refresh(); },
+  });
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => sendJson(`${API}/api/issues/${issueKey}/comments/${id}`, "DELETE"),
+    onSuccess: () => { setConfirmDeleteId(null); refresh(); },
+  });
+
+  // Escape while the delete dialog is open must only close the dialog, not the whole issue panel.
+  useEffect(() => {
+    if (!confirmDeleteId) return;
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopImmediatePropagation();
+        setConfirmDeleteId(null);
+      }
+    };
+    document.addEventListener("keydown", handler, true);
+    return () => document.removeEventListener("keydown", handler, true);
+  }, [confirmDeleteId]);
+
+  const pages = commentsQuery.data?.pages ?? [];
+  const comments = pages.flatMap((p) => p.comments ?? []);
+  const total = pages[0]?.total ?? commentCount ?? 0;
+  const mutationError = (addMutation.error || editMutation.error || deleteMutation.error) as Error | null;
+
+  return (
+    <div data-testid="comments-section">
+      <label className="block text-xs text-zinc-500 mb-2">Comments ({total})</label>
+
+      {/* Composer */}
+      {composing ? (
+        <div className="mb-4">
+          <RichTextEditor
+            initialAdf={null}
+            placeholder="Add a comment…"
+            saveLabel="Comment"
+            saving={addMutation.isPending}
+            autoFocus
+            onSave={(adf) => { if (!adfIsBlank(adf)) addMutation.mutate(adf); }}
+            onCancel={() => { setComposing(false); addMutation.reset(); }}
+          />
+        </div>
+      ) : (
+        <button
+          onClick={() => setComposing(true)}
+          className="mb-4 w-full rounded-lg border border-dashed border-zinc-700 bg-zinc-900/30 p-3 text-left text-sm text-zinc-500 hover:border-zinc-600 hover:text-zinc-400 transition-colors cursor-pointer"
+          data-testid="add-comment"
+        >
+          Add a comment…
+        </button>
+      )}
+
+      {mutationError && <p className="mb-2 text-xs text-red-400" role="alert">{mutationError.message}</p>}
+
+      {commentsQuery.isLoading && <p className="text-xs text-zinc-500">Loading comments…</p>}
+      {commentsQuery.isError && (
+        <p className="text-xs text-red-400">
+          Couldn't load comments.{" "}
+          <button onClick={() => commentsQuery.refetch()} className="underline cursor-pointer">Retry</button>
+        </p>
+      )}
+      {commentsQuery.isSuccess && comments.length === 0 && (
+        <p className="text-xs text-zinc-500" data-testid="no-comments">No comments yet.</p>
+      )}
+
+      <ul className="space-y-3">
+        {comments.map((c) => {
+          const mine = !!me?.accountId && c.author?.accountId === me.accountId;
+          const editable = adfIsEditable(c.bodyAdf);
+          const edited = !!c.updated && !!c.created && c.updated !== c.created;
+          const editing = editingId === c.id;
+          return (
+            <li key={c.id} className="rounded-lg border border-zinc-800 bg-zinc-900/50 p-3" data-testid="comment">
+              <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
+                {c.author?.avatarUrl && <img src={c.author.avatarUrl} alt="" className="h-5 w-5 rounded-full" />}
+                <span className="font-medium text-zinc-200">{c.author?.displayName || "Unknown"}</span>
+                <span className="text-zinc-500" title={c.created || ""}>{c.created ? new Date(c.created).toLocaleString() : ""}</span>
+                {edited && <span className="text-zinc-600" title={`Edited ${new Date(c.updated!).toLocaleString()}`}>(edited)</span>}
+                {c.visibility?.value && <span className="rounded bg-amber-500/15 px-1.5 text-amber-300" title="Restricted visibility">🔒 {c.visibility.value}</span>}
+                {c.jsdPublic === false && <span className="rounded bg-amber-500/15 px-1.5 text-amber-300">Internal</span>}
+                {mine && !editing && (
+                  <span className="ml-auto flex items-center gap-2">
+                    {editable ? (
+                      <button onClick={() => { editMutation.reset(); setEditingId(c.id); }} className="text-zinc-500 hover:text-zinc-200 cursor-pointer" aria-label="Edit comment">Edit</button>
+                    ) : host ? (
+                      <a
+                        href={`${host}/browse/${issueKey}?focusedCommentId=${c.id}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-zinc-500 hover:text-blue-400"
+                        title="Contains mentions, images or other content this editor can't preserve"
+                      >
+                        Edit in Jira ↗
+                      </a>
+                    ) : null}
+                    <button onClick={() => setConfirmDeleteId(c.id)} className="text-zinc-500 hover:text-red-400 cursor-pointer" aria-label="Delete comment">Delete</button>
+                  </span>
+                )}
+              </div>
+              {editing ? (
+                <RichTextEditor
+                  initialAdf={c.bodyAdf}
+                  placeholder="Edit comment…"
+                  saving={editMutation.isPending}
+                  autoFocus
+                  onSave={(adf) => { if (!adfIsBlank(adf)) editMutation.mutate({ id: c.id, adf }); }}
+                  onCancel={() => setEditingId(null)}
+                />
+              ) : c.bodyAdf ? (
+                <div className="text-sm"><AdfRenderer node={c.bodyAdf} /></div>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+
+      {commentsQuery.hasNextPage && (
+        <button
+          onClick={() => commentsQuery.fetchNextPage()}
+          disabled={commentsQuery.isFetchingNextPage}
+          className="mt-3 rounded-md border border-zinc-700 px-3 py-1.5 text-xs text-zinc-400 hover:text-zinc-200 disabled:opacity-50 cursor-pointer"
+        >
+          {commentsQuery.isFetchingNextPage ? "Loading…" : `Load older comments (${total - comments.length} more)`}
+        </button>
+      )}
+
+      {confirmDeleteId && (
+        <ConfirmDialog
+          title="Delete comment"
+          message="Delete this comment? This can't be undone."
+          confirmLabel="Delete"
+          confirmColor="bg-red-600 hover:bg-red-500"
+          isPending={deleteMutation.isPending}
+          onConfirm={() => deleteMutation.mutate(confirmDeleteId)}
+          onCancel={() => setConfirmDeleteId(null)}
+        />
+      )}
+    </div>
+  );
+}
+
 /* ── Issue Detail Panel ── */
 
 const FALLBACK_PRIORITIES = ["Highest", "High", "Medium", "Low", "Lowest"];
@@ -2071,7 +2519,11 @@ function IssueDetailPanel({
     }
   };
 
+  // Descriptions with mentions/images/tables can't round-trip through the editor without loss.
+  const descriptionEditable = adfIsEditable(issue.descriptionAdf);
+
   return (
+    <AttachmentsContext.Provider value={issue.attachments ?? []}>
     <div className="fixed inset-0 z-50 flex" role="dialog" aria-label="Issue detail">
       <div className="hidden md:block md:w-[10%] bg-black/50" onClick={onClose} aria-hidden="true" />
       <div className="w-full md:w-[90%] bg-zinc-950 border-l border-zinc-800 overflow-y-auto flex flex-col">
@@ -2161,7 +2613,7 @@ function IssueDetailPanel({
           <div>
             <div className="flex items-center gap-2 mb-1">
               <label className="block text-xs text-zinc-500">Description</label>
-              {!editingDescription && (
+              {!editingDescription && descriptionEditable && (
                 <button
                   onClick={() => setEditingDescription(true)}
                   className="text-xs text-zinc-500 hover:text-zinc-300 transition-colors cursor-pointer"
@@ -2170,6 +2622,11 @@ function IssueDetailPanel({
                 >
                   ✏️ Edit
                 </button>
+              )}
+              {!descriptionEditable && (
+                <span className="text-xs text-zinc-500" title="Contains mentions, images or other content this editor can't preserve">
+                  Edit in Jira <OpenInJira path={`/browse/${issue.key}`} />
+                </span>
               )}
             </div>
             {editingDescription ? (
@@ -2182,7 +2639,10 @@ function IssueDetailPanel({
                 onCancel={() => setEditingDescription(false)}
               />
             ) : issue.descriptionAdf ? (
-              <div className="rounded-lg border border-zinc-800 bg-zinc-900/50 p-4 cursor-pointer hover:border-zinc-700 transition-colors" onClick={() => setEditingDescription(true)}>
+              <div
+                className={`rounded-lg border border-zinc-800 bg-zinc-900/50 p-4 transition-colors ${descriptionEditable ? "cursor-pointer hover:border-zinc-700" : ""}`}
+                onClick={descriptionEditable ? () => setEditingDescription(true) : undefined}
+              >
                 <AdfRenderer node={issue.descriptionAdf} />
               </div>
             ) : (
@@ -2194,6 +2654,9 @@ function IssueDetailPanel({
               </div>
             )}
           </div>
+
+          {/* Attachments */}
+          <AttachmentList attachments={issue.attachments ?? []} />
 
           {/* Metadata grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
@@ -2275,6 +2738,9 @@ function IssueDetailPanel({
           {/* Mutation feedback */}
           {updateMutation.isPending && <p className="text-xs text-zinc-500">Saving changes...</p>}
           {updateMutation.isError && <p className="text-xs text-red-400">Failed to save changes.</p>}
+
+          {/* Comments */}
+          <CommentsSection issueKey={issueKey} commentCount={issue.commentCount} />
         </div>
       </div>
 
@@ -2291,6 +2757,7 @@ function IssueDetailPanel({
         />
       )}
     </div>
+    </AttachmentsContext.Provider>
   );
 }
 

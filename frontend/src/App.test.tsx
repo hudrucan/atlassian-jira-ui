@@ -237,6 +237,47 @@ const mockWorklogs = {
   total: 2,
 };
 
+const mockMyself = { accountId: "me-1", displayName: "Dana Lee", avatarUrl: "" };
+
+const mockAttachments = [
+  { id: "901", filename: "screenshot.png", mimeType: "image/png", size: 138863, created: "2026-03-05T10:00:00.000Z", author: null, hasThumbnail: true },
+  { id: "902", filename: "Prototype.html", mimeType: "text/html", size: 25122, created: "2026-03-06T10:00:00.000Z", author: null, hasThumbnail: false },
+];
+
+const mockComments = {
+  comments: [
+    {
+      id: "c2",
+      author: mockMyself,
+      updateAuthor: mockMyself,
+      bodyAdf: { type: "doc", version: 1, content: [{ type: "paragraph", content: [{ type: "text", text: "My own plain comment" }] }] },
+      created: "2026-03-08T10:00:00.000Z",
+      updated: "2026-03-08T11:00:00.000Z",
+      visibility: null,
+      jsdPublic: true,
+    },
+    {
+      id: "c1",
+      author: { accountId: "other-9", displayName: "Evan Park", avatarUrl: "" },
+      updateAuthor: null,
+      bodyAdf: {
+        type: "doc",
+        version: 1,
+        content: [
+          { type: "paragraph", content: [{ type: "mention", attrs: { id: "me-1", text: "@Dana Lee" } }, { type: "text", text: " please check the screenshot" }] },
+          { type: "mediaSingle", content: [{ type: "media", attrs: { type: "file", id: "uuid-1", alt: "screenshot.png" } }] },
+        ],
+      },
+      created: "2026-03-07T10:00:00.000Z",
+      updated: "2026-03-07T10:00:00.000Z",
+      visibility: null,
+      jsdPublic: true,
+    },
+  ],
+  total: 2,
+  startAt: 0,
+};
+
 const mockSprints = {
   sprints: [
     {
@@ -335,6 +376,15 @@ function setupFetchMock(overrides?: { issueDetail?: object; patchResponse?: obje
         ok: true,
         json: () => Promise.resolve(createRes),
       } as Response);
+    }
+    if (urlStr.includes("/api/myself")) {
+      return Promise.resolve({ ok: true, json: () => Promise.resolve(mockMyself) } as Response);
+    }
+    // Comments: GET/POST /api/issues/PROJ-1/comments, PUT/DELETE /api/issues/PROJ-1/comments/:id
+    if (urlStr.match(/\/api\/issues\/[A-Z]+-\d+\/comments/)) {
+      const method = init?.method || "GET";
+      const body = method === "GET" ? mockComments : method === "DELETE" ? { status: "ok" } : mockComments.comments[0];
+      return Promise.resolve({ ok: true, json: () => Promise.resolve(body) } as Response);
     }
     // Worklogs: GET/POST /api/issues/PROJ-1/worklog
     if (urlStr.match(/\/api\/issues\/[A-Z]+-\d+\/worklog/) && init?.method === "POST") {
@@ -4857,6 +4907,190 @@ describe("Feature: Empty states (13.5)", () => {
       const breadcrumb = screen.getByRole("navigation", { name: /Breadcrumb/ });
       expect(within(breadcrumb).getByText(/Home/)).toBeInTheDocument();
       expect(within(breadcrumb).getByText("About")).toBeInTheDocument();
+    });
+  });
+});
+
+/* ── Attachments & comments (local fork) ── */
+
+const detailWithAttachments = { ...mockIssueDetail, attachments: mockAttachments, commentCount: 2 };
+
+async function openIssuePanel(issueDetail?: object) {
+  if (issueDetail) setupFetchMock({ issueDetail });
+  const user = userEvent.setup();
+  render(<App />, { wrapper: createWrapper() });
+  const issueKey = await screen.findByText("PROJ-1");
+  await user.click(issueKey.closest("tr")!);
+  const panel = await screen.findByRole("dialog", { name: /Issue detail/ });
+  return { user, panel };
+}
+
+function fetchCalls() {
+  return (global.fetch as ReturnType<typeof vi.fn>).mock.calls as [string, RequestInit | undefined][];
+}
+
+describe("Feature: Issue attachments", () => {
+  describe("Scenario: Attachments are listed with open and download links", () => {
+    it("Given the issue has two attachments, then each shows name, size, thumbnail/icon and proxied links", async () => {
+      const { panel } = await openIssuePanel(detailWithAttachments);
+
+      const list = await within(panel).findByTestId("attachments");
+      expect(within(list).getByText("Attachments (2)")).toBeInTheDocument();
+      const items = within(list).getAllByTestId("attachment");
+      expect(items).toHaveLength(2);
+
+      expect(within(items[0]).getByText("screenshot.png")).toBeInTheDocument();
+      expect(within(items[0]).getByText(/135\.6 KB/)).toBeInTheDocument();
+      expect(within(items[0]).getByTitle("Open screenshot.png")).toHaveAttribute("href", "/api/attachments/901/content");
+      expect(items[0].querySelector("img")).toHaveAttribute("src", "/api/attachments/901/thumbnail");
+
+      expect(within(items[1]).getByLabelText("Download Prototype.html")).toHaveAttribute("href", "/api/attachments/902/content?download=1");
+      expect(items[1].querySelector("img")).toBeNull();
+    });
+  });
+
+  describe("Scenario: No attachments section when there are none", () => {
+    it("Given the issue has no attachments, then the attachments section is not rendered", async () => {
+      const { panel } = await openIssuePanel();
+      await within(panel).findByTestId("comments-section");
+      expect(within(panel).queryByTestId("attachments")).not.toBeInTheDocument();
+    });
+  });
+});
+
+describe("Feature: Issue comments", () => {
+  describe("Scenario: Comments are listed newest first", () => {
+    it("Given the issue has two comments, then both render with author, body and total count", async () => {
+      const { panel } = await openIssuePanel();
+
+      const section = await within(panel).findByTestId("comments-section");
+      expect(within(section).getByText("Comments (2)")).toBeInTheDocument();
+      const comments = await within(section).findAllByTestId("comment");
+      expect(comments).toHaveLength(2);
+      expect(within(comments[0]).getByText("Dana Lee")).toBeInTheDocument();
+      expect(within(comments[0]).getByText("My own plain comment")).toBeInTheDocument();
+      expect(within(comments[0]).getByText("(edited)")).toBeInTheDocument();
+      expect(within(comments[1]).getByText("Evan Park")).toBeInTheDocument();
+      expect(within(comments[1]).queryByText("(edited)")).not.toBeInTheDocument();
+
+      const call = fetchCalls().find(([url]) => url.includes("/api/issues/PROJ-1/comments"));
+      expect(call![0]).toContain("start_at=0");
+    });
+  });
+
+  describe("Scenario: Mentions render as chips", () => {
+    it("Given a comment mentions a user, then the mention text is shown as a mention chip", async () => {
+      const { panel } = await openIssuePanel();
+      const comments = await within(panel).findAllByTestId("comment");
+      expect(within(comments[1]).getByTestId("adf-mention")).toHaveTextContent("@Dana Lee");
+    });
+  });
+
+  describe("Scenario: Embedded images resolve to issue attachments", () => {
+    it("Given a comment embeds screenshot.png and the issue has that attachment, then the image is shown from the proxy", async () => {
+      const { panel } = await openIssuePanel(detailWithAttachments);
+      const comments = await within(panel).findAllByTestId("comment");
+      const img = within(comments[1]).getByAltText("screenshot.png");
+      expect(img).toHaveAttribute("src", "/api/attachments/901/content");
+    });
+
+    it("Given the embedded file is not an issue attachment, then a placeholder is shown instead", async () => {
+      const { panel } = await openIssuePanel();
+      const comments = await within(panel).findAllByTestId("comment");
+      expect(within(comments[1]).getByTestId("adf-media-missing")).toHaveTextContent("screenshot.png");
+    });
+  });
+
+  describe("Scenario: Only my own comments can be edited or deleted", () => {
+    it("Given one comment is mine and one is not, then Edit/Delete appear only on mine", async () => {
+      const { panel } = await openIssuePanel();
+      const comments = await within(panel).findAllByTestId("comment");
+      await waitFor(() => expect(within(comments[0]).getByLabelText("Edit comment")).toBeInTheDocument());
+      expect(within(comments[0]).getByLabelText("Delete comment")).toBeInTheDocument();
+      expect(within(comments[1]).queryByLabelText("Edit comment")).not.toBeInTheDocument();
+      expect(within(comments[1]).queryByLabelText("Delete comment")).not.toBeInTheDocument();
+    });
+  });
+
+  describe("Scenario: Editing my comment sends a PUT with ADF", () => {
+    it("Given I edit my comment, when clicking Save, then PUT /comments/:id is sent with the ADF body", async () => {
+      const { user, panel } = await openIssuePanel();
+      const comments = await within(panel).findAllByTestId("comment");
+      await user.click(await within(comments[0]).findByLabelText("Edit comment"));
+      expect(within(comments[0]).getByLabelText("Rich text editor")).toBeInTheDocument();
+      await user.click(within(comments[0]).getByText("Save"));
+
+      await waitFor(() => {
+        const put = fetchCalls().find(([url, init]) => url.endsWith("/api/issues/PROJ-1/comments/c2") && init?.method === "PUT");
+        expect(put).toBeDefined();
+        const body = JSON.parse(put![1]!.body as string);
+        expect(body.body_adf.type).toBe("doc");
+        expect(body.body_adf.content[0].content[0].text).toBe("My own plain comment");
+      });
+    });
+  });
+
+  describe("Scenario: Deleting my comment asks for confirmation", () => {
+    it("Given I click Delete and confirm, then DELETE /comments/:id is sent", async () => {
+      const { user, panel } = await openIssuePanel();
+      const comments = await within(panel).findAllByTestId("comment");
+      await user.click(await within(comments[0]).findByLabelText("Delete comment"));
+      await user.click(within(screen.getByTestId("confirm-dialog")).getByTestId("confirm-action"));
+
+      await waitFor(() => {
+        const del = fetchCalls().find(([url, init]) => url.endsWith("/api/issues/PROJ-1/comments/c2") && init?.method === "DELETE");
+        expect(del).toBeDefined();
+      });
+    });
+
+    it("Given the delete dialog is open, when pressing Escape, then only the dialog closes and the issue panel stays open", async () => {
+      const { user, panel } = await openIssuePanel();
+      const comments = await within(panel).findAllByTestId("comment");
+      await user.click(await within(comments[0]).findByLabelText("Delete comment"));
+      expect(screen.getByTestId("confirm-dialog")).toBeInTheDocument();
+
+      await user.keyboard("{Escape}");
+
+      expect(screen.queryByTestId("confirm-dialog")).not.toBeInTheDocument();
+      expect(screen.getByRole("dialog", { name: /Issue detail/ })).toBeInTheDocument();
+      expect(fetchCalls().some(([, init]) => init?.method === "DELETE")).toBe(false);
+    });
+  });
+
+  describe("Scenario: Blank comments are not sent", () => {
+    it("Given the comment editor is empty, when clicking Comment, then no POST is sent", async () => {
+      const { user, panel } = await openIssuePanel();
+      await user.click(await within(panel).findByTestId("add-comment"));
+      expect(within(panel).getByLabelText("Rich text editor")).toBeInTheDocument();
+      await user.click(within(panel).getByText("Comment"));
+
+      expect(fetchCalls().some(([url, init]) => url.includes("/comments") && init?.method === "POST")).toBe(false);
+      expect(within(panel).getByLabelText("Rich text editor")).toBeInTheDocument();
+    });
+  });
+});
+
+describe("Feature: Lossy edits are prevented", () => {
+  describe("Scenario: Description with mentions is edited in Jira instead", () => {
+    it("Given the description contains a mention, then there is no inline Edit button and an Edit in Jira hint is shown", async () => {
+      const { panel } = await openIssuePanel({
+        ...mockIssueDetail,
+        descriptionAdf: { type: "doc", version: 1, content: [{ type: "paragraph", content: [{ type: "mention", attrs: { id: "x", text: "@Someone" } }] }] },
+      });
+      await within(panel).findByText("@Someone");
+      expect(within(panel).queryByLabelText("Edit description")).not.toBeInTheDocument();
+      expect(within(panel).getByText(/Edit in Jira/)).toBeInTheDocument();
+    });
+  });
+
+  describe("Scenario: Unsafe link URLs are not rendered as links", () => {
+    it("Given a javascript: link mark, then the text renders without an anchor", async () => {
+      const { panel } = await openIssuePanel({
+        ...mockIssueDetail,
+        descriptionAdf: { type: "doc", version: 1, content: [{ type: "paragraph", content: [{ type: "text", text: "click me", marks: [{ type: "link", attrs: { href: "javascript:alert(1)" } }] }] }] },
+      });
+      const text = await within(panel).findByText("click me");
+      expect(text.closest("a")).toBeNull();
     });
   });
 });
