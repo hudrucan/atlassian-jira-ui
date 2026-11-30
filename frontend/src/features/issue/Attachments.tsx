@@ -1,18 +1,20 @@
+import { Icon } from "../../components/ui/Icon";
+import type { IconName } from "../../components/ui/Icon";
 import { attachmentUrl, thumbnailUrl } from "../../lib/api";
 import { formatBytes } from "../../lib/format";
 import type { Attachment } from "../../types";
 
 /* ── Attachments ── */
 
-export function attachmentIcon(mime: string): string {
-  if (mime.startsWith("image/")) return "🖼️";
-  if (mime === "application/pdf") return "📄";
-  if (mime.startsWith("video/")) return "🎞️";
-  if (mime.startsWith("audio/")) return "🎵";
-  if (/zip|compressed|tar|gzip/.test(mime)) return "🗜️";
-  if (/sheet|excel|csv/.test(mime)) return "📊";
-  if (/text|json|xml/.test(mime)) return "📝";
-  return "📎";
+export function attachmentIcon(mime: string): IconName {
+  if (mime.startsWith("image/")) return "image";
+  if (mime === "application/pdf") return "file-text";
+  if (mime.startsWith("video/")) return "film";
+  if (mime.startsWith("audio/")) return "music";
+  if (/zip|compressed|tar|gzip/.test(mime)) return "archive";
+  if (/sheet|excel|csv/.test(mime)) return "sheet";
+  if (/text|json|xml/.test(mime)) return "file-text";
+  return "file";
 }
 
 export function AttachmentList({ attachments }: { attachments: Attachment[] }) {
@@ -27,7 +29,7 @@ export function AttachmentList({ attachments }: { attachments: Attachment[] }) {
               {a.hasThumbnail ? (
                 <img src={thumbnailUrl(a.id)} alt="" loading="lazy" className="h-24 w-full object-cover bg-zinc-900" />
               ) : (
-                <div className="flex h-24 items-center justify-center bg-zinc-900 text-3xl" aria-hidden="true">{attachmentIcon(a.mimeType)}</div>
+                <div className="flex h-24 items-center justify-center bg-zinc-900 text-zinc-500" aria-hidden="true"><Icon name={attachmentIcon(a.mimeType)} className="h-8 w-8" /></div>
               )}
             </a>
             <div className="flex items-center gap-1 px-2 py-1.5">

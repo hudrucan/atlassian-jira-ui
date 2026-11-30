@@ -1,3 +1,4 @@
+import { Icon } from "../../components/ui/Icon";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { AdfRenderer, AttachmentsContext } from "../../components/editor/AdfRenderer";
@@ -270,7 +271,7 @@ export function IssueDetailPanel({
                   aria-label="Edit description"
                   title="Edit description"
                 >
-                  ✏️ Edit
+                  <Icon name="edit" className="h-3.5 w-3.5" /> Edit
                 </button>
               )}
               {!descriptionEditable && (

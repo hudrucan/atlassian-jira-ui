@@ -290,7 +290,7 @@ describe("Feature: Empty states (13.5)", () => {
   });
 
   describe("Scenario: About page shows app version, build date, and links", () => {
-    it("Given the About page is displayed, then the current version, build date, GitHub link, and changelog link are shown", async () => {
+    it("Given the About page is displayed, then the current version, build date, GitHub link, and upstream link are shown", async () => {
       globalThis.fetch = vi.fn((url: string | URL | Request) => {
         const urlStr = typeof url === "string" ? url : url.toString();
         const authResp = _handleAuthUrls(urlStr);
@@ -327,13 +327,13 @@ describe("Feature: Empty states (13.5)", () => {
       // GitHub link
       const githubLink = screen.getByTestId("about-github-link");
       expect(githubLink).toBeInTheDocument();
-      expect(githubLink).toHaveAttribute("href", "https://github.com/ALT-F1-OpenClaw/atlassian-jira-ui");
+      expect(githubLink).toHaveAttribute("href", "https://github.com/hudrucan/atlassian-jira-ui");
       expect(githubLink).toHaveAttribute("target", "_blank");
 
       // Changelog link
-      const changelogLink = screen.getByTestId("about-changelog-link");
-      expect(changelogLink).toBeInTheDocument();
-      expect(changelogLink).toHaveAttribute("href", "https://github.com/ALT-F1-OpenClaw/atlassian-jira-ui/blob/main/CHANGELOG.md");
+      const upstreamLink = screen.getByTestId("about-upstream-link");
+      expect(upstreamLink).toBeInTheDocument();
+      expect(upstreamLink).toHaveAttribute("href", "https://github.com/ALT-F1-OpenClaw/atlassian-jira-ui");
     });
   });
 

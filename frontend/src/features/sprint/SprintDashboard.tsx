@@ -132,7 +132,7 @@ export function SprintDashboard({ project, onSelectIssue }: { project: string; o
     return (
       <div data-testid="no-active-sprint">
         <EmptyState
-          icon="🏃"
+          icon="sprint"
           title="No active sprint"
           description="Create a new sprint, or if using OAuth, ensure your Atlassian app has Jira Software scopes enabled."
           actionLabel={createBoardId > 0 ? "Create your first sprint" : undefined}

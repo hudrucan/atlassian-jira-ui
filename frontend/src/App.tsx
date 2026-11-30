@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Icon } from "./components/ui/Icon";
+import { Logo } from "./components/ui/Logo";
 import type { IconName } from "./components/ui/Icon";
 import { FILTER_SLOT_CLASS, SearchableSelect } from "./components/ui/SearchableSelect";
 import { AboutPage } from "./features/about/AboutPage";
@@ -472,11 +473,11 @@ export default function App() {
               className="rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-sm text-zinc-400 transition-colors hover:border-zinc-600 hover:text-zinc-200 cursor-pointer"
               aria-label="Toggle sidebar"
             >
-              ☰
+              <Icon name="menu" className="h-4 w-4" />
             </button>
-            <h1 className="whitespace-nowrap text-lg font-bold">
-              <button onClick={() => setView("dashboard")} className="hover:opacity-80 transition-opacity cursor-pointer" title="Go to Dashboard">
-                ⚡ <span className="text-zinc-300">Taskara</span>
+            <h1 className="flex items-center whitespace-nowrap text-lg font-bold">
+              <button onClick={() => setView("dashboard")} className="flex items-center gap-2 hover:opacity-80 transition-opacity cursor-pointer" title="Go to Dashboard">
+                <Logo className="h-6 w-6" /> <span className="text-zinc-300">Taskara</span>
               </button>
               <span className="ml-2 hidden text-xs font-normal text-zinc-600 xl:inline">v{APP_VERSION}</span>
               {!isOnline && (
@@ -507,14 +508,14 @@ export default function App() {
                     className="w-full px-3 py-2 text-left text-sm text-zinc-200 hover:bg-zinc-800 rounded-t-md flex items-center gap-2 cursor-pointer"
                     aria-label="Create issue"
                   >
-                    <span>📋</span> Issue
+                    <Icon name="file-text" className="h-4 w-4" /> Issue
                   </button>
                   <button
                     onClick={() => { setShowCreateMenu(false); setShowCreateProjectModal(true); }}
                     className="w-full px-3 py-2 text-left text-sm text-zinc-200 hover:bg-zinc-800 rounded-b-md flex items-center gap-2 cursor-pointer"
                     aria-label="Create project"
                   >
-                    <span>📁</span> Project
+                    <Icon name="folder" className="h-4 w-4" /> Project
                   </button>
                 </div>
               )}

@@ -101,7 +101,7 @@ export function ListView({ project, filters, onIssuesLoaded, onSelectIssue, high
   if (data && data.issues.length === 0) {
     return (
       <EmptyState
-        icon="📋"
+        icon="inbox"
         title="No issues found"
         description={project ? `No issues match your current filters in project ${project}.` : "No issues match your current filters. Try adjusting your filters or create a new issue."}
         actionLabel="Clear filters"

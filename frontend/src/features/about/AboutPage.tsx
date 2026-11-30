@@ -1,3 +1,4 @@
+import { Logo } from "../../components/ui/Logo";
 import { APP_VERSION } from "../../lib/api";
 
 /* ── About / Features Page (14.1–14.4) ── */
@@ -36,10 +37,10 @@ export function AboutPage() {
       {/* App Info Card */}
       <div className="rounded-lg border border-zinc-700 bg-zinc-800/50 p-6">
         <div className="flex items-center gap-3 mb-4">
-          <span className="text-3xl">⚡</span>
+          <Logo className="h-10 w-10" />
           <div>
             <h2 className="text-xl font-bold text-zinc-100">Taskara</h2>
-            <p className="text-sm text-zinc-400">A faster, modern UI for Jira Cloud</p>
+            <p className="text-sm text-zinc-400">A lightweight UI for Jira Cloud</p>
           </div>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
@@ -55,7 +56,7 @@ export function AboutPage() {
             <span className="text-zinc-500">Links</span>
             <div className="flex gap-3">
               <a
-                href="https://github.com/ALT-F1-OpenClaw/atlassian-jira-ui"
+                href="https://github.com/hudrucan/atlassian-jira-ui"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="font-medium text-blue-400 hover:text-blue-300 transition-colors"
@@ -64,13 +65,14 @@ export function AboutPage() {
                 GitHub
               </a>
               <a
-                href="https://github.com/ALT-F1-OpenClaw/atlassian-jira-ui/blob/main/CHANGELOG.md"
+                href="https://github.com/ALT-F1-OpenClaw/atlassian-jira-ui"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="font-medium text-blue-400 hover:text-blue-300 transition-colors"
-                data-testid="about-changelog-link"
+                data-testid="about-upstream-link"
+                title="Forked from Taskara by ALT-F1 SRL (MIT)"
               >
-                Changelog
+                Upstream
               </a>
             </div>
           </div>

@@ -207,7 +207,7 @@ export function CommandPalette({
                       role="option"
                       aria-selected={false}
                     >
-                      <span className="text-zinc-600">🕐</span>
+                      <Icon name="clock" className="h-4 w-4 text-zinc-600" />
                       <span>{term}</span>
                     </button>
                   ))}

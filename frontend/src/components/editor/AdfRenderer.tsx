@@ -1,3 +1,4 @@
+import { Icon } from "../ui/Icon";
 import { createContext, useContext } from "react";
 import { attachmentUrl } from "../../lib/api";
 import { safeHref } from "../../lib/format";
@@ -148,7 +149,7 @@ export function AdfMedia({ node }: { node: AdfNode }) {
         title="Embedded file is not among this issue's attachments — open the issue in Jira to view it"
         data-testid="adf-media-missing"
       >
-        📎 {alt || "Embedded file"}
+        <Icon name="paperclip" className="h-3.5 w-3.5" /> {alt || "Embedded file"}
       </span>
     );
   }

@@ -1,3 +1,4 @@
+import { Icon } from "../ui/Icon";
 import { useQueryClient } from "@tanstack/react-query";
 import Link from "@tiptap/extension-link";
 import Mention from "@tiptap/extension-mention";
@@ -242,7 +243,7 @@ export function RichTextEditor({
           aria-label="Link"
           title="Link"
         >
-          🔗
+          <Icon name="link" className="h-4 w-4" />
         </button>
         <button
           type="button"
@@ -263,7 +264,7 @@ export function RichTextEditor({
               aria-label="Attach files"
               title="Attach files (or paste / drop them)"
             >
-              📎
+              <Icon name="paperclip" className="h-4 w-4" />
             </button>
             <input
               ref={fileInputRef}

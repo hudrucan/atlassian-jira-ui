@@ -17,7 +17,7 @@ export default defineConfig({
     VitePWA({
       registerType: "autoUpdate",
       manifest: {
-        name: "Taskara — A Faster UI for Jira Cloud",
+        name: "Taskara",
         short_name: "Taskara",
         theme_color: "#09090b",
         background_color: "#09090b",
@@ -28,7 +28,7 @@ export default defineConfig({
             src: "/icon.svg",
             sizes: "any",
             type: "image/svg+xml",
-            purpose: "any maskable",
+            purpose: "any",
           },
           {
             src: "/icon-192.png",

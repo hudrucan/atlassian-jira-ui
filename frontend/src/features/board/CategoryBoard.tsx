@@ -1,3 +1,4 @@
+import { Icon } from "../../components/ui/Icon";
 import { DndContext, DragOverlay, PointerSensor, TouchSensor, useSensor, useSensors, useDroppable, closestCenter } from "@dnd-kit/core";
 import type { DragEndEvent, DragStartEvent } from "@dnd-kit/core";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -293,7 +294,7 @@ export function CategoryBoardView({
   if (issues.length === 0) {
     return (
       <EmptyState
-        icon="▦"
+        icon="board"
         title="Board is empty"
         description="No issues to display on the board. Create an issue to get started."
       />
@@ -318,7 +319,7 @@ export function CategoryBoardView({
         {/* Warning banner for large projects */}
         {showLargeProjectWarning && (
           <div className="mb-3 rounded-lg border border-amber-800 bg-amber-950/40 px-4 py-2.5 text-sm text-amber-300 flex items-center gap-2" data-testid="board-large-warning">
-            <span>⚠️</span>
+            <Icon name="alert" className="h-4 w-4 shrink-0" />
             <span>This project has <strong>{totalIssues} issues</strong> but the board shows up to 200. Use filters to narrow down, or view all issues in the <button onClick={() => window.dispatchEvent(new CustomEvent("navigate-view", { detail: "list" }))} className="text-amber-200 underline hover:text-amber-100 cursor-pointer bg-transparent border-none p-0 text-sm font-medium">List view</button>.</span>
           </div>
         )}
@@ -340,7 +341,7 @@ export function CategoryBoardView({
           </span>
           {data?.total && data.total > issues.length && (
             <span className="rounded bg-amber-900/50 border border-amber-700 px-2 py-0.5 text-xs text-amber-300">
-              ⚠ Showing {issues.length} of {data.total} — some issues are not displayed
+              Showing {issues.length} of {data.total} — some issues are not displayed
             </span>
           )}
         </div>

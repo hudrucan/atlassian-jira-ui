@@ -1,3 +1,4 @@
+import { Icon } from "../../components/ui/Icon";
 import { useEffect, useState } from "react";
 
 import { LoadingSpinner } from "../../components/ui/Feedback";
@@ -230,7 +231,7 @@ export function SettingsPage() {
                 className="rounded-md border border-zinc-700 px-3 py-2 text-sm text-zinc-400 hover:bg-zinc-800 cursor-pointer"
                 title={showToken ? "Hide token" : "Show token"}
               >
-                {showToken ? "🙈" : "👁"}
+                <Icon name={showToken ? "eye-off" : "eye"} className="h-4 w-4" />
               </button>
             </div>
             <p className="mt-1 text-xs text-zinc-500">
@@ -242,7 +243,7 @@ export function SettingsPage() {
         {/* Test result */}
         {testResult && (
           <div className={`mt-4 rounded-md px-4 py-3 text-sm ${testResult.success ? "bg-green-900/40 border border-green-700 text-green-300" : "bg-red-900/40 border border-red-700 text-red-300"}`} role="alert">
-            <div className="font-medium">{testResult.success ? "✅ " : "❌ "}{testResult.message}</div>
+            <div className="font-medium"><Icon name={testResult.success ? "check-circle" : "x-circle"} className="mr-1.5 inline h-4 w-4 -mt-0.5" />{testResult.message}</div>
             {testResult.server_title && <div className="mt-1 text-xs opacity-80">Server: {testResult.server_title}</div>}
             {testResult.user_display_name && <div className="text-xs opacity-80">User: {testResult.user_display_name}</div>}
           </div>
@@ -251,9 +252,9 @@ export function SettingsPage() {
         {/* Save result */}
         {saveResult && (
           <div className={`mt-4 rounded-md px-4 py-3 text-sm ${saveResult.status === "updated" ? "bg-green-900/40 border border-green-700 text-green-300" : saveResult.status === "no_changes" ? "bg-zinc-800 border border-zinc-700 text-zinc-400" : "bg-red-900/40 border border-red-700 text-red-300"}`} role="alert">
-            {saveResult.status === "updated" && `✅ Updated: ${saveResult.changed.join(", ")}`}
+            {saveResult.status === "updated" && `Updated: ${saveResult.changed.join(", ")}`}
             {saveResult.status === "no_changes" && "No changes to save"}
-            {saveResult.status === "error" && "❌ Failed to save settings"}
+            {saveResult.status === "error" && "Failed to save settings"}
           </div>
         )}
 
@@ -264,14 +265,14 @@ export function SettingsPage() {
             disabled={testing}
             className="rounded-md border border-zinc-600 px-4 py-2 text-sm text-zinc-300 hover:bg-zinc-800 disabled:opacity-50 cursor-pointer"
           >
-            {testing ? "Testing..." : "🔌 Test Connection"}
+            {testing ? "Testing..." : <><Icon name="plug" className="mr-1.5 inline h-4 w-4 -mt-0.5" />Test Connection</>}
           </button>
           <button
             onClick={handleSave}
             disabled={saving || (!jiraHost && !jiraEmail && !jiraToken && !clientId && !clientSecret)}
             className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-500 disabled:opacity-50 cursor-pointer"
           >
-            {saving ? "Saving..." : "💾 Save Changes"}
+            {saving ? "Saving..." : <><Icon name="save" className="mr-1.5 inline h-4 w-4 -mt-0.5" />Save Changes</>}
           </button>
         </div>
       </section>

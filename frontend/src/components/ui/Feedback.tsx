@@ -1,3 +1,5 @@
+import { Icon } from "./Icon";
+import type { IconName } from "./Icon";
 import { API } from "../../lib/api";
 
 export function LoadingSpinner({ message = "Loading…" }: { message?: string }) {
@@ -45,7 +47,7 @@ export function ErrorDisplay({ error }: { error: Error }) {
 
   return (
     <div className="flex flex-col items-center justify-center py-16 px-4 text-center">
-      <span className="text-5xl mb-4">⚠️</span>
+      <Icon name="alert" className="mb-4 h-10 w-10 text-amber-400" />
       <h3 className="text-lg font-semibold text-zinc-200 mb-2">Something went wrong</h3>
       <p className="text-sm text-zinc-400 max-w-md mb-2">{error.message}</p>
       <button
@@ -65,7 +67,7 @@ export function EmptyState({
   actionLabel,
   onAction,
 }: {
-  icon: string;
+  icon: IconName;
   title: string;
   description: string;
   actionLabel?: string;
@@ -73,7 +75,7 @@ export function EmptyState({
 }) {
   return (
     <div className="flex flex-col items-center justify-center py-16 px-4 text-center" data-testid="empty-state">
-      <span className="text-5xl mb-4">{icon}</span>
+      <Icon name={icon} className="mb-4 h-10 w-10 text-zinc-600" />
       <h3 className="text-lg font-semibold text-zinc-200 mb-1">{title}</h3>
       <p className="text-sm text-zinc-400 max-w-md mb-4">{description}</p>
       {actionLabel && onAction && (
