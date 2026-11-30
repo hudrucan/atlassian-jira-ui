@@ -87,6 +87,9 @@ async def jira_request(
     return None
 
 
+SITE_ROOT_PREFIXES = ("/wiki/", "/images/", "/rest/")
+
+
 async def jira_stream(path: str) -> httpx.Response:
     """Open a streaming GET against a Jira REST v3 path (e.g. attachment content).
 
@@ -95,8 +98,8 @@ async def jira_stream(path: str) -> httpx.Response:
     returned response and must ``aclose()`` it.
     """
     s = get_settings()
-    # /wiki/… paths are Confluence (site root); everything else is Jira REST v3.
-    url = f"{s.site_url}{path}" if path.startswith("/wiki/") else f"{s.jira_base_url}{path}"
+    # /wiki/… (Confluence), /images/… and /rest/… (icons) are site-root paths; the rest is Jira REST v3.
+    url = f"{s.site_url}{path}" if path.startswith(SITE_ROOT_PREFIXES) else f"{s.jira_base_url}{path}"
     client = await get_client()
     req = client.build_request("GET", url, headers={"Accept": "*/*"})
     return await client.send(req, stream=True, follow_redirects=True)

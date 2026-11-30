@@ -10,13 +10,13 @@ import { adfIsEditable } from "../../components/editor/adf";
 import { ErrorDisplay, LoadingSpinner } from "../../components/ui/Feedback";
 import { OpenInJira } from "../../components/ui/OpenInJira";
 import { SearchableSelect } from "../../components/ui/SearchableSelect";
-import { PriorityIcon, StatusBadge } from "../../components/ui/StatusBadge";
+import { PriorityIcon, StatusBadge, statusColor } from "../../components/ui/StatusBadge";
 import { AttachmentList } from "./Attachments";
 import { AttachmentViewer } from "./AttachmentViewer";
 import { ConfluenceLinks } from "./ConfluenceLinks";
 import { CommentsSection } from "./Comments";
 import { ChildIssues, LinkedIssues } from "./Hierarchy";
-import { IssueTimer, LogWorkModal, TimeTrackingBar, WorklogHistory } from "./TimeTracking";
+import { TimeTrackingBar, WorklogHistory } from "./TimeTracking";
 import { API, CACHE_DETAIL, CACHE_STATIC } from "../../lib/api";
 import { offlineFetch } from "../../lib/offline";
 import type { AdfNode, IssueDetail, JiraPriority } from "../../types";
@@ -109,15 +109,11 @@ export function IssueDetailPanel({
   });
 
   const [editingDescription, setEditingDescription] = useState(false);
-  const [logWorkOpen, setLogWorkOpen] = useState(false);
-  const [logWorkPrefill, setLogWorkPrefill] = useState("");
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        if (logWorkOpen) {
-          setLogWorkOpen(false);
-        } else if (editingDescription) {
+        if (editingDescription) {
           setEditingDescription(false);
         } else {
           onClose();
@@ -126,7 +122,7 @@ export function IssueDetailPanel({
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [onClose, editingDescription, logWorkOpen]);
+  }, [onClose, editingDescription]);
 
   if (isLoading) {
     return (
@@ -176,17 +172,8 @@ export function IssueDetailPanel({
               <span className="text-xs text-zinc-500">{issue.type?.name}</span>
               <span className="font-mono text-blue-400 font-semibold">{issue.key}</span>
               <OpenInJira path={`/browse/${issue.key}`} className="text-xs" />
-              <IssueTimer issueKey={issueKey} onLogWork={(prefill) => { setLogWorkPrefill(prefill); setLogWorkOpen(true); }} />
             </div>
             <div className="flex items-center gap-2">
-              <button
-                onClick={() => { setLogWorkPrefill(""); setLogWorkOpen(true); }}
-                className="rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1 text-xs text-zinc-400 hover:border-blue-600 hover:text-blue-400 transition-colors cursor-pointer"
-                aria-label="Log work"
-                data-testid="log-work-button"
-              >
-                Log Work
-              </button>
               <button
                 onClick={onClose}
                 className="rounded-md p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-colors"
@@ -234,6 +221,7 @@ export function IssueDetailPanel({
                   ariaLabel="Transition status"
                   value=""
                   displayLabel={issue.status?.name}
+                  tone={statusColor(issue.status?.name, issue.status?.category)}
                   onChange={(v) => { if (v) transitionMutation.mutate(v); }}
                   options={issue.transitions.map((t) => ({ value: t.id, label: t.name }))}
                   clearable={false}
@@ -260,7 +248,7 @@ export function IssueDetailPanel({
             </div>
             <button
               onClick={() => document.getElementById(`comments-${issue.key}`)?.scrollIntoView({ behavior: "smooth", block: "start" })}
-              className="ml-auto inline-flex items-center gap-1.5 self-end rounded-md border border-zinc-700 px-2.5 py-1.5 text-xs text-zinc-400 transition-colors hover:border-zinc-600 hover:bg-zinc-800 hover:text-zinc-200 cursor-pointer"
+              className="inline-flex w-full items-center justify-center gap-1.5 self-end rounded-md sm:ml-auto sm:w-auto border border-zinc-700 px-2.5 py-1.5 text-xs text-zinc-400 transition-colors hover:border-zinc-600 hover:bg-zinc-800 hover:text-zinc-200 cursor-pointer"
               title="Jump to comments"
             >
               <Icon name="message" className="h-3.5 w-3.5" /> Comments{issue.commentCount ? ` (${issue.commentCount})` : ""}
@@ -398,18 +386,6 @@ export function IssueDetailPanel({
         </div>
       </div>
 
-      {/* Log Work Modal */}
-      {logWorkOpen && (
-        <LogWorkModal
-          issueKey={issueKey}
-          prefill={logWorkPrefill}
-          onClose={() => setLogWorkOpen(false)}
-          onSuccess={() => {
-            queryClient.invalidateQueries({ queryKey: ["issue", issueKey] });
-            queryClient.invalidateQueries({ queryKey: ["worklogs", issueKey] });
-          }}
-        />
-      )}
     </div>
       {viewerId && (issue.attachments ?? []).some((a) => a.id === viewerId) && (
         <AttachmentViewer

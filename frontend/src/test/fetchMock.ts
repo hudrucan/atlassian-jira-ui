@@ -82,13 +82,7 @@ export function setupFetchMock(overrides?: { issueDetail?: object; patchResponse
       const body = method === "GET" ? mockComments : method === "DELETE" ? { status: "ok" } : mockComments.comments[0];
       return Promise.resolve({ ok: true, json: () => Promise.resolve(body) } as Response);
     }
-    // Worklogs: GET/POST /api/issues/PROJ-1/worklog
-    if (urlStr.match(/\/api\/issues\/[A-Z]+-\d+\/worklog/) && init?.method === "POST") {
-      return Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve({ status: "ok", key: "PROJ-1", worklog: { id: "w3" } }),
-      } as Response);
-    }
+    // Worklogs: GET /api/issues/PROJ-1/worklog
     if (urlStr.match(/\/api\/issues\/[A-Z]+-\d+\/worklog/)) {
       return Promise.resolve({
         ok: true,

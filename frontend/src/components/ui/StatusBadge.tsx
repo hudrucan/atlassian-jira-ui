@@ -1,3 +1,8 @@
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { API, CACHE_STATIC } from "../../lib/api";
+import type { JiraPriority } from "../../types";
+
 /** Colour by Jira status category (new / indeterminate / done), so custom names like
  *  "Closed" or "Released" still read as done; "In Review" keeps its own colour. */
 const CATEGORY_BADGE: Record<string, string> = {
@@ -12,8 +17,13 @@ const NAME_BADGE: Record<string, string> = {
   Done: CATEGORY_BADGE.done,
 };
 
+/** Background/text classes for a status (badges and the issue panel's status picker). */
+export function statusColor(status: string | undefined, category?: string): string {
+  return (status && NAME_BADGE[status]) || (category && CATEGORY_BADGE[category]) || "bg-zinc-700 text-zinc-300";
+}
+
 export function StatusBadge({ status, category }: { status: string; category?: string }) {
-  const color = NAME_BADGE[status] || (category && CATEGORY_BADGE[category]) || "bg-zinc-700 text-zinc-300";
+  const color = statusColor(status, category);
   return (
     <span
       className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ${color}`}
@@ -31,12 +41,36 @@ export const PRIORITY_DOT: Record<string, string> = {
   Lowest: "bg-zinc-500",
 };
 
-/** Small colour dot (emoji circles rendered oversized and off-palette). */
+/** Jira's own icon for the priority (incl. custom ones like P0–P3), proxied by the backend;
+ *  a colour dot while priorities load or when there is no icon. */
 export function PriorityIcon({ priority }: { priority: string }) {
+  const { data: priorities } = useQuery({
+    queryKey: ["priorities"],
+    queryFn: async () => {
+      const res = await fetch(`${API}/api/priorities`);
+      if (!res.ok) throw new Error(`${res.status}`);
+      return res.json() as Promise<JiraPriority[]>;
+    },
+    staleTime: CACHE_STATIC,
+  });
+  const [broken, setBroken] = useState(false);
+  const match = priorities?.find((p) => p.name === priority);
+  const label = `Priority: ${priority || "None"}`;
+  if (match?.iconUrl && !broken) {
+    return (
+      <img
+        src={`${API}/api/priorities/${match.id}/icon`}
+        alt={label}
+        title={priority}
+        className="h-4 w-4 shrink-0"
+        onError={() => setBroken(true)}
+      />
+    );
+  }
   return (
     <span
       role="img"
-      aria-label={`Priority: ${priority || "None"}`}
+      aria-label={label}
       title={priority || "No priority"}
       className={`inline-block h-2 w-2 shrink-0 rounded-full ${PRIORITY_DOT[priority] ?? "bg-zinc-600"}`}
     />

@@ -6,6 +6,9 @@ export const FILTER_SLOT_CLASS = "min-w-0 flex-1 lg:flex-none";
 export const FILTER_SELECT_CLASS =
   "w-full lg:w-auto rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-sm text-zinc-200 focus:border-blue-500 focus:outline-none";
 
+const TONED_SELECT_CLASS =
+  "w-full lg:w-auto rounded-md border border-transparent px-2.5 py-1.5 text-sm font-medium focus:border-blue-500 focus:outline-none";
+
 /* ── SearchableSelect ─────────────────────────────────────────────── */
 export function SearchableSelect({
   value,
@@ -22,6 +25,7 @@ export function SearchableSelect({
   displayLabel,
   onSearch,
   loading = false,
+  tone,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -42,6 +46,8 @@ export function SearchableSelect({
   onSearch?: (query: string) => void;
   /** While a server-side search is running. */
   loading?: boolean;
+  /** Colour classes (bg/text) for the button instead of the neutral field look, e.g. a status. */
+  tone?: string;
 }) {
   const showSearch = searchable ?? (!!onSearch || options.length > 8);
   const [open, setOpen] = useState(autoOpen);
@@ -138,10 +144,10 @@ export function SearchableSelect({
             if (!open) setTimeout(() => inputRef.current?.focus(), 0);
           }
         }}
-        className={`${FILTER_SELECT_CLASS} ${className.includes("w-full") ? "w-full" : "w-full lg:w-auto"} flex items-center justify-between gap-1 text-left ${disabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}
+        className={`${tone ? `${TONED_SELECT_CLASS} ${tone}` : FILTER_SELECT_CLASS} ${className.includes("w-full") ? "w-full" : "w-full lg:w-auto"} flex items-center justify-between gap-1 text-left ${disabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}
       >
-        <span className={`min-w-0 truncate ${muted ? "text-zinc-400" : "text-zinc-200"}`} title={selectedLabel}>{selectedLabel}</span>
-        <svg className="h-3.5 w-3.5 text-zinc-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+        <span className={`min-w-0 truncate ${tone ? "" : muted ? "text-zinc-400" : "text-zinc-200"}`} title={selectedLabel}>{selectedLabel}</span>
+        <svg className={`h-3.5 w-3.5 shrink-0 ${tone ? "opacity-80" : "text-zinc-400"}`} fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={open ? "M18 15l-6-6-6 6" : "M6 9l6 6 6-6"} />
         </svg>
       </button>

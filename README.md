@@ -16,15 +16,18 @@ One `uvicorn` process serves the FastAPI backend and the built React frontend on
   hidden, Done limited to the last 14 days), swimlanes by epic/parent, assignee or
   priority; drag-and-drop uses the transition that lands in the target column.
 - **List** — sortable, single-line table; filters for type, status and assignee
-  (incl. *Me* / *Unassigned*); view and filters survive a refresh.
+  (incl. *Me* / *Unassigned*); view and filters survive a refresh. Bulk move/assign/priority,
+  where *Move to…* offers only statuses the selected issues' workflows can reach.
+- **Statuses, priorities and types** come from Jira: statuses are coloured by category,
+  priorities use Jira's own icons (custom ones too), and Create lists the project's issue types.
 - **Issue panel** — description (read-only and collapsible until you click *Edit*) and
   comments with a rich-text editor that keeps mentions, images and tables intact; `@` mentions
   with suggestions; threaded replies; paste, drop or pick files to attach (embedded so they
   render in Jira too); attachments open in an in-app viewer; assignee search by name with
-  *Assign to me* on top; parent, child issues with progress, and issue links.
+  *Assign to me* on top; parent, child issues with progress, and issue links; logged vs
+  estimated time and the work log (read-only — log work in Jira).
 - **Home** — my recent issues, the last five Confluence pages I viewed, active sprints of the
-  selected project, recent projects with server-side search. Time tracking and bulk actions
-  on the List.
+  selected project, recent projects with server-side search.
 - **Notifications** — a bell with your unread count, built from Jira activity on issues you're
   assigned to, reported or watch (last 14 days): @mentions, replies, comments, assignments,
   status changes and other updates by others. *Direct* vs *All*, unread-only, mark all read;

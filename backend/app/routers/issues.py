@@ -461,37 +461,6 @@ async def transition_issue(request: Request, key: str, req: TransitionRequest):
     return {"status": "ok", "key": key}
 
 
-class LogWorkRequest(BaseModel):
-    timeSpent: str
-    comment: str = ""
-
-
-@router.post("/{key}/worklog")
-@limiter.limit(get_settings().rate_limit_mutation)
-async def log_work(request: Request, key: str, req: LogWorkRequest):
-    """Log work on an issue."""
-    payload: dict = {"timeSpent": req.timeSpent}
-    if req.comment:
-        payload["comment"] = {
-            "type": "doc",
-            "version": 1,
-            "content": [
-                {
-                    "type": "paragraph",
-                    "content": [{"type": "text", "text": req.comment}],
-                }
-            ],
-        }
-    try:
-        result = await authed_jira_request(
-            request, "POST", f"/issue/{key}/worklog", json=payload
-        )
-        return {"status": "ok", "key": key, "worklog": result}
-    except httpx.HTTPStatusError as e:
-        logger.error("Failed to log work on %s: %s", key, e.response.text)
-        raise HTTPException(status_code=e.response.status_code, detail=e.response.text)
-
-
 def _format_worklog(entry: dict) -> dict:
     """Normalize a Jira worklog entry."""
     author = entry.get("author", {})
