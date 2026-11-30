@@ -31,6 +31,9 @@ import { isFilters, isString, usePersistentState } from "./lib/storage";
 import { useRouteSync } from "./lib/router";
 import type { Filters, Issue, SavedFilter, View } from "./types";
 
+/** Header controls share one height so the row lines up (the ⌘K badge used to make Search taller). */
+const HEADER_BTN = "flex h-[30px] shrink-0 items-center rounded-md transition-colors cursor-pointer";
+
 export default function App() {
   const [theme, toggleTheme] = useTheme();
 
@@ -326,7 +329,7 @@ export default function App() {
           <div className="mr-auto flex min-w-0 items-center gap-2">
             <button
               onClick={() => setSidebarOpen(!sidebarOpen)}
-              className="rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-sm text-zinc-400 transition-colors hover:border-zinc-600 hover:text-zinc-200 cursor-pointer"
+              className={`${HEADER_BTN} border border-zinc-700 bg-zinc-900 px-2 text-sm text-zinc-400 hover:border-zinc-600 hover:text-zinc-200`}
               aria-label="Toggle sidebar"
             >
               <Icon name="menu" className="h-4 w-4" />
@@ -345,7 +348,7 @@ export default function App() {
             <div className="relative" ref={createMenuRef}>
               <button
                 onClick={() => setShowCreateMenu(!showCreateMenu)}
-                className="whitespace-nowrap rounded-md bg-blue-600 px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-blue-500 cursor-pointer flex items-center gap-1"
+                className={`${HEADER_BTN} gap-1 whitespace-nowrap bg-blue-600 px-2.5 text-xs font-medium text-white hover:bg-blue-500`}
                 aria-label="Create"
                 aria-haspopup="true"
                 aria-expanded={showCreateMenu}
@@ -378,17 +381,17 @@ export default function App() {
             </div>
             <button
               onClick={() => setCommandPaletteOpen(true)}
-              className="flex items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-500 transition-colors hover:border-zinc-600 hover:text-zinc-400 cursor-pointer"
+              className={`${HEADER_BTN} gap-1.5 border border-zinc-700 bg-zinc-900 px-2.5 text-xs text-zinc-500 hover:border-zinc-600 hover:text-zinc-400`}
               aria-label="Open command palette"
               title="Search (Ctrl+K)"
             >
               <Icon name="search" className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Search</span>
-              <kbd className="hidden sm:inline rounded border border-zinc-700 bg-zinc-800 px-1 py-0.5 text-[10px]">⌘K</kbd>
+              <kbd className="hidden rounded border border-zinc-700 bg-zinc-800 px-1 text-[10px] leading-4 sm:inline">⌘K</kbd>
             </button>
             <button
               onClick={() => setShowShortcutHelp(true)}
-              className="hidden md:block rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-xs text-zinc-500 transition-colors hover:border-zinc-600 hover:text-zinc-400 cursor-pointer"
+              className={`${HEADER_BTN} hidden border border-zinc-700 bg-zinc-900 px-2.5 text-xs text-zinc-500 hover:border-zinc-600 hover:text-zinc-400 md:flex`}
               aria-label="Show shortcuts"
               title="Shortcuts (?)"
             >
@@ -396,7 +399,7 @@ export default function App() {
             </button>
             <button
               onClick={toggleTheme}
-              className="rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-xs text-zinc-500 transition-colors hover:border-zinc-600 hover:text-zinc-400 cursor-pointer"
+              className={`${HEADER_BTN} border border-zinc-700 bg-zinc-900 px-2 text-xs text-zinc-500 hover:border-zinc-600 hover:text-zinc-400`}
               aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
               title={theme === "dark" ? "Light mode" : "Dark mode"}
             >
