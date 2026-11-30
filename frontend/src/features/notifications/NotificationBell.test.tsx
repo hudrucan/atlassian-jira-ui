@@ -34,14 +34,13 @@ const OLDER = event("c:1:c9", 3, { type: "comment", excerpt: "older note" });
 /** Serve two notification pages (cursor "p2" for the second); everything else uses the default mock. */
 function mockNotifications(page1: NotificationEvent[], page2: NotificationEvent[] = []) {
   const base = fetchMock().getMockImplementation()!;
-  const all = [...page1, ...page2];
   globalThis.fetch = vi.fn((url: string | URL | Request, init?: RequestInit) => {
     const u = typeof url === "string" ? url : url.toString();
     if (u.includes("/api/notifications")) {
       const second = new URL(u, "http://x").searchParams.get("cursor") === "p2";
       const body = second
         ? { events: page2, nextCursor: null }
-        : { events: page1, nextCursor: page2.length ? "p2" : null, index: all.map(({ id, epochMs, direct }) => ({ id, epochMs, direct })) };
+        : { events: page1, nextCursor: page2.length ? "p2" : null };
       return Promise.resolve({ ok: true, json: () => Promise.resolve(body) } as Response);
     }
     return base(url, init);
@@ -129,6 +128,14 @@ describe("Feature: Notifications bell", () => {
   });
 
   describe("Scenario: Lazy loading", () => {
+    it("Given only the first page is needed, then older pages are not fetched until asked for", async () => {
+      mockNotifications([MENTION], [OLDER]);
+      const { panel } = await openBell();
+      await within(panel).findByText(/mentioned you/);
+      expect(fetchCalls().filter(([u]) => u.includes("/api/notifications") && u.includes("cursor="))).toHaveLength(0);
+      expect(within(panel).queryByTestId("notifications-end")).not.toBeInTheDocument();
+    });
+
     it("Given more pages, then the next page is fetched with the cursor and appended", async () => {
       mockNotifications([MENTION], [OLDER]);
       const { user, panel } = await openBell();
@@ -139,6 +146,7 @@ describe("Feature: Notifications bell", () => {
       await waitFor(() => expect(within(panel).getAllByTestId("notification-item")).toHaveLength(2));
       expect(fetchCalls().some(([u]) => u.includes("cursor=p2"))).toBe(true);
       expect(within(panel).queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
+      expect(within(panel).getByTestId("notifications-end")).toHaveTextContent(/everything from the last 14 days/);
     });
   });
 });

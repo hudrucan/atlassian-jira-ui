@@ -144,14 +144,7 @@ export interface NotificationEvent {
   changes?: { field: string; from: string | null; to: string | null }[];
 }
 
-export interface NotificationIndexEntry {
-  id: string;
-  epochMs: number;
-  direct: boolean;
-}
-
 export interface NotificationPage {
   events: NotificationEvent[];
   nextCursor: string | null;
-  index?: NotificationIndexEntry[];
 }

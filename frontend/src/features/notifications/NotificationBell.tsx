@@ -4,12 +4,14 @@ import { Icon } from "../../components/ui/Icon";
 import { API } from "../../lib/api";
 import { timeAgo } from "../../lib/format";
 import { usePersistentState } from "../../lib/storage";
-import type { NotificationEvent, NotificationIndexEntry, NotificationPage } from "../../types";
+import type { NotificationEvent, NotificationPage } from "../../types";
 
 /* ── Notifications bell ──
- * Feed: /api/notifications (Jira activity on issues involving me), 20 per page, more pages load
- * as the list scrolls. Read state is per browser: everything at/before `before` is read, plus
- * individually opened ids. First use treats only the last 24h as unread.
+ * Feed: /api/notifications (Jira activity on issues involving me), paged by time window: the
+ * newest page (polled) covers roughly the last two days; older pages are fetched only when the
+ * list is scrolled to them. Unread counts come from what is loaded. Read state is per browser:
+ * everything at/before `before` is read, plus individually opened ids. First use treats only the
+ * last 24h as unread.
  */
 
 export const NOTIFICATIONS_READ_KEY = "jira-ui-notifications-read";
@@ -25,7 +27,7 @@ export interface ReadState {
 const isReadState = (v: unknown): v is ReadState =>
   !!v && typeof v === "object" && typeof (v as ReadState).before === "number" && Array.isArray((v as ReadState).ids);
 
-export const isRead = (e: Pick<NotificationIndexEntry, "id" | "epochMs">, read: ReadState) =>
+export const isRead = (e: Pick<NotificationEvent, "id" | "epochMs">, read: ReadState) =>
   e.epochMs <= read.before || read.ids.includes(e.id);
 
 function describe(e: NotificationEvent): string {
@@ -96,10 +98,9 @@ export function NotificationBell({ onOpen }: { onOpen: (issueKey: string, commen
   });
 
   const pages = query.data?.pages ?? [];
-  const index = pages[0]?.index ?? [];
   const events = pages.flatMap((p) => p.events);
-  const unreadDirect = index.filter((e) => e.direct && !isRead(e, read)).length;
-  const unreadOther = index.filter((e) => !e.direct && !isRead(e, read)).length;
+  const unreadDirect = events.filter((e) => e.direct && !isRead(e, read)).length;
+  const unreadOther = events.filter((e) => !e.direct && !isRead(e, read)).length;
   const now = Date.now();
 
   const visible = useMemo(
@@ -149,10 +150,8 @@ export function NotificationBell({ onOpen }: { onOpen: (issueKey: string, commen
     setRead((r) => (r.ids.includes(id) ? r : { ...r, ids: [id, ...r.ids].slice(0, MAX_READ_IDS) }));
   }, [setRead]);
 
-  const markAllRead = () => {
-    const newest = index.reduce((m, e) => Math.max(m, e.epochMs), read.before);
-    setRead({ before: newest, ids: [] });
-  };
+  // Everything up to now is read — including older pages that were never scrolled to.
+  const markAllRead = () => setRead({ before: Math.max(Date.now(), ...events.map((e) => e.epochMs)), ids: [] });
 
   const openEvent = (e: NotificationEvent) => {
     markRead(e.id);
@@ -266,6 +265,13 @@ export function NotificationBell({ onOpen }: { onOpen: (issueKey: string, commen
                 );
               })}
             </ul>
+            {query.isSuccess && !hasNextPage && visible.length > 0 && (
+              <p className="flex items-center gap-2 px-3 py-4 text-[11px] text-zinc-500" data-testid="notifications-end">
+                <span className="h-px flex-1 bg-zinc-800" />
+                That's everything from the last 14 days
+                <span className="h-px flex-1 bg-zinc-800" />
+              </p>
+            )}
             {hasNextPage && (
               <div ref={sentinelRef} className="px-3 py-3 text-center">
                 <button
