@@ -219,41 +219,4 @@ export const mockSprints = {
   ],
 };
 
-export const mockSprintIssues = {
-  issues: [
-    { id: "10001", key: "PROJ-1", summary: "Implement login page", status: "In Progress", statusCategory: "indeterminate", priority: "High", assignee: "Alice Martin", type: "Story", storyPoints: 5, created: "2026-02-25T10:00:00.000Z" },
-    { id: "10002", key: "PROJ-2", summary: "Fix navigation bug", status: "To Do", statusCategory: "new", priority: "Medium", assignee: "", type: "Bug", storyPoints: 3, created: "2026-02-26T10:00:00.000Z" },
-    { id: "10003", key: "PROJ-3", summary: "Update API docs", status: "Done", statusCategory: "done", priority: "Low", assignee: "Bob Chen", type: "Task", storyPoints: 2, created: "2026-02-27T10:00:00.000Z" },
-    { id: "10004", key: "PROJ-4", summary: "Added after sprint start", status: "To Do", statusCategory: "new", priority: "Medium", assignee: "", type: "Task", storyPoints: 1, created: "2026-03-05T10:00:00.000Z" },
-  ],
-  total: 4,
-  statusCounts: [
-    { status: "In Progress", count: 1 },
-    { status: "To Do", count: 2 },
-    { status: "Done", count: 1 },
-  ],
-  categoryCounts: { todo: 2, inProgress: 1, done: 1 },
-};
-
-export const mockBurndown = {
-  burndown: [
-    { date: "2026-03-01", remaining: 4, ideal: 4 },
-    { date: "2026-03-02", remaining: 4, ideal: 3.7 },
-    { date: "2026-03-03", remaining: 3, ideal: 3.4 },
-    { date: "2026-03-04", remaining: 3, ideal: 3.1 },
-    { date: "2026-03-05", remaining: 3, ideal: 2.9 },
-  ],
-  sprint: { id: 100, name: "Sprint 42", startDate: "2026-03-01T00:00:00.000Z", endDate: "2026-03-15T00:00:00.000Z", totalIssues: 4 },
-};
-
-export const mockVelocity = {
-  velocity: [
-    { sprintId: 98, sprintName: "Sprint 40", state: "closed", committedPoints: 20, completedPoints: 18, committedCount: 8, completedCount: 7 },
-    { sprintId: 99, sprintName: "Sprint 41", state: "closed", committedPoints: 25, completedPoints: 22, committedCount: 10, completedCount: 9 },
-    { sprintId: 100, sprintName: "Sprint 42", state: "active", committedPoints: 11, completedPoints: 2, committedCount: 4, completedCount: 1 },
-  ],
-};
-
-/* ── Attachments & comments (local fork) ── */
-
 export const detailWithAttachments = { ...mockIssueDetail, attachments: mockAttachments, commentCount: 2 };

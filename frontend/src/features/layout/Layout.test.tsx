@@ -229,7 +229,7 @@ describe("Feature: Dark/Light mode toggle", () => {
 
 describe("Feature: View switcher with segmented control (13.1)", () => {
   describe("Scenario: View switcher displays as segmented control with icons", () => {
-    it("Given the app loads, then a tablist with Home, List, Board, Sprint, Confluence tabs is visible", async () => {
+    it("Given the app loads, then a tablist with Home, List, Board, Confluence tabs is visible", async () => {
       render(<App />, { wrapper: createWrapper() });
       await screen.findByText("Taskara");
 
@@ -237,12 +237,11 @@ describe("Feature: View switcher with segmented control (13.1)", () => {
       expect(tablist).toBeInTheDocument();
 
       const tabs = within(tablist).getAllByRole("tab");
-      expect(tabs).toHaveLength(5);
+      expect(tabs).toHaveLength(4);
       expect(tabs[0]).toHaveTextContent("Home");
       expect(tabs[1]).toHaveTextContent("List");
       expect(tabs[2]).toHaveTextContent("Board");
-      expect(tabs[3]).toHaveTextContent("Sprint");
-      expect(tabs[4]).toHaveTextContent("Confluence");
+      expect(tabs[3]).toHaveTextContent("Confluence");
     });
   });
 
@@ -284,7 +283,8 @@ describe("Feature: Sidebar navigation (13.2)", () => {
       expect(within(sidebar).getByText("Dashboard")).toBeInTheDocument();
       expect(within(sidebar).getByText("List View")).toBeInTheDocument();
       expect(within(sidebar).getByText("Board View")).toBeInTheDocument();
-      expect(within(sidebar).getByText("Sprint Dashboard")).toBeInTheDocument();
+      expect(within(sidebar).getByText("Confluence")).toBeInTheDocument();
+      expect(within(sidebar).queryByText("Sprint Dashboard")).not.toBeInTheDocument();
     });
   });
 

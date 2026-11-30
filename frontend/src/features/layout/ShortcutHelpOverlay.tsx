@@ -9,7 +9,6 @@ export const SHORTCUTS: { key: string; description: string }[] = [
   { key: "Escape", description: "Close detail panel / modal" },
   { key: "b", description: "Switch to board view" },
   { key: "i", description: "Switch to list view" },
-  { key: "s", description: "Switch to sprint view" },
   { key: "c", description: "Create new issue" },
   { key: "?", description: "Show this help" },
   { key: "Ctrl+K / ⌘K", description: "Open command palette" },

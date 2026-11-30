@@ -1,11 +1,63 @@
 import { useQuery } from "@tanstack/react-query";
+import { useContext } from "react";
 import { LoadingSpinner } from "../../components/ui/Feedback";
 import { Icon } from "../../components/ui/Icon";
 import { OpenInJira } from "../../components/ui/OpenInJira";
 import { StatusBadge } from "../../components/ui/StatusBadge";
 import { ProjectAvatar, ProjectSearchInput, useProjectPicker } from "../projects/ProjectPicker";
 import { API, CACHE_LIST } from "../../lib/api";
-import type { Issue, View } from "../../types";
+import { timeAgo } from "../../lib/format";
+import { LinkRouterContext } from "../../lib/links";
+import type { ConfluenceSearchPage, Issue, View } from "../../types";
+
+export const HOME_CONFLUENCE_COUNT = 5;
+
+/** The last few Confluence pages viewed; opens them in Taskara's reader. */
+function RecentConfluencePages({ onViewAll }: { onViewAll: () => void }) {
+  const open = useContext(LinkRouterContext);
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ["home-confluence"],
+    queryFn: async () => {
+      const res = await fetch(`${API}/api/confluence/recent?limit=${HOME_CONFLUENCE_COUNT}`);
+      if (!res.ok) throw new Error(`${res.status}`);
+      return res.json() as Promise<ConfluenceSearchPage>;
+    },
+    staleTime: CACHE_LIST,
+  });
+  const pages = (data?.results ?? []).slice(0, HOME_CONFLUENCE_COUNT);
+
+  return (
+    <div data-testid="home-confluence">
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold uppercase tracking-wider text-zinc-300">Recent Confluence pages</h3>
+        <button onClick={onViewAll} className="text-xs text-blue-400 hover:text-blue-300 cursor-pointer">View all</button>
+      </div>
+      {isLoading ? (
+        <p className="text-sm text-zinc-500">Loading…</p>
+      ) : isError ? (
+        <p className="text-sm text-zinc-500">Couldn't load Confluence pages.</p>
+      ) : pages.length === 0 ? (
+        <p className="rounded-lg border border-dashed border-zinc-800 px-4 py-3 text-sm text-zinc-500">No recently viewed pages.</p>
+      ) : (
+        <div className="divide-y divide-zinc-800 rounded-lg border border-zinc-700">
+          {pages.map((p) => (
+            <button
+              key={p.id}
+              onClick={() => open?.({ kind: "page", id: p.id })}
+              className="flex w-full min-w-0 items-center gap-3 px-4 py-2.5 text-left text-sm transition-colors hover:bg-zinc-800 cursor-pointer"
+              data-testid="home-confluence-page"
+            >
+              <Icon name="file-text" className="h-4 w-4 shrink-0 text-blue-400" />
+              <span className="flex-1 truncate text-zinc-200" title={p.title}>{p.title}</span>
+              <span className="hidden shrink-0 truncate text-xs text-zinc-500 sm:inline sm:max-w-40">{p.space.name || p.space.key}</span>
+              {p.lastModified && <span className="shrink-0 text-xs text-zinc-500">{timeAgo(Date.parse(p.lastModified))}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 /* ── Dashboard Landing Page (13.4) ── */
 
@@ -76,7 +128,7 @@ export function DashboardPage({
           { id: "create", label: "Create issue", icon: "plus", onClick: onCreateIssue },
           { id: "search", label: "Search", icon: "search", onClick: onOpenSearch },
           { id: "board", label: "Board", icon: "board", onClick: () => onSetView("board") },
-          { id: "sprint", label: "Sprints", icon: "sprint", onClick: () => onSetView("sprint") },
+          { id: "confluence", label: "Confluence", icon: "file-text", onClick: () => onSetView("confluence") },
         ] as const).map((a) => (
           <button
             key={a.id}
@@ -120,7 +172,7 @@ export function DashboardPage({
               return (
                 <button
                   key={sprint.id}
-                  onClick={() => onSetView("sprint")}
+                  onClick={() => onSetView("board")}
                   className="rounded-lg border border-zinc-700 bg-zinc-800/50 p-4 text-left hover:border-zinc-600 hover:bg-zinc-800 transition-colors cursor-pointer w-full"
                 >
                   <div className="flex items-center justify-between mb-2">
@@ -195,6 +247,9 @@ export function DashboardPage({
           </div>
         )}
       </div>
+
+      {/* Recent Confluence pages */}
+      <RecentConfluencePages onViewAll={() => onSetView("confluence")} />
 
       {/* Projects: recents + search, not every project in the site */}
       <div>

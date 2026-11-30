@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import App from "../../App";
 import { _handleSettingsUrl } from "../../test/fetchMock";
 import { mockIssues, mockPriorities, mockProjects } from "../../test/fixtures";
-import { createWrapper, fetchCalls } from "../../test/utils";
+import { createWrapper, fetchCalls, fetchMock } from "../../test/utils";
 
 describe("Feature: Dashboard landing page (13.4)", () => {
   describe("Scenario: Dashboard is accessible via Home tab", () => {
@@ -21,7 +21,7 @@ describe("Feature: Dashboard landing page (13.4)", () => {
   });
 
   describe("Scenario: Dashboard shows quick action buttons", () => {
-    it("Given the dashboard is loaded, then quick action buttons for Create Issue, Search, Board, and Sprints are shown", async () => {
+    it("Given the dashboard is loaded, then quick action buttons for Create Issue, Search, Board, and Confluence are shown", async () => {
       render(<App />, { wrapper: createWrapper() });
       await screen.findByText("Taskara");
 
@@ -32,7 +32,7 @@ describe("Feature: Dashboard landing page (13.4)", () => {
       expect(screen.getByTestId("quick-action-create")).toBeInTheDocument();
       expect(screen.getByTestId("quick-action-search")).toBeInTheDocument();
       expect(screen.getByTestId("quick-action-board")).toBeInTheDocument();
-      expect(screen.getByTestId("quick-action-sprint")).toBeInTheDocument();
+      expect(screen.getByTestId("quick-action-confluence")).toBeInTheDocument();
     });
   });
 
@@ -87,36 +87,35 @@ describe("Feature: Dashboard landing page (13.4)", () => {
 });
 
 describe("Feature: Empty states (13.5)", () => {
-  describe("Scenario: Sprint dashboard shows empty state with CTA", () => {
-    it("Given no sprints exist, when viewing the sprint dashboard, then an empty state with 'Create your first sprint' button is shown", async () => {
-      globalThis.fetch = vi.fn((url: string | URL | Request) => {
-        const urlStr = typeof url === "string" ? url : url.toString();
-        const settingsResp = _handleSettingsUrl(urlStr);
-        if (settingsResp) return Promise.resolve(settingsResp);
-        if (urlStr.includes("/api/projects")) {
-          return Promise.resolve({ ok: true, json: () => Promise.resolve(mockProjects) } as Response);
+  describe("Scenario: Home lists recent Confluence pages", () => {
+    it("Given recently viewed pages, then Home shows the last five and opens one in the Confluence reader", async () => {
+      const base = fetchMock().getMockImplementation()!;
+      const pages = Array.from({ length: 7 }, (_, i) => ({
+        id: String(100 + i), title: `Page ${i + 1}`, space: { key: "ENG", name: "Engineering" },
+        excerpt: "", lastModified: "2026-11-29T10:00:00.000Z", url: null,
+      }));
+      globalThis.fetch = vi.fn((url: string | URL | Request, init?: RequestInit) => {
+        const u = typeof url === "string" ? url : url.toString();
+        const json = (body: unknown) => Promise.resolve({ ok: true, json: () => Promise.resolve(body) } as Response);
+        if (u.includes("/api/confluence/recent")) return json({ results: pages, nextStart: null });
+        if (u.includes("/api/confluence/pages/100/comments")) return json({ footer: [], inline: [] });
+        if (u.includes("/api/confluence/pages/100")) {
+          return json({ id: "100", title: "Page 1", space: { key: "ENG", name: "Engineering" }, createdAt: null, version: { number: 1, createdAt: null, author: null }, url: null, adf: null, attachments: [] });
         }
-        if (urlStr.includes("/api/sprints")) {
-          return Promise.resolve({ ok: true, json: () => Promise.resolve({ sprints: [] }) } as Response);
-        }
-        if (urlStr.includes("/api/issues")) {
-          return Promise.resolve({ ok: true, json: () => Promise.resolve({ issues: [], total: 0 }) } as Response);
-        }
-        if (urlStr.includes("/api/priorities")) {
-          return Promise.resolve({ ok: true, json: () => Promise.resolve(mockPriorities) } as Response);
-        }
-        return Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) } as Response);
+        return base(url, init);
       });
-
+      localStorage.setItem("jira-ui-view", JSON.stringify("dashboard"));
       render(<App />, { wrapper: createWrapper() });
-      await screen.findByText("Taskara");
 
-      const user = userEvent.setup();
-      await user.click(screen.getByRole("tab", { name: /Sprint/ }));
+      const section = await screen.findByTestId("home-confluence");
+      const items = await within(section).findAllByTestId("home-confluence-page");
+      expect(items).toHaveLength(5);
+      expect(items[0]).toHaveTextContent("Page 1");
+      expect(fetchCalls().some(([u]) => u.includes("/api/confluence/recent?limit=5"))).toBe(true);
 
-      const emptyState = await screen.findByTestId("no-active-sprint");
-      expect(emptyState).toBeInTheDocument();
-      expect(screen.getByText("No active sprint")).toBeInTheDocument();
+      await userEvent.setup().click(items[0]);
+      expect(await screen.findByTestId("confluence-page")).toHaveTextContent("Page 1");
+      expect(window.location.pathname + window.location.search).toBe("/confluence?page=100");
     });
   });
 
@@ -247,7 +246,7 @@ describe("Feature: Empty states (13.5)", () => {
   });
 
   describe("Scenario: About page summarises the feature areas", () => {
-    it("Given the About page is displayed, then the seven feature areas are listed without upstream version badges", async () => {
+    it("Given the About page is displayed, then the six feature areas are listed without upstream version badges", async () => {
       globalThis.fetch = vi.fn((url: string | URL | Request) => {
         const urlStr = typeof url === "string" ? url : url.toString();
         const settingsResp = _handleSettingsUrl(urlStr);
@@ -274,8 +273,8 @@ describe("Feature: Empty states (13.5)", () => {
       await screen.findByTestId("about-page");
 
       const featureCards = screen.getAllByTestId("feature-card");
-      expect(featureCards).toHaveLength(7);
-      for (const title of ["Board", "List", "Issue panel", "Home", "Sprints", "Confluence", "Notifications & navigation"]) {
+      expect(featureCards).toHaveLength(6);
+      for (const title of ["Board", "List", "Issue panel", "Home", "Confluence", "Notifications & navigation"]) {
         expect(featureCards.some((c) => c.querySelector("h4")?.textContent === title)).toBe(true);
       }
       expect(screen.queryByText(/^v1\.\d+\.\d+$/)).not.toBeInTheDocument();

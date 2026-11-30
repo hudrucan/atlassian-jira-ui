@@ -20,7 +20,6 @@ export function Breadcrumbs({
     dashboard: "Dashboard",
     list: "List View",
     board: "Board View",
-    sprint: "Sprint Dashboard",
     confluence: "Confluence",
     detail: "Detail",
     about: "About",

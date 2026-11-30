@@ -10,8 +10,7 @@ export const FEATURE_GROUPS: { icon: IconName; title: string; description: strin
   { icon: "board", title: "Board", description: "Your team's real Jira board columns, swimlanes, and drag-and-drop that uses the right transition." },
   { icon: "list", title: "List", description: "Sortable single-line table with type, status and assignee filters (incl. Me / Unassigned) and saved filters." },
   { icon: "file-text", title: "Issue panel", description: "Lossless rich-text editing, comments with threaded replies and @mentions, attachments, parent/children and links." },
-  { icon: "home", title: "Home", description: "Your recent issues, active sprints of the selected project and recent projects with search." },
-  { icon: "sprint", title: "Sprints", description: "Sprint dashboard with burndown, velocity and scope changes; create, start and complete sprints." },
+  { icon: "home", title: "Home", description: "Your recent issues and Confluence pages, active sprints of the selected project and recent projects with search." },
   { icon: "file-text", title: "Confluence", description: "Read-only: recently viewed pages, search and a page reader; Jira ↔ Confluence links open in-app." },
   { icon: "bell", title: "Notifications & navigation", description: "A bell for mentions, replies and changes on your issues; ⌘K palette, shortcuts (press ?) and URLs that work with Back/Forward." },
 ];

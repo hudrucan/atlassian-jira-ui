@@ -15,7 +15,7 @@ export interface Route {
   page: string | null;
 }
 
-const VIEWS: readonly View[] = ["dashboard", "list", "board", "sprint", "confluence", "about", "settings"];
+const VIEWS: readonly View[] = ["dashboard", "list", "board", "confluence", "about", "settings"];
 const PAGE_ID = /^\d{1,20}$/;
 const PROJECT_KEY = /^[A-Z][A-Z0-9_]{0,19}$/;
 const ISSUE_KEY = /^[A-Z][A-Z0-9_]{0,19}-\d{1,9}$/;

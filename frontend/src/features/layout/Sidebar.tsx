@@ -59,7 +59,6 @@ export function Sidebar({
     { id: "dashboard", label: "Dashboard", icon: "home" },
     { id: "list", label: "List View", icon: "list" },
     { id: "board", label: "Board View", icon: "board" },
-    { id: "sprint", label: "Sprint Dashboard", icon: "sprint" },
     { id: "confluence", label: "Confluence", icon: "file-text" },
     { id: "settings", label: "Settings", icon: "settings" },
     { id: "about", label: "About", icon: "info" },

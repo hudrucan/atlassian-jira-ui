@@ -1,4 +1,4 @@
-export type View = "dashboard" | "board" | "list" | "detail" | "sprint" | "confluence" | "about" | "settings";
+export type View = "dashboard" | "board" | "list" | "detail" | "confluence" | "about" | "settings";
 
 /** Compact reference to another issue: parent, child or linked issue. */
 export interface RelatedIssue {

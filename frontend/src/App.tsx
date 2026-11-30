@@ -23,7 +23,6 @@ import { NotificationBell } from "./features/notifications/NotificationBell";
 import { rememberRecentProject } from "./features/projects/ProjectPicker";
 import { CommandPalette } from "./features/search/CommandPalette";
 import { SettingsPage } from "./features/settings/SettingsPage";
-import { SprintDashboard } from "./features/sprint/SprintDashboard";
 import { API, APP_VERSION, CACHE_STATIC } from "./lib/api";
 import { isInputFocused, useTheme } from "./lib/hooks";
 import { JiraHostContext } from "./lib/jira";
@@ -42,7 +41,7 @@ export default function App() {
 
   const { isOnline, queueCount, syncing, syncQueue, queueMutation, lastSyncResult, dismissSyncResult } = useOfflineQueue();
   const [view, setView] = usePersistentState<View>("jira-ui-view", "list", (v) =>
-    ["dashboard", "list", "board", "sprint", "confluence", "about", "settings"].includes(v as string));
+    ["dashboard", "list", "board", "confluence", "about", "settings"].includes(v as string));
 
   // Listen for navigate-settings events from ErrorDisplay
   useEffect(() => {
@@ -210,11 +209,6 @@ export default function App() {
         if (e.key === "i") {
           e.preventDefault();
           setView("list");
-          return;
-        }
-        if (e.key === "s") {
-          e.preventDefault();
-          setView("sprint");
           return;
         }
         if (e.key === "d") {
@@ -438,7 +432,6 @@ export default function App() {
                 { id: "dashboard" as View, label: "Home", icon: "home" as IconName },
                 { id: "list" as View, label: "List", icon: "list" as IconName },
                 { id: "board" as View, label: "Board", icon: "board" as IconName },
-                { id: "sprint" as View, label: "Sprint", icon: "sprint" as IconName },
                 { id: "confluence" as View, label: "Confluence", icon: "file-text" as IconName },
               ]).map((v) => (
                 <button
@@ -513,7 +506,6 @@ export default function App() {
           {view === "board" && (
             <BoardView project={project} filters={filters} onIssuesLoaded={setIssuesForFilters} onSelectIssue={setSelectedIssueKey} isOnline={isOnline} queueMutation={queueMutation} />
           )}
-          {view === "sprint" && <SprintDashboard project={project} onSelectIssue={setSelectedIssueKey} />}
           {view === "confluence" && <ConfluenceView pageId={confluencePage} onOpenPage={setConfluencePage} />}
           {view === "about" && <AboutPage />}
           {view === "settings" && <SettingsPage />}

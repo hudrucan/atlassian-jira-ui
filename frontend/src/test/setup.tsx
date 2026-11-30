@@ -14,29 +14,6 @@ if (!Element.prototype.getClientRects) {
   Element.prototype.getClientRects = () => ({ length: 0, item: () => null, [Symbol.iterator]: [][Symbol.iterator] }) as unknown as DOMRectList;
 }
 
-vi.mock("recharts", () => {
-  const MockContainer = ({ children }: { children: React.ReactNode }) => <div data-testid="recharts-container">{children}</div>;
-  const MockChart = ({ children, data }: { children?: React.ReactNode; data?: unknown[] }) => (
-    <div data-testid="recharts-chart" data-count={data?.length || 0}>{children}</div>
-  );
-  const Noop = () => null;
-  return {
-    ResponsiveContainer: MockContainer,
-    PieChart: MockChart,
-    Pie: Noop,
-    Cell: Noop,
-    BarChart: MockChart,
-    Bar: Noop,
-    LineChart: MockChart,
-    Line: Noop,
-    XAxis: Noop,
-    YAxis: Noop,
-    CartesianGrid: Noop,
-    Tooltip: Noop,
-    Legend: Noop,
-  };
-});
-
 // JSDOM doesn't implement scrollIntoView
 Element.prototype.scrollIntoView = vi.fn();
 

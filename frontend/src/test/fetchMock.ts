@@ -1,5 +1,5 @@
 import { vi } from "vitest";
-import { mockBurndown, mockComments, mockIssueDetail, mockIssues, mockLabels, mockMembers, mockMyself, mockPriorities, mockProjects, mockSprintIssues, mockSprints, mockVelocity, mockWorklogs } from "./fixtures";
+import { mockComments, mockIssueDetail, mockIssues, mockLabels, mockMembers, mockMyself, mockPriorities, mockProjects, mockSprints, mockWorklogs } from "./fixtures";
 
 // Settings response that all fetch mocks must include (the app gates on `configured`).
 export const MOCK_SETTINGS_RESPONSE = { jira_host: "https://test.atlassian.net", jira_email: "test@test.com", jira_api_token_masked: "••••1234", configured: true };
@@ -116,73 +116,6 @@ export function setupFetchMock(overrides?: { issueDetail?: object; patchResponse
       return Promise.resolve({
         ok: true,
         json: () => Promise.resolve({ issues: searchResults, total: searchResults.length }),
-      } as Response);
-    }
-    if (urlStr.match(/\/api\/sprints\/\d+\/burndown/)) {
-      return Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve(mockBurndown),
-      } as Response);
-    }
-    if (urlStr.match(/\/api\/sprints\/\d+\/velocity/)) {
-      return Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve(mockVelocity),
-      } as Response);
-    }
-    // Sprint CRUD: DELETE /api/sprints/:id/issues/:key
-    if (urlStr.match(/\/api\/sprints\/\d+\/issues\/[A-Z]+-\d+/) && init?.method === "DELETE") {
-      return Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve({ status: "ok", removed: "PROJ-1" }),
-      } as Response);
-    }
-    // Sprint CRUD: POST /api/sprints/:id/issues (add issues)
-    if (urlStr.match(/\/api\/sprints\/\d+\/issues/) && init?.method === "POST") {
-      return Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve({ status: "ok", added: ["PROJ-5"] }),
-      } as Response);
-    }
-    if (urlStr.match(/\/api\/sprints\/\d+\/issues/)) {
-      return Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve(mockSprintIssues),
-      } as Response);
-    }
-    // Sprint CRUD: POST /api/sprints/:id/start
-    if (urlStr.match(/\/api\/sprints\/\d+\/start/) && init?.method === "POST") {
-      return Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve({ status: "ok", sprint: { id: 100, name: "Sprint 42", state: "active" } }),
-      } as Response);
-    }
-    // Sprint CRUD: POST /api/sprints/:id/complete
-    if (urlStr.match(/\/api\/sprints\/\d+\/complete/) && init?.method === "POST") {
-      return Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve({ status: "ok", sprint: { id: 100, name: "Sprint 42", state: "closed" } }),
-      } as Response);
-    }
-    // Sprint CRUD: DELETE /api/sprints/:id
-    if (urlStr.match(/\/api\/sprints\/\d+$/) && init?.method === "DELETE") {
-      return Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve({ status: "ok" }),
-      } as Response);
-    }
-    // Sprint CRUD: PATCH /api/sprints/:id
-    if (urlStr.match(/\/api\/sprints\/\d+$/) && init?.method === "PATCH") {
-      return Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve({ status: "ok", sprint: { id: 100, name: "Sprint 42 Updated", state: "active" } }),
-      } as Response);
-    }
-    // Sprint CRUD: POST /api/sprints (create)
-    if (urlStr.match(/\/api\/sprints$/) && init?.method === "POST") {
-      return Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve({ status: "ok", sprint: { id: 101, name: "Sprint 43", state: "future" } }),
       } as Response);
     }
     if (urlStr.includes("/api/sprints")) {
