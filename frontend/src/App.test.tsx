@@ -5582,3 +5582,21 @@ describe("Feature: Recent projects with server-side search", () => {
     expect(within(grid).queryByText("Delta")).not.toBeInTheDocument();
   });
 });
+
+describe("Feature: Unassigned and Me in the assignee filter", () => {
+  it("Given the assignee filter, then Me and Unassigned come first and Unassigned filters for empty assignee", async () => {
+    const user = userEvent.setup();
+    render(<App />, { wrapper: createWrapper() });
+    await screen.findByText("PROJ-1");
+
+    await user.click(screen.getByLabelText("Filter by assignee"));
+    const options = within(screen.getByRole("listbox")).getAllByRole("option").map((o) => o.textContent);
+    expect(options.slice(0, 3)).toEqual(["All Assignees", "Me", "Unassigned"]);
+
+    await user.click(within(screen.getByRole("listbox")).getByText("Unassigned"));
+    await waitFor(() => {
+      const call = fetchCalls().find(([url]) => url.includes("/api/issues?") && url.includes("assignee="));
+      expect(new URL(call![0], "http://x").searchParams.get("assignee")).toBe("__unassigned__");
+    });
+  });
+});

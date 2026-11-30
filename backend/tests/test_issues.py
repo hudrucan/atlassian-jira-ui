@@ -142,3 +142,18 @@ async def test_transition_issue(client):
 
     assert resp.status_code == 200
     assert resp.json()["status"] == "ok"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("value,expected", [
+    ("__unassigned__", "assignee is EMPTY"),
+    ("me", "assignee = currentUser()"),
+    ('Nam "D"', 'assignee = "Nam \\"D\\""'),
+])
+async def test_list_issues_assignee_filter(client, value, expected):
+    """Given an assignee filter (incl. Unassigned / Me), then the matching JQL is sent, values escaped."""
+    with patch("app.routers.issues.authed_jira_request", new_callable=AsyncMock) as mock:
+        mock.return_value = {"issues": [], "total": 0}
+        await client.get("/api/issues", params={"assignee": value})
+
+    assert expected in mock.call_args.kwargs["params"]["jql"]

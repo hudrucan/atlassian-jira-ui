@@ -4,7 +4,7 @@ import logging
 from fastapi import APIRouter, Query, Request
 from ..jira_client import jira_request
 from ..deps import authed_jira_request
-from .issues import _format_issue, jql_str
+from .issues import _format_issue, assignee_jql, jql_str
 
 logger = logging.getLogger(__name__)
 
@@ -109,7 +109,7 @@ async def get_board_issues(
     if type:
         jql.append(f"issuetype = {jql_str(type)}")
     if assignee:
-        jql.append("assignee = currentUser()" if assignee == "me" else f"assignee = {jql_str(assignee)}")
+        jql.append(assignee_jql(assignee))
 
     issues: list[dict] = []
     total = 0

@@ -109,6 +109,19 @@ def jql_str(value: str) -> str:
     return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
+ASSIGNEE_ME = "me"
+ASSIGNEE_UNASSIGNED = "__unassigned__"
+
+
+def assignee_jql(value: str) -> str:
+    """Assignee filter → JQL ("me" and "__unassigned__" are special values from the UI)."""
+    if value == ASSIGNEE_ME:
+        return "assignee = currentUser()"
+    if value == ASSIGNEE_UNASSIGNED:
+        return "assignee is EMPTY"
+    return f"assignee = {jql_str(value)}"
+
+
 def _format_user(user: dict | None) -> dict | None:
     if not user:
         return None
@@ -149,11 +162,7 @@ async def list_issues(
     if status:
         jql_parts.append(f'status = "{status}"')
     if assignee:
-        jql_parts.append(
-            "assignee = currentUser()"
-            if assignee == "me"
-            else f'assignee = "{assignee}"'
-        )
+        jql_parts.append(assignee_jql(assignee))
     if type:
         jql_parts.append(f'issuetype = "{type}"')
 

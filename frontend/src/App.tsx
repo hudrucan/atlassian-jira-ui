@@ -212,7 +212,7 @@ function StatusBadge({ status }: { status: string }) {
   };
   return (
     <span
-      className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-medium ${colors[status] || "bg-zinc-700 text-zinc-300"}`}
+      className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ${colors[status] || "bg-zinc-700 text-zinc-300"}`}
     >
       {status}
     </span>
@@ -307,6 +307,10 @@ function usePersistentState<T>(key: string, initial: T, isValid: (v: unknown) =>
 }
 
 const isString = (v: unknown): v is string => typeof v === "string";
+
+/** Assignee filter values the backend maps to JQL (currentUser() / assignee is EMPTY). */
+const ASSIGNEE_ME = "me";
+const ASSIGNEE_UNASSIGNED = "__unassigned__";
 const isFilters = (v: unknown): v is Filters =>
   !!v && typeof v === "object" && ["status", "type", "assignee"].every((k) => isString((v as Record<string, unknown>)[k]));
 
@@ -843,7 +847,15 @@ function FilterBar({
 }) {
   const statuses = [...new Set(issues.map((i) => i.status?.name).filter(Boolean))].sort();
   const types = [...new Set(issues.map((i) => i.type?.name).filter(Boolean))].sort();
-  const assignees = [...new Set(issues.map((i) => i.assignee?.displayName).filter(Boolean))].sort() as string[];
+  // Remember everyone seen so far, so picking one person doesn't shrink the list to just them.
+  const seenAssignees = useRef(new Set<string>());
+  for (const i of issues) if (i.assignee?.displayName) seenAssignees.current.add(i.assignee.displayName);
+  const assignees = [...seenAssignees.current].sort();
+  const assigneeOptions = [
+    { value: ASSIGNEE_ME, label: "Me" },
+    { value: ASSIGNEE_UNASSIGNED, label: "Unassigned" },
+    ...assignees.map((a) => ({ value: a, label: a })),
+  ];
 
   const hasFilters = filters.status || filters.type || filters.assignee;
 
@@ -867,7 +879,7 @@ function FilterBar({
         ariaLabel="Filter by assignee"
         value={filters.assignee}
         onChange={(v) => onChange({ ...filters, assignee: v })}
-        options={assignees.map((a) => ({ value: a, label: a }))}
+        options={assigneeOptions}
         placeholder="All Assignees"
       />
       {hasFilters && (
@@ -4376,7 +4388,8 @@ function ListView({ project, filters, onIssuesLoaded, onSelectIssue, highlighted
 
   return (
     <div className="overflow-x-auto">
-      <table className="block sm:table w-full text-left text-sm">
+      {/* sm+: single-line rows; narrower screens scroll sideways (like the board) instead of wrapping */}
+      <table className="block sm:table w-full sm:min-w-[860px] text-left text-sm sm:[&_td]:whitespace-nowrap">
         <thead className="hidden sm:table-header-group border-b border-zinc-800 text-zinc-400">
           <tr>
             <th className="px-2 py-3 w-8">
@@ -4437,14 +4450,14 @@ function ListView({ project, filters, onIssuesLoaded, onSelectIssue, highlighted
                 {issue.key} <OpenInJira path={`/browse/${issue.key}`} className="text-xs" />
               </td>
               <td className="sm:table-cell sm:px-4 sm:py-3 text-zinc-400 text-xs sm:text-sm order-3 sm:order-none">{issue.type?.name}</td>
-              <td className="w-full sm:w-auto sm:table-cell sm:px-4 sm:py-3 sm:max-w-md sm:truncate order-2 sm:order-none mb-1 sm:mb-0">{issue.summary}</td>
+              <td className="w-full sm:w-auto sm:table-cell sm:px-4 sm:py-3 sm:max-w-[32rem] sm:truncate order-2 sm:order-none mb-1 sm:mb-0" title={issue.summary}>{issue.summary}</td>
               <td className="sm:table-cell sm:px-4 sm:py-3 order-3 sm:order-none">
                 <StatusBadge status={issue.status?.name} />
               </td>
               <td className="sm:table-cell sm:px-4 sm:py-3 order-3 sm:order-none">
                 <PriorityIcon priority={issue.priority?.name} />
               </td>
-              <td className="sm:table-cell sm:px-4 sm:py-3 text-zinc-400 text-xs sm:text-sm order-3 sm:order-none">
+              <td className="sm:table-cell sm:px-4 sm:py-3 sm:max-w-[12rem] sm:truncate text-zinc-400 text-xs sm:text-sm order-3 sm:order-none" title={issue.assignee?.displayName || undefined}>
                 {issue.assignee?.displayName || "—"}
               </td>
               <td className="sm:table-cell sm:px-4 sm:py-3 text-zinc-500 text-xs sm:text-sm order-3 sm:order-none ml-auto sm:ml-0">
