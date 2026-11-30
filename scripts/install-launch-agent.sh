@@ -13,8 +13,14 @@ PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 LOG="$HOME/Library/Logs/taskara.log"
 DOMAIN="gui/$(id -u)"
 PORT="${PORT:-5173}"
+HOST="${HOST:-0.0.0.0}"   # HOST=127.0.0.1 scripts/install-launch-agent.sh → this Mac only
 
 launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
+# bootout returns before the job is gone; bootstrapping too early fails with "Input/output error".
+for _ in $(seq 1 20); do
+  launchctl print "$DOMAIN/$LABEL" >/dev/null 2>&1 || break
+  sleep 0.25
+done
 
 if [ "${1:-}" = "uninstall" ]; then
   rm -f "$PLIST"
@@ -37,6 +43,7 @@ cat > "$PLIST" <<EOF
   <key>EnvironmentVariables</key>
   <dict>
     <key>PORT</key><string>$PORT</string>
+    <key>HOST</key><string>$HOST</string>
     <key>PATH</key><string>/usr/bin:/bin:/usr/sbin:/sbin</string>
   </dict>
   <key>RunAtLoad</key><true/>
