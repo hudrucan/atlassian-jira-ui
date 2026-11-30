@@ -1,13 +1,22 @@
-export function StatusBadge({ status }: { status: string }) {
-  const colors: Record<string, string> = {
-    "To Do": "bg-zinc-700 text-zinc-200",
-    "In Progress": "bg-blue-600 text-white",
-    "In Review": "bg-purple-600 text-white",
-    Done: "bg-green-600 text-white",
-  };
+/** Colour by Jira status category (new / indeterminate / done), so custom names like
+ *  "Closed" or "Released" still read as done; "In Review" keeps its own colour. */
+const CATEGORY_BADGE: Record<string, string> = {
+  new: "bg-zinc-700 text-zinc-200",
+  indeterminate: "bg-blue-600 text-white",
+  done: "bg-green-600 text-white",
+};
+const NAME_BADGE: Record<string, string> = {
+  "To Do": CATEGORY_BADGE.new,
+  "In Progress": CATEGORY_BADGE.indeterminate,
+  "In Review": "bg-purple-600 text-white",
+  Done: CATEGORY_BADGE.done,
+};
+
+export function StatusBadge({ status, category }: { status: string; category?: string }) {
+  const color = NAME_BADGE[status] || (category && CATEGORY_BADGE[category]) || "bg-zinc-700 text-zinc-300";
   return (
     <span
-      className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ${colors[status] || "bg-zinc-700 text-zinc-300"}`}
+      className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ${color}`}
     >
       {status}
     </span>

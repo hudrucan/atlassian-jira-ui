@@ -239,7 +239,7 @@ export function IssueDetailPanel({
                   clearable={false}
                 />
               ) : (
-                <StatusBadge status={issue.status?.name} />
+                <StatusBadge status={issue.status?.name} category={issue.status?.category} />
               )}
               {transitionMutation.isPending && <span className="text-xs text-zinc-500 ml-2">Saving...</span>}
             </div>

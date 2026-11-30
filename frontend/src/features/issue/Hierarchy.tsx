@@ -16,7 +16,7 @@ export function RelatedIssueRow({ issue, onOpen, assignee }: { issue: RelatedIss
       <span className="shrink-0 font-mono text-xs text-blue-400">{issue.key}</span>
       <span className={`min-w-0 flex-1 truncate ${issue.status?.category === "done" ? "text-zinc-500 line-through" : "text-zinc-200"}`}>{issue.summary}</span>
       {assignee?.avatarUrl && <img src={assignee.avatarUrl} alt={assignee.displayName} title={assignee.displayName} className="h-5 w-5 shrink-0 rounded-full" />}
-      <span className="shrink-0"><StatusBadge status={issue.status?.name} /></span>
+      <span className="shrink-0"><StatusBadge status={issue.status?.name} category={issue.status?.category} /></span>
     </button>
   );
 }

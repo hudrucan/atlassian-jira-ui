@@ -241,7 +241,7 @@ export function DashboardPage({
                 <OpenInJira path={`/browse/${issue.key}`} className="text-xs" />
                 <span className="text-xs text-zinc-500 shrink-0">{projects?.find((p) => issue.key.startsWith(p.key + "-"))?.name || ""}</span>
                 <span className="flex-1 truncate text-zinc-200">{issue.summary}</span>
-                <StatusBadge status={issue.status?.name} />
+                <StatusBadge status={issue.status?.name} category={issue.status?.category} />
               </button>
             ))}
           </div>

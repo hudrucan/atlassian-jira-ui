@@ -23,6 +23,7 @@ export interface QuickSearchResult {
   key: string;
   summary: string;
   status: string;
+  statusCategory?: string;
   project: string;
 }
 
@@ -216,7 +217,7 @@ export function CommandPalette({
                 >
                   <span className="font-mono text-xs text-blue-400 shrink-0">{result.key}</span>
                   <span className="flex-1 truncate">{result.summary}</span>
-                  <StatusBadge status={result.status} />
+                  <StatusBadge status={result.status} category={result.statusCategory} />
                   {result.project && (
                     <span className="text-xs text-zinc-500 shrink-0">{result.project}</span>
                   )}

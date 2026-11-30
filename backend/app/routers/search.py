@@ -37,6 +37,7 @@ async def quick_search(request: Request,
                 "key": i["key"],
                 "summary": i.get("fields", {}).get("summary", ""),
                 "status": i.get("fields", {}).get("status", {}).get("name", ""),
+                "statusCategory": ((i.get("fields", {}).get("status") or {}).get("statusCategory") or {}).get("key", ""),
                 "project": i.get("fields", {}).get("project", {}).get("key", ""),
             }
             for i in (data or {}).get("issues", [])

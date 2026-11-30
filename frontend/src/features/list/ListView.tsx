@@ -170,7 +170,7 @@ export function ListView({ project, filters, onIssuesLoaded, onSelectIssue,  sel
                 <span className="sm:block sm:max-w-[28rem] sm:truncate">{issue.summary}</span>
               </td>
               <td className="sm:table-cell sm:px-4 sm:py-3 order-3 sm:order-none">
-                <StatusBadge status={issue.status?.name} />
+                <StatusBadge status={issue.status?.name} category={issue.status?.category} />
               </td>
               <td className="sm:table-cell sm:px-4 sm:py-3 order-3 sm:order-none">
                 <PriorityIcon priority={issue.priority?.name} />
