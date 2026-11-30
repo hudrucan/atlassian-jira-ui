@@ -1,0 +1,144 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import App from "../../App";
+import { createWrapper, fetchCalls, fetchMock } from "../../test/utils";
+import type { NotificationEvent } from "../../types";
+import { NOTIFICATIONS_READ_KEY } from "./NotificationBell";
+
+const HOUR = 3_600_000;
+
+function event(id: string, hoursAgo: number, over: Partial<NotificationEvent> = {}): NotificationEvent {
+  const epochMs = Date.now() - hoursAgo * HOUR;
+  return {
+    id,
+    type: "comment",
+    timestamp: new Date(epochMs).toISOString(),
+    epochMs,
+    actor: { accountId: "other-9", displayName: "Evan Park", avatarUrl: "" },
+    issue: { key: "PROJ-1", summary: "Login page broken", type: "Bug", status: "To Do", statusCategory: "new" },
+    direct: true,
+    ...over,
+  };
+}
+
+const MENTION = event("c:1:c1", 1, { type: "mention", commentId: "c1", excerpt: "@Dana Lee please check the screenshot" });
+const STATUS = event("h:2:9", 2, {
+  type: "status",
+  direct: false,
+  issue: { key: "PROJ-2", summary: "Add dark mode", type: "Story", status: "Done", statusCategory: "done" },
+  changes: [{ field: "Status", from: "In Progress", to: "Done" }],
+});
+const OLDER = event("c:1:c9", 3, { type: "comment", excerpt: "older note" });
+
+/** Serve two notification pages (cursor "p2" for the second); everything else uses the default mock. */
+function mockNotifications(page1: NotificationEvent[], page2: NotificationEvent[] = []) {
+  const base = fetchMock().getMockImplementation()!;
+  const all = [...page1, ...page2];
+  globalThis.fetch = vi.fn((url: string | URL | Request, init?: RequestInit) => {
+    const u = typeof url === "string" ? url : url.toString();
+    if (u.includes("/api/notifications")) {
+      const second = new URL(u, "http://x").searchParams.get("cursor") === "p2";
+      const body = second
+        ? { events: page2, nextCursor: null }
+        : { events: page1, nextCursor: page2.length ? "p2" : null, index: all.map(({ id, epochMs, direct }) => ({ id, epochMs, direct })) };
+      return Promise.resolve({ ok: true, json: () => Promise.resolve(body) } as Response);
+    }
+    return base(url, init);
+  });
+}
+
+async function openBell() {
+  const user = userEvent.setup();
+  render(<App />, { wrapper: createWrapper() });
+  await screen.findByText("PROJ-1");
+  await user.click(screen.getByRole("button", { name: /^Notifications/ }));
+  const panel = await screen.findByRole("dialog", { name: "Notifications" });
+  return { user, panel };
+}
+
+describe("Feature: Notifications bell", () => {
+  describe("Scenario: Unread badge", () => {
+    it("Given two unread direct notifications, then the bell shows 2 and the tab title carries the count", async () => {
+      mockNotifications([MENTION, STATUS, OLDER]);
+      render(<App />, { wrapper: createWrapper() });
+      expect(await screen.findByTestId("notifications-badge")).toHaveTextContent("2");
+      expect(document.title).toBe("(2) Taskara");
+    });
+
+    it("Given only non-direct notifications are unread, then the bell shows a dot instead of a number", async () => {
+      mockNotifications([STATUS]);
+      render(<App />, { wrapper: createWrapper() });
+      expect(await screen.findByTestId("notifications-dot")).toBeInTheDocument();
+      expect(screen.queryByTestId("notifications-badge")).not.toBeInTheDocument();
+    });
+  });
+
+  describe("Scenario: Direct and All tabs", () => {
+    it("Given the panel is open, then Direct lists mentions/comments and All adds watched activity", async () => {
+      mockNotifications([MENTION, STATUS, OLDER]);
+      const { user, panel } = await openBell();
+      await waitFor(() => expect(within(panel).getAllByTestId("notification-item")).toHaveLength(2));
+      expect(within(panel).getByText(/mentioned you/)).toBeInTheDocument();
+      expect(within(panel).getByText(/@Dana Lee please check/)).toBeInTheDocument();
+
+      await user.click(within(panel).getByRole("tab", { name: "All" }));
+      expect(within(panel).getAllByTestId("notification-item")).toHaveLength(3);
+      expect(within(panel).getByText(/moved it to Done/)).toBeInTheDocument();
+    });
+  });
+
+  describe("Scenario: Navigating from a notification", () => {
+    it("Given a mention notification, when clicked, then the issue opens and the comment is highlighted", async () => {
+      mockNotifications([MENTION]);
+      const { user, panel } = await openBell();
+      await user.click(await within(panel).findByText(/mentioned you/));
+
+      expect(screen.queryByRole("dialog", { name: "Notifications" })).not.toBeInTheDocument();
+      expect(await screen.findByRole("dialog", { name: /Issue detail/ })).toBeInTheDocument();
+      await waitFor(() => {
+        const highlighted = screen.getAllByTestId("comment").find((c) => c.dataset.highlighted);
+        expect(highlighted).toHaveTextContent("please check the screenshot");
+      });
+      expect(window.location.search).toBe("?issue=PROJ-1");
+      // opened → read
+      expect(JSON.parse(localStorage.getItem(NOTIFICATIONS_READ_KEY)!).ids).toContain(MENTION.id);
+    });
+  });
+
+  describe("Scenario: Read state", () => {
+    it("Given unread notifications, when Mark all read is clicked, then the badge clears and Unread only shows nothing", async () => {
+      mockNotifications([MENTION, OLDER]);
+      const { user, panel } = await openBell();
+      await within(panel).findAllByTestId("notification-item");
+      await user.click(within(panel).getByRole("button", { name: "Mark all read" }));
+
+      expect(screen.queryByTestId("notifications-badge")).not.toBeInTheDocument();
+      expect(document.title).toBe("Taskara");
+      await user.click(within(panel).getByLabelText("Unread only"));
+      expect(within(panel).getByTestId("notifications-empty")).toHaveTextContent(/all caught up/);
+    });
+
+    it("Given activity older than a day on first use, then it starts out read", async () => {
+      mockNotifications([event("c:1:old", 30)]);
+      render(<App />, { wrapper: createWrapper() });
+      await screen.findByText("PROJ-1");
+      await waitFor(() => expect(fetchCalls().some(([u]) => u.includes("/api/notifications"))).toBe(true));
+      expect(screen.queryByTestId("notifications-badge")).not.toBeInTheDocument();
+    });
+  });
+
+  describe("Scenario: Lazy loading", () => {
+    it("Given more pages, then the next page is fetched with the cursor and appended", async () => {
+      mockNotifications([MENTION], [OLDER]);
+      const { user, panel } = await openBell();
+      await within(panel).findByText(/mentioned you/);
+      expect(within(panel).getAllByTestId("notification-item")).toHaveLength(1);
+
+      await user.click(within(panel).getByRole("button", { name: "Load more" }));
+      await waitFor(() => expect(within(panel).getAllByTestId("notification-item")).toHaveLength(2));
+      expect(fetchCalls().some(([u]) => u.includes("cursor=p2"))).toBe(true);
+      expect(within(panel).queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
+    });
+  });
+});

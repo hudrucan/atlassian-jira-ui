@@ -24,6 +24,12 @@ One `uvicorn` process serves the FastAPI backend and the built React frontend on
 - **Home** — my recent issues, active sprints of the selected project, recent
   projects with server-side search. Sprint dashboard, time tracking, bulk actions,
   command palette (`⌘K`).
+- **Notifications** — a bell with your unread count, built from Jira activity on issues you're
+  assigned to, reported or watch (last 14 days): @mentions, replies, comments, assignments,
+  status changes and other updates by others. *Direct* vs *All*, unread-only, mark all read,
+  loads 20 at a time as you scroll; clicking one opens the issue and scrolls to the comment.
+  (Atlassian's own notification inbox isn't available to API tokens, so @mentions on issues
+  you don't watch are not picked up.)
 - **Navigation** — the URL tracks the view, project and open issue (`/board?issue=ABC-12`),
   so browser Back/Forward, refresh and bookmarks work.
 

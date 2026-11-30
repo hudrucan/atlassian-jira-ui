@@ -19,6 +19,7 @@ import { ShortcutHelpOverlay } from "./features/layout/ShortcutHelpOverlay";
 import { Sidebar } from "./features/layout/Sidebar";
 import { BulkActionBar } from "./features/list/BulkActionBar";
 import { ListView } from "./features/list/ListView";
+import { NotificationBell } from "./features/notifications/NotificationBell";
 import { rememberRecentProject } from "./features/projects/ProjectPicker";
 import { CommandPalette } from "./features/search/CommandPalette";
 import { SettingsPage } from "./features/settings/SettingsPage";
@@ -64,6 +65,8 @@ export default function App() {
   const [filters, setFilters] = usePersistentState<Filters>("jira-ui-filters", { status: "", type: "", assignee: "" }, isFilters);
   const [issuesForFilters, setIssuesForFilters] = useState<Issue[]>([]);
   const [selectedIssueKey, setSelectedIssueKey] = useState<string | null>(null);
+  // Comment to scroll to when an issue is opened from a notification (nonce re-triggers for the same id).
+  const [focusComment, setFocusComment] = useState<{ id: string; nonce: number } | null>(null);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [showShortcutHelp, setShowShortcutHelp] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -81,7 +84,11 @@ export default function App() {
     if (r.issue !== undefined) setSelectedIssueKey(r.issue);
   });
 
-  const handleCloseDetail = useCallback(() => setSelectedIssueKey(null), []);
+  const handleCloseDetail = useCallback(() => { setSelectedIssueKey(null); setFocusComment(null); }, []);
+  const openFromNotification = useCallback((key: string, commentId?: string) => {
+    setSelectedIssueKey(key);
+    setFocusComment(commentId ? { id: commentId, nonce: Date.now() } : null);
+  }, []);
   const handleCloseShortcutHelp = useCallback(() => setShowShortcutHelp(false), []);
   const handleCloseCreateModal = useCallback(() => setShowCreateModal(false), []);
   const handleCloseCreateProjectModal = useCallback(() => setShowCreateProjectModal(false), []);
@@ -379,6 +386,7 @@ export default function App() {
                 </div>
               )}
             </div>
+            <NotificationBell onOpen={openFromNotification} />
             <button
               onClick={() => setCommandPaletteOpen(true)}
               className={`${HEADER_BTN} gap-1.5 border border-zinc-700 bg-zinc-900 px-2.5 text-xs text-zinc-500 hover:border-zinc-600 hover:text-zinc-400`}
@@ -503,6 +511,7 @@ export default function App() {
           isOnline={isOnline}
           queueMutation={queueMutation}
           onOpenIssue={setSelectedIssueKey}
+          focusComment={focusComment}
         />
       )}
 

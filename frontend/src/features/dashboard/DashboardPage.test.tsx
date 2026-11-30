@@ -275,7 +275,7 @@ describe("Feature: Empty states (13.5)", () => {
 
       const featureCards = screen.getAllByTestId("feature-card");
       expect(featureCards).toHaveLength(6);
-      for (const title of ["Board", "List", "Issue panel", "Home", "Sprints", "Navigation"]) {
+      for (const title of ["Board", "List", "Issue panel", "Home", "Sprints", "Notifications & navigation"]) {
         expect(featureCards.some((c) => c.querySelector("h4")?.textContent === title)).toBe(true);
       }
       expect(screen.queryByText(/^v1\.\d+\.\d+$/)).not.toBeInTheDocument();

@@ -1,6 +1,6 @@
 import { Icon } from "../../components/ui/Icon";
 import { useQuery, useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AdfRenderer } from "../../components/editor/AdfRenderer";
 import { RichTextEditor } from "../../components/editor/RichTextEditor";
 import { adfIsBlank, adfIsEditable } from "../../components/editor/adf";
@@ -26,6 +26,7 @@ export function CommentCard({
   onSaveEdit,
   onDelete,
   onReply,
+  highlighted = false,
 }: {
   comment: IssueComment;
   issueKey: string;
@@ -39,13 +40,19 @@ export function CommentCard({
   onSaveEdit: (adf: AdfNode) => void;
   onDelete: () => void;
   onReply: () => void;
+  highlighted?: boolean;
 }) {
   const editable = adfIsEditable(c.bodyAdf);
   const edited = !!c.updated && !!c.created && c.updated !== c.created;
   const action = "text-zinc-500 hover:text-zinc-200 cursor-pointer";
 
   return (
-    <div className="rounded-lg border border-zinc-800 bg-zinc-900/50 p-3" data-testid="comment">
+    <div
+      id={`comment-${c.id}`}
+      className={`scroll-mt-4 rounded-lg border bg-zinc-900/50 p-3 transition-colors duration-700 ${highlighted ? "border-blue-500 ring-2 ring-blue-500/30" : "border-zinc-800"}`}
+      data-testid="comment"
+      data-highlighted={highlighted || undefined}
+    >
       <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
         {c.author?.avatarUrl && <img src={c.author.avatarUrl} alt="" className="h-5 w-5 rounded-full" />}
         <span className="font-medium text-zinc-200">{c.author?.displayName || "Unknown"}</span>
@@ -91,7 +98,7 @@ export function CommentCard({
   );
 }
 
-export function CommentsSection({ issueKey, commentCount }: { issueKey: string; commentCount?: number }) {
+export function CommentsSection({ issueKey, commentCount, focusComment }: { issueKey: string; commentCount?: number; focusComment?: { id: string; nonce: number } | null }) {
   const queryClient = useQueryClient();
   const host = useJiraHost();
   const [composing, setComposing] = useState(false);
@@ -172,6 +179,28 @@ export function CommentsSection({ issueKey, commentCount }: { issueKey: string; 
 
   const pages = commentsQuery.data?.pages ?? [];
   const comments = pages.flatMap((p) => p.comments ?? []);
+
+  // Opened from a notification: load older pages until the comment is there, then scroll to it
+  // and highlight it for a moment.
+  const [highlightId, setHighlightId] = useState<string | null>(null);
+  const handledNonce = useRef<number | null>(null);
+  const focusLoaded = !!focusComment && comments.some((c) => c.id === focusComment.id);
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = commentsQuery;
+  useEffect(() => {
+    if (!focusComment || handledNonce.current === focusComment.nonce) return;
+    if (!focusLoaded) {
+      if (hasNextPage && !isFetchingNextPage) fetchNextPage();
+      return;
+    }
+    handledNonce.current = focusComment.nonce;
+    setHighlightId(focusComment.id);
+    requestAnimationFrame(() => document.getElementById(`comment-${focusComment.id}`)?.scrollIntoView?.({ behavior: "smooth", block: "center" }));
+  }, [focusComment, focusLoaded, hasNextPage, isFetchingNextPage, fetchNextPage]);
+  useEffect(() => {
+    if (!highlightId) return;
+    const t = setTimeout(() => setHighlightId(null), 2500);
+    return () => clearTimeout(t);
+  }, [highlightId]);
   const total = pages[0]?.total ?? commentCount ?? 0;
   const mutationError = (addMutation.error || editMutation.error || deleteMutation.error) as Error | null;
 
@@ -221,6 +250,7 @@ export function CommentsSection({ issueKey, commentCount }: { issueKey: string; 
       onSaveEdit={(adf) => editMutation.mutate({ id: c.id, adf })}
       onDelete={() => setConfirmDeleteId(c.id)}
       onReply={() => startReply(threadId, c)}
+      highlighted={highlightId === c.id}
     />
   );
 

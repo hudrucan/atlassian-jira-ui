@@ -191,6 +191,12 @@ export function setupFetchMock(overrides?: { issueDetail?: object; patchResponse
         json: () => Promise.resolve(mockSprints),
       } as Response);
     }
+    if (urlStr.includes("/api/notifications")) {
+      return Promise.resolve({
+        ok: true,
+        json: () => Promise.resolve({ events: [], nextCursor: null, index: [] }),
+      } as Response);
+    }
     if (urlStr.includes("/api/issues")) {
       return Promise.resolve({
         ok: true,

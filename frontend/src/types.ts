@@ -126,3 +126,32 @@ export interface SavedFilter {
 /* ── Board View (Kanban) ── */
 
 export type StatusCategory = "new" | "indeterminate" | "done";
+
+/* ── Notifications (derived from Jira activity, see backend routers/notifications.py) ── */
+
+export type NotificationType = "mention" | "reply" | "comment" | "assigned" | "status" | "attachment" | "update" | "created";
+
+export interface NotificationEvent {
+  id: string;
+  type: NotificationType;
+  timestamp: string;
+  epochMs: number;
+  actor: JiraUser | null;
+  issue: { key: string; summary: string; type: string; status: string; statusCategory: string };
+  direct: boolean;
+  commentId?: string;
+  excerpt?: string;
+  changes?: { field: string; from: string | null; to: string | null }[];
+}
+
+export interface NotificationIndexEntry {
+  id: string;
+  epochMs: number;
+  direct: boolean;
+}
+
+export interface NotificationPage {
+  events: NotificationEvent[];
+  nextCursor: string | null;
+  index?: NotificationIndexEntry[];
+}

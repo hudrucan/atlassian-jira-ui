@@ -28,6 +28,7 @@ export function IssueDetailPanel({
   isOnline = true,
   queueMutation,
   onOpenIssue,
+  focusComment,
 }: {
   issueKey: string;
   onClose: () => void;
@@ -36,6 +37,8 @@ export function IssueDetailPanel({
   queueMutation?: (url: string, method: string, body: unknown, desc: string) => Promise<void>;
   /** Navigate the panel to another issue (parent, child, linked). */
   onOpenIssue?: (key: string) => void;
+  /** Scroll to and highlight this comment once comments load (from a notification). */
+  focusComment?: { id: string; nonce: number } | null;
 }) {
   const queryClient = useQueryClient();
 
@@ -396,7 +399,7 @@ export function IssueDetailPanel({
           {updateMutation.isError && <p className="text-xs text-red-400">Failed to save changes.</p>}
 
           {/* Comments */}
-          <CommentsSection issueKey={issueKey} commentCount={issue.commentCount} />
+          <CommentsSection issueKey={issueKey} commentCount={issue.commentCount} focusComment={focusComment} />
         </div>
       </div>
 
