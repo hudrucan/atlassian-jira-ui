@@ -13,7 +13,7 @@ describe("Feature: Command palette (Ctrl+K)", () => {
       await userEvent.keyboard("{Control>}k{/Control}");
 
       expect(screen.getByRole("dialog", { name: /command palette/i })).toBeInTheDocument();
-      expect(screen.getByLabelText("Search issues")).toBeInTheDocument();
+      expect(screen.getByLabelText("Search issues and Confluence")).toBeInTheDocument();
     });
 
     it("Given the app is loaded, then a search button should be visible in the header", async () => {
@@ -57,7 +57,7 @@ describe("Feature: Command palette (Ctrl+K)", () => {
       await user.click(screen.getByRole("button", { name: /open command palette/i }));
 
       await waitFor(() => {
-        expect(screen.getByLabelText("Search issues")).toHaveFocus();
+        expect(screen.getByLabelText("Search issues and Confluence")).toHaveFocus();
       });
     });
   });
@@ -70,7 +70,7 @@ describe("Feature: Command palette (Ctrl+K)", () => {
       await screen.findByText("PROJ-1");
 
       await user.click(screen.getByRole("button", { name: /open command palette/i }));
-      await user.type(screen.getByLabelText("Search issues"), "login");
+      await user.type(screen.getByLabelText("Search issues and Confluence"), "login");
 
       vi.advanceTimersByTime(350);
       await waitFor(() => {
@@ -89,7 +89,7 @@ describe("Feature: Command palette (Ctrl+K)", () => {
       await screen.findByText("PROJ-1");
 
       await user.click(screen.getByRole("button", { name: /open command palette/i }));
-      await user.type(screen.getByLabelText("Search issues"), "zzzznotfound");
+      await user.type(screen.getByLabelText("Search issues and Confluence"), "zzzznotfound");
 
       vi.advanceTimersByTime(350);
       await waitFor(() => {
@@ -109,7 +109,7 @@ describe("Feature: Command palette (Ctrl+K)", () => {
       await screen.findByText("PROJ-1");
 
       await user.click(screen.getByRole("button", { name: /open command palette/i }));
-      await user.type(screen.getByLabelText("Search issues"), "login");
+      await user.type(screen.getByLabelText("Search issues and Confluence"), "login");
 
       vi.advanceTimersByTime(350);
       await waitFor(() => {
@@ -130,7 +130,7 @@ describe("Feature: Command palette (Ctrl+K)", () => {
       await screen.findByText("PROJ-1");
 
       await user.click(screen.getByRole("button", { name: /open command palette/i }));
-      await user.type(screen.getByLabelText("Search issues"), "login");
+      await user.type(screen.getByLabelText("Search issues and Confluence"), "login");
 
       vi.advanceTimersByTime(350);
       await waitFor(() => {
@@ -158,7 +158,7 @@ describe("Feature: Command palette (Ctrl+K)", () => {
       await screen.findByText("PROJ-1");
 
       await user.click(screen.getByRole("button", { name: /open command palette/i }));
-      await user.type(screen.getByLabelText("Search issues"), "p");
+      await user.type(screen.getByLabelText("Search issues and Confluence"), "p");
 
       vi.advanceTimersByTime(350);
       const listbox = await screen.findByRole("listbox", { name: /search results/i });
@@ -190,7 +190,7 @@ describe("Feature: Command palette (Ctrl+K)", () => {
       await screen.findByText("PROJ-1");
 
       await user.click(screen.getByRole("button", { name: /open command palette/i }));
-      await user.type(screen.getByLabelText("Search issues"), "login");
+      await user.type(screen.getByLabelText("Search issues and Confluence"), "login");
 
       vi.advanceTimersByTime(350);
       await waitFor(() => {
@@ -244,7 +244,7 @@ describe("Feature: Command palette (Ctrl+K)", () => {
       const dialog = screen.getByRole("dialog", { name: /command palette/i });
       await user.click(within(dialog).getByText("login"));
 
-      expect(screen.getByLabelText("Search issues")).toHaveValue("login");
+      expect(screen.getByLabelText("Search issues and Confluence")).toHaveValue("login");
 
       vi.useRealTimers();
       localStorage.removeItem("jira-ui-recent-searches");
@@ -274,7 +274,7 @@ describe("Feature: Command palette (Ctrl+K)", () => {
   });
 
   describe("Scenario: Empty state with no recent searches", () => {
-    it("Given no recent searches exist, when opening the palette, then 'Type to search issues...' should be shown", async () => {
+    it("Given no recent searches exist, when opening the palette, then 'Type to search issues and Confluence...' should be shown", async () => {
       const user = userEvent.setup();
       localStorage.removeItem("jira-ui-recent-searches");
 
@@ -283,7 +283,7 @@ describe("Feature: Command palette (Ctrl+K)", () => {
 
       await user.click(screen.getByRole("button", { name: /open command palette/i }));
       const dialog = screen.getByRole("dialog", { name: /command palette/i });
-      expect(within(dialog).getByText("Type to search issues...")).toBeInTheDocument();
+      expect(within(dialog).getByText("Type to search issues and Confluence...")).toBeInTheDocument();
     });
   });
 
@@ -311,7 +311,7 @@ describe("Feature: Command palette (Ctrl+K)", () => {
       await user.click(screen.getByRole("button", { name: /open command palette/i }));
       (fetchMock()).mockClear();
 
-      await user.type(screen.getByLabelText("Search issues"), "log");
+      await user.type(screen.getByLabelText("Search issues and Confluence"), "log");
 
       // Before debounce, no search call should be made
       const earlySearchCalls = fetchCalls().filter(
@@ -329,6 +329,61 @@ describe("Feature: Command palette (Ctrl+K)", () => {
       });
 
       vi.useRealTimers();
+    });
+  });
+
+  describe("Scenario: Confluence pages in the results", () => {
+    function mockPages(fail = false) {
+      const base = fetchMock().getMockImplementation()!;
+      globalThis.fetch = vi.fn((url: string | URL | Request, init?: RequestInit) => {
+        const u = typeof url === "string" ? url : url.toString();
+        const json = (body: unknown) => Promise.resolve({ ok: true, json: () => Promise.resolve(body) } as Response);
+        if (u.includes("/api/confluence/search")) {
+          if (fail) return Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({}) } as Response);
+          return json({ results: [{ id: "42", title: "Login design", space: { key: "ENG", name: "Engineering" }, excerpt: "", lastModified: null, url: null }], nextStart: null });
+        }
+        if (u.includes("/api/confluence/pages/42/comments")) return json({ footer: [], inline: [] });
+        if (u.includes("/api/confluence/pages/42")) {
+          return json({ id: "42", title: "Login design", space: { key: "ENG", name: "Engineering" }, createdAt: null, version: { number: 1, createdAt: null, author: null }, url: null, adf: null, attachments: [] });
+        }
+        return base(url, init);
+      });
+    }
+
+    it("Given matching pages, then they are listed under the issues and Enter on one opens it in-app", async () => {
+      mockPages();
+      const user = userEvent.setup();
+      render(<App />, { wrapper: createWrapper() });
+      await screen.findByText("PROJ-1");
+      await user.click(screen.getByRole("button", { name: /open command palette/i }));
+      await user.type(screen.getByLabelText("Search issues and Confluence"), "login");
+
+      const dialog = screen.getByRole("dialog", { name: /command palette/i });
+      const page = await within(dialog).findByTestId("palette-page");
+      expect(page).toHaveTextContent("Login design");
+      expect(page).toHaveTextContent("Engineering");
+      expect(within(dialog).getByText("Confluence")).toBeInTheDocument();
+      expect(fetchCalls().some(([u]) => u.includes("/api/confluence/search?") && u.includes("q=login") && u.includes("limit=5"))).toBe(true);
+
+      // arrow down past the issues onto the page, then Enter
+      const options = within(dialog).getAllByRole("option");
+      for (let i = 0; i < options.length - 1; i++) await user.keyboard("{ArrowDown}");
+      expect(page).toHaveAttribute("aria-selected", "true");
+      await user.keyboard("{Enter}");
+      expect(await screen.findByTestId("confluence-page")).toHaveTextContent("Login design");
+      expect(screen.queryByRole("dialog", { name: /command palette/i })).not.toBeInTheDocument();
+    });
+
+    it("Given Confluence search fails, then issue results still show", async () => {
+      mockPages(true);
+      const user = userEvent.setup();
+      render(<App />, { wrapper: createWrapper() });
+      await screen.findByText("PROJ-1");
+      await user.click(screen.getByRole("button", { name: /open command palette/i }));
+      await user.type(screen.getByLabelText("Search issues and Confluence"), "login");
+      const dialog = screen.getByRole("dialog", { name: /command palette/i });
+      expect((await within(dialog).findAllByRole("option")).length).toBeGreaterThan(0);
+      expect(within(dialog).queryByTestId("palette-page")).not.toBeInTheDocument();
     });
   });
 });
