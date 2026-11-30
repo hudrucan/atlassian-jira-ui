@@ -5934,16 +5934,17 @@ function Sidebar({
               <button
                 key={p.key}
                 onClick={() => { onSelectProject(p.key); onSetView("list"); onClose(); }}
-                className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors cursor-pointer ${
+                title={p.name}
+                className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors cursor-pointer ${
                   currentProject === p.key ? "bg-blue-600/20 text-blue-400 font-medium" : "text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
                 }`}
               >
                 {p.avatarUrl ? (
-                  <img src={p.avatarUrl} alt="" className="h-5 w-5 rounded" />
+                  <img src={p.avatarUrl} alt="" className="h-5 w-5 shrink-0 rounded" />
                 ) : (
-                  <span className="flex h-5 w-5 items-center justify-center rounded bg-zinc-800 text-[10px] font-bold text-zinc-300">{p.key.slice(0, 2)}</span>
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-zinc-800 text-[10px] font-bold text-zinc-300">{p.key.slice(0, 2)}</span>
                 )}
-                {p.name}
+                <span className="min-w-0 truncate">{p.name}</span>
               </button>
             ))}
           </div>
@@ -7069,8 +7070,8 @@ export default function App() {
     queryKey: ["settings-host"],
     queryFn: async () => {
       const res = await fetch(`${API}/api/settings`);
-      if (!res.ok) return { jira_host: "", auth_api_token_enabled: false, auth_oauth_enabled: false, app_env: "development" };
-      return res.json() as Promise<{ jira_host: string; auth_api_token_enabled: boolean; auth_oauth_enabled: boolean; app_env: string }>;
+      if (!res.ok) return { jira_host: "", auth_api_token_enabled: false, auth_oauth_enabled: false, oauth_configured: false, app_env: "development" };
+      return res.json() as Promise<{ jira_host: string; auth_api_token_enabled: boolean; auth_oauth_enabled: boolean; oauth_configured?: boolean; app_env: string }>;
     },
     staleTime: CACHE_STATIC,
   });
@@ -7102,17 +7103,6 @@ export default function App() {
     return (
       <JiraHostContext.Provider value={jiraHost}>
       <div className="flex h-screen flex-col items-center justify-center bg-zinc-950 text-center px-4">
-        {/* Environment ribbon on login page */}
-        {jiraSettings?.app_env && jiraSettings.app_env !== "production" && (
-          <div className="fixed top-0 right-0 z-[100] pointer-events-none">
-            <div className={`w-0 h-0 border-t-[40px] border-l-[40px] border-l-transparent ${
-              jiraSettings.app_env === "staging" ? "border-t-orange-500" : "border-t-green-600"
-            }`} />
-            <span className="absolute top-[4px] right-[2px] text-[8px] font-bold uppercase text-white pointer-events-auto">
-              {jiraSettings.app_env === "staging" ? "STG" : "DEV"}
-            </span>
-          </div>
-        )}
         <span className="text-5xl mb-3">⚡</span>
         <h1 className="text-3xl font-bold text-zinc-100 mb-1">Taskara</h1>
         <p className="text-sm text-zinc-500 mb-4">A faster, modern UI for Jira Cloud</p>
@@ -7189,17 +7179,6 @@ export default function App() {
     return (
       <JiraHostContext.Provider value={jiraHost}>
       <div className="flex h-screen flex-col items-center justify-center bg-zinc-950 text-center px-4">
-        {/* Environment ribbon */}
-        {jiraSettings?.app_env && jiraSettings.app_env !== "production" && (
-          <div className="fixed top-0 right-0 z-[100] pointer-events-none">
-            <div className={`w-0 h-0 border-t-[40px] border-l-[40px] border-l-transparent ${
-              jiraSettings.app_env === "staging" ? "border-t-orange-500" : "border-t-green-600"
-            }`} />
-            <span className="absolute top-[4px] right-[2px] text-[8px] font-bold uppercase text-white pointer-events-auto">
-              {jiraSettings.app_env === "staging" ? "STG" : "DEV"}
-            </span>
-          </div>
-        )}
         <span className="text-6xl mb-4">🌐</span>
         <h1 className="text-2xl font-bold text-zinc-100 mb-2">Choose your Jira site</h1>
         <p className="text-zinc-400 max-w-md mb-6">
@@ -7275,22 +7254,12 @@ export default function App() {
     );
   }
 
-  const appEnvFromSettings = jiraSettings?.app_env || "development";
+  // The Login button only makes sense when OAuth is set up; with an API token it is a dead end.
+  const oauthLoginAvailable = !!jiraSettings?.oauth_configured && jiraSettings?.auth_oauth_enabled !== false;
 
   return (
     <JiraHostContext.Provider value={jiraHost}>
     <div className="flex h-screen flex-col">
-      {/* Environment ribbon — small triangle in top-right corner */}
-      {appEnvFromSettings !== "production" && (
-        <div className="fixed top-0 right-0 z-[100] pointer-events-none">
-          <div className={`w-0 h-0 border-t-[40px] border-l-[40px] border-l-transparent ${
-            appEnvFromSettings === "staging" ? "border-t-orange-500" : "border-t-green-600"
-          }`} />
-          <span className={`absolute top-[4px] right-[2px] text-[8px] font-bold uppercase text-white pointer-events-auto`}>
-            {appEnvFromSettings === "staging" ? "STG" : "DEV"}
-          </span>
-        </div>
-      )}
       {/* Auth error banner */}
       {authError && (
         <div className="bg-red-900/60 border-b border-red-700 px-4 py-2 text-sm text-red-200 flex items-center justify-between">
@@ -7310,8 +7279,9 @@ export default function App() {
 
       {/* Header */}
       <header className="border-b border-zinc-800 px-4 sm:px-6 py-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
+        {/* Wraps instead of overflowing: below lg the view switcher drops to its own full-width row. */}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="mr-auto flex min-w-0 items-center gap-2">
             <button
               onClick={() => setSidebarOpen(!sidebarOpen)}
               className="rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-sm text-zinc-400 transition-colors hover:border-zinc-600 hover:text-zinc-200 cursor-pointer"
@@ -7319,21 +7289,21 @@ export default function App() {
             >
               ☰
             </button>
-            <h1 className="text-lg font-bold">
+            <h1 className="whitespace-nowrap text-lg font-bold">
               <button onClick={() => setView("dashboard")} className="hover:opacity-80 transition-opacity cursor-pointer" title="Go to Dashboard">
                 ⚡ <span className="text-zinc-300">Taskara</span>
               </button>
-              <span className="ml-2 text-xs font-normal text-zinc-600">v{APP_VERSION}</span>
+              <span className="ml-2 hidden text-xs font-normal text-zinc-600 xl:inline">v{APP_VERSION}</span>
               {!isOnline && (
                 <span className="ml-2 inline-block h-2 w-2 rounded-full bg-amber-500" title="Offline" aria-label="Offline status indicator" />
               )}
             </h1>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <div className="relative" ref={createMenuRef}>
               <button
                 onClick={() => setShowCreateMenu(!showCreateMenu)}
-                className="rounded-md bg-blue-600 px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-blue-500 cursor-pointer flex items-center gap-1"
+                className="whitespace-nowrap rounded-md bg-blue-600 px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-blue-500 cursor-pointer flex items-center gap-1"
                 aria-label="Create"
                 aria-haspopup="true"
                 aria-expanded={showCreateMenu}
@@ -7376,7 +7346,7 @@ export default function App() {
             </button>
             <button
               onClick={() => setShowShortcutHelp(true)}
-              className="rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-xs text-zinc-500 transition-colors hover:border-zinc-600 hover:text-zinc-400 cursor-pointer"
+              className="hidden md:block rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-xs text-zinc-500 transition-colors hover:border-zinc-600 hover:text-zinc-400 cursor-pointer"
               aria-label="Show shortcuts"
               title="Shortcuts (?)"
             >
@@ -7416,17 +7386,18 @@ export default function App() {
                   appQueryClient.invalidateQueries();
                 }}
               />
-            ) : (
+            ) : oauthLoginAvailable ? (
               <a
                 href={`${API}/auth/login`}
-                className="rounded-md bg-blue-600 px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-blue-500 no-underline"
+                className="whitespace-nowrap rounded-md bg-blue-600 px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-blue-500 no-underline"
                 aria-label="Login with Atlassian"
                 title="Login with Atlassian"
               >
                 Login
               </a>
-            )}
-            <nav className="hidden sm:flex items-center rounded-lg border border-zinc-700 bg-zinc-900 p-0.5" role="tablist" aria-label="View switcher">
+            ) : null}
+          </div>
+            <nav className="flex w-full items-center rounded-lg border border-zinc-700 bg-zinc-900 p-0.5 lg:w-auto" role="tablist" aria-label="View switcher">
               {([
                 { id: "dashboard" as View, label: "Home", icon: "\u2302" },
                 { id: "list" as View, label: "List", icon: "\u2630" },
@@ -7438,7 +7409,7 @@ export default function App() {
                   role="tab"
                   aria-selected={view === v.id}
                   onClick={() => setView(v.id)}
-                  className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
+                  className={`flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium transition-colors lg:flex-none ${
                     view === v.id
                       ? "bg-blue-600 text-white shadow-sm"
                       : "text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800"
@@ -7449,7 +7420,6 @@ export default function App() {
                 </button>
               ))}
             </nav>
-          </div>
         </div>
         {view !== "dashboard" && view !== "about" && view !== "settings" && (
           <div className="mt-2 grid grid-cols-2 sm:grid-cols-3 lg:flex gap-2 lg:items-center">
