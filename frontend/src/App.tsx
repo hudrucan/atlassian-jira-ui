@@ -2993,6 +2993,105 @@ function LinkedIssues({ links, onOpen }: { links: NonNullable<IssueDetail["links
   );
 }
 
+/* ── Project picker: recents + server-side search (instead of listing every project) ── */
+
+interface ProjectSummary { key: string; name: string; id: string; avatarUrl?: string }
+
+const RECENT_PROJECTS_KEY = "jira-ui-recent-projects";
+
+function readRecentProjectKeys(): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(RECENT_PROJECTS_KEY) || "[]");
+    return Array.isArray(v) ? v.filter((k): k is string => typeof k === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function rememberRecentProject(key: string) {
+  try {
+    const next = [key, ...readRecentProjectKeys().filter((k) => k !== key)].slice(0, 10);
+    localStorage.setItem(RECENT_PROJECTS_KEY, JSON.stringify(next));
+  } catch {
+    /* ignore */
+  }
+}
+
+/**
+ * Recent projects (picked here first, then Jira's recently viewed) or, while typing, Jira's
+ * server-side project search — debounced so each keystroke doesn't hit the API.
+ */
+function useProjectPicker(allProjects: ProjectSummary[] | undefined, limit: number) {
+  const [query, setQuery] = useState("");
+  const [term, setTerm] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setTerm(query.trim()), 250);
+    return () => clearTimeout(t);
+  }, [query]);
+
+  const search = useQuery({
+    queryKey: ["project-search", term],
+    queryFn: async () => {
+      const res = await fetch(`${API}/api/projects/search?query=${encodeURIComponent(term)}`);
+      if (!res.ok) throw new Error(`${res.status}`);
+      return res.json() as Promise<ProjectSummary[]>;
+    },
+    enabled: !!term,
+    staleTime: CACHE_STATIC,
+  });
+
+  const jiraRecent = useQuery({
+    queryKey: ["project-recent"],
+    queryFn: async () => {
+      const res = await fetch(`${API}/api/projects/recent`);
+      if (!res.ok) throw new Error(`${res.status}`);
+      return res.json() as Promise<ProjectSummary[]>;
+    },
+    staleTime: CACHE_STATIC,
+  });
+
+  const known = new Map<string, ProjectSummary>();
+  for (const p of [...(jiraRecent.data ?? []), ...(allProjects ?? [])]) known.set(p.key, p);
+  const recents: ProjectSummary[] = [];
+  for (const key of [...readRecentProjectKeys(), ...(jiraRecent.data ?? []).map((p) => p.key)]) {
+    const p = known.get(key);
+    if (p && !recents.some((r) => r.key === key)) recents.push(p);
+    if (recents.length >= limit) break;
+  }
+
+  const searching = !!term;
+  return {
+    query,
+    setQuery,
+    searching,
+    pending: query.trim() !== term || (searching ? search.isLoading : jiraRecent.isLoading && !recents.length),
+    items: searching ? (search.data ?? []) : recents,
+  };
+}
+
+function ProjectAvatar({ p, size }: { p: ProjectSummary; size: "sm" | "lg" }) {
+  const cls = size === "sm" ? "h-5 w-5 rounded text-[10px]" : "h-10 w-10 rounded-lg text-sm";
+  return p.avatarUrl ? (
+    <img src={p.avatarUrl} alt="" className={`${cls} shrink-0`} />
+  ) : (
+    <span className={`${cls} flex shrink-0 items-center justify-center bg-zinc-700 font-bold text-zinc-200`}>{p.key.slice(0, 2)}</span>
+  );
+}
+
+function ProjectSearchInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <input
+      type="search"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      onKeyDown={(e) => { if (e.key === "Escape" && value) { e.stopPropagation(); onChange(""); } }}
+      placeholder="Search projects…"
+      aria-label="Search projects"
+      className="w-full rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-sm text-zinc-200 placeholder:text-zinc-500 focus:border-blue-500 focus:outline-none"
+    />
+  );
+}
+
 /* ── Issue Detail Panel ── */
 
 const FALLBACK_PRIORITIES = ["Highest", "High", "Medium", "Low", "Lowest"];
@@ -6462,6 +6561,12 @@ function Sidebar({
   onSetView: (v: View) => void;
 }) {
   const sidebarRef = useRef<HTMLDivElement>(null);
+  const picker = useProjectPicker(projects, 6);
+  const current = currentProject ? projects?.find((p) => p.key === currentProject) : undefined;
+  // Keep the selected project visible even when it isn't among the recents/results.
+  const projectItems = current && !picker.searching && !picker.items.some((p) => p.key === current.key)
+    ? [current, ...picker.items]
+    : picker.items;
 
   useEffect(() => {
     if (!open) return;
@@ -6554,23 +6659,27 @@ function Sidebar({
             >
               All Projects
             </button>
-            {projects?.map((p) => (
+            <div className="my-2">
+              <ProjectSearchInput value={picker.query} onChange={picker.setQuery} />
+            </div>
+            <p className="mb-1 px-1 text-[11px] text-zinc-600">{picker.searching ? "Results" : "Recent"}</p>
+            {projectItems.map((p) => (
               <button
                 key={p.key}
                 onClick={() => { onSelectProject(p.key); onSetView("list"); onClose(); }}
-                title={p.name}
+                title={`${p.key} · ${p.name}`}
                 className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors cursor-pointer ${
                   currentProject === p.key ? "bg-blue-600/20 text-blue-400 font-medium" : "text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
                 }`}
               >
-                {p.avatarUrl ? (
-                  <img src={p.avatarUrl} alt="" className="h-5 w-5 shrink-0 rounded" />
-                ) : (
-                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-zinc-800 text-[10px] font-bold text-zinc-300">{p.key.slice(0, 2)}</span>
-                )}
+                <ProjectAvatar p={p} size="sm" />
                 <span className="min-w-0 truncate">{p.name}</span>
               </button>
             ))}
+            {!picker.pending && projectItems.length === 0 && (
+              <p className="px-2 py-1.5 text-xs text-zinc-500">{picker.searching ? "No projects match." : "Pick a project from search to see it here."}</p>
+            )}
+            {picker.pending && <p className="px-2 py-1.5 text-xs text-zinc-600">{picker.query.trim() ? "Searching…" : "Loading…"}</p>}
           </div>
 
           {/* Saved Filters */}
@@ -6674,6 +6783,7 @@ function DashboardPage({
   onOpenSearch: () => void;
   onSelectIssue?: (key: string) => void;
 }) {
+  const picker = useProjectPicker(projects, 6);
   const { data: sprintsData, isLoading: sprintsLoading } = useQuery({
     queryKey: ["dashboard-sprints"],
     queryFn: async () => {
@@ -6841,31 +6951,36 @@ function DashboardPage({
         )}
       </div>
 
-      {/* Projects */}
-      {projects && projects.length > 0 && (
-        <div>
-          <h3 className="mb-3 text-sm font-semibold text-zinc-300 uppercase tracking-wider">Projects</h3>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {projects.map((p) => (
-              <button
-                key={p.key}
-                onClick={() => { onSelectProject(p.key); onSetView("list"); }}
-                className="flex items-center gap-3 rounded-lg border border-zinc-700 bg-zinc-800/50 p-4 text-left transition-colors hover:border-blue-600 hover:bg-blue-600/10 cursor-pointer"
-              >
-                {p.avatarUrl ? (
-                  <img src={p.avatarUrl} alt="" className="h-10 w-10 rounded-lg" />
-                ) : (
-                  <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-zinc-700 text-sm font-bold text-zinc-200">{p.key.slice(0, 2)}</span>
-                )}
-                <div>
-                  <p className="font-medium text-zinc-200">{p.name}</p>
-                  <p className="text-xs text-zinc-500">{p.key}</p>
-                </div>
-              </button>
-            ))}
+      {/* Projects: recents + search, not every project in the site */}
+      <div>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold uppercase tracking-wider text-zinc-300">
+            {picker.searching ? "Projects" : "Recent projects"}
+          </h3>
+          <div className="w-full sm:w-64">
+            <ProjectSearchInput value={picker.query} onChange={picker.setQuery} />
           </div>
         </div>
-      )}
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" data-testid="dashboard-projects">
+          {picker.items.map((p) => (
+            <button
+              key={p.key}
+              onClick={() => { onSelectProject(p.key); onSetView("list"); }}
+              className="flex min-w-0 items-center gap-3 rounded-lg border border-zinc-700 bg-zinc-800/50 p-4 text-left transition-colors hover:border-blue-600 hover:bg-blue-600/10 cursor-pointer"
+            >
+              <ProjectAvatar p={p} size="lg" />
+              <div className="min-w-0">
+                <p className="truncate font-medium text-zinc-200" title={p.name}>{p.name}</p>
+                <p className="text-xs text-zinc-500">{p.key}</p>
+              </div>
+            </button>
+          ))}
+        </div>
+        {!picker.pending && picker.items.length === 0 && (
+          <p className="text-sm text-zinc-500">{picker.searching ? "No projects match." : "No recent projects yet — search to find one."}</p>
+        )}
+        {picker.pending && <p className="text-sm text-zinc-600">{picker.query.trim() ? "Searching…" : "Loading…"}</p>}
+      </div>
     </div>
   );
 }
@@ -7288,6 +7403,10 @@ export default function App() {
   }, []);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [project, setProject] = usePersistentState("jira-ui-project", "", isString);
+  // Feed the sidebar/home "Recent projects" lists.
+  useEffect(() => {
+    if (project) rememberRecentProject(project);
+  }, [project]);
   const [filters, setFilters] = usePersistentState<Filters>("jira-ui-filters", { status: "", type: "", assignee: "" }, isFilters);
   const [issuesForFilters, setIssuesForFilters] = useState<Issue[]>([]);
   const [selectedIssueKey, setSelectedIssueKey] = useState<string | null>(null);

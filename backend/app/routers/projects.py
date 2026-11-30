@@ -55,6 +55,39 @@ async def create_project(request: Request, body: CreateProjectRequest):
     return {"status": "created", "project": result}
 
 
+def _project_summary(p: dict) -> dict:
+    return {
+        "id": p["id"],
+        "key": p["key"],
+        "name": p["name"],
+        "avatarUrl": (p.get("avatarUrls") or {}).get("48x48"),
+    }
+
+
+# Declared before /{key} so "search"/"recent" aren't taken as project keys.
+@router.get("/search")
+async def search_projects(
+    request: Request,
+    query: str = Query(default="", max_length=100),
+    max_results: int = Query(default=20, ge=1, le=50),
+):
+    """Server-side project search (key or name), for pickers that shouldn't list every project."""
+    data = await authed_jira_request(
+        request,
+        "GET",
+        "/project/search",
+        params={"query": query, "maxResults": max_results, "orderBy": "name"},
+    )
+    return [_project_summary(p) for p in (data or {}).get("values", [])]
+
+
+@router.get("/recent")
+async def recent_projects(request: Request, max_results: int = Query(default=8, ge=1, le=20)):
+    """Projects the user recently viewed in Jira (most recent first)."""
+    data = await authed_jira_request(request, "GET", "/project/recent", params={"maxResults": max_results})
+    return [_project_summary(p) for p in (data or [])]
+
+
 @router.get("/{key}")
 async def get_project(request: Request, key: str):
     """Get project details."""

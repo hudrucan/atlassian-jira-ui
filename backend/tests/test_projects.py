@@ -91,3 +91,27 @@ async def test_list_members_empty_project(client):
 
     assert resp.status_code == 200
     assert resp.json() == []
+
+
+@pytest.mark.asyncio
+async def test_search_projects_uses_jira_search(client):
+    """Given a query, when GET /api/projects/search, then Jira's paged project search is used."""
+    with patch("app.routers.projects.authed_jira_request", new_callable=AsyncMock) as mock:
+        mock.return_value = {"values": [{"id": "1", "key": "BAH", "name": "Bahamut", "avatarUrls": {"48x48": "a"}}]}
+        resp = await client.get("/api/projects/search", params={"query": "bah"})
+
+    assert resp.status_code == 200
+    assert resp.json() == [{"id": "1", "key": "BAH", "name": "Bahamut", "avatarUrl": "a"}]
+    assert mock.call_args.args[1:] == ("GET", "/project/search")
+    assert mock.call_args.kwargs["params"] == {"query": "bah", "maxResults": 20, "orderBy": "name"}
+
+
+@pytest.mark.asyncio
+async def test_recent_projects(client):
+    """Given Jira recent projects, when GET /api/projects/recent, then they are returned in order."""
+    with patch("app.routers.projects.authed_jira_request", new_callable=AsyncMock) as mock:
+        mock.return_value = [{"id": "2", "key": "ROAD", "name": "Roadmap"}, {"id": "1", "key": "BAH", "name": "Bahamut"}]
+        resp = await client.get("/api/projects/recent")
+
+    assert [p["key"] for p in resp.json()] == ["ROAD", "BAH"]
+    assert mock.call_args.args[1:] == ("GET", "/project/recent")
