@@ -89,10 +89,14 @@ export function AdfRenderer({ node }: { node: AdfNode }) {
       );
     case "tableRow":
       return <tr>{children}</tr>;
-    case "tableHeader":
-      return <th {...cellProps(attrs)} className="border border-zinc-700 bg-zinc-900 px-2 py-1 text-left align-top font-semibold text-zinc-200">{children}</th>;
-    case "tableCell":
-      return <td {...cellProps(attrs)} className="border border-zinc-800 px-2 py-1 align-top">{children}</td>;
+    case "tableHeader": {
+      const { className, ...cell } = cellProps(attrs);
+      return <th {...cell} className={`border border-zinc-700 bg-zinc-900 px-2 py-1 text-left align-top font-semibold text-zinc-200 ${className ?? ""}`}>{children}</th>;
+    }
+    case "tableCell": {
+      const { className, ...cell } = cellProps(attrs);
+      return <td {...cell} className={`border border-zinc-800 px-2 py-1 align-top ${className ?? ""}`}>{children}</td>;
+    }
     case "taskList":
     case "decisionList":
       return <ul className="space-y-1 text-zinc-300">{children}</ul>;
@@ -162,15 +166,39 @@ export function AdfRenderer({ node }: { node: AdfNode }) {
 
 const span = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v > 1 && v <= 100 ? v : undefined);
 
-/** Table cell attrs: merged cells, Confluence column widths and (tinted) background colours. */
-function cellProps(attrs: Record<string, unknown>): { colSpan?: number; rowSpan?: number; style?: React.CSSProperties } {
-  const style: React.CSSProperties = {};
+/** True for white/grey fills (low saturation): they only make sense on a light page. */
+export function isNeutralColor(hex: string): boolean {
+  let h = hex.replace("#", "");
+  if (h.length === 3 || h.length === 4) h = h.slice(0, 3).split("").map((c) => c + c).join("");
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  const sat = max === min ? 0 : (max - min) / (1 - Math.abs(2 * l - 1));
+  return sat < 0.2;
+}
+
+/**
+ * Table cell attrs: merged cells, Confluence column widths and background colours. Colours are
+ * themed in CSS (.adf-cell-bg): the real colour on light, a light tint on dark, and neutral
+ * (white/grey) fills dropped on dark — mixing those into a dark page gives unreadable grey.
+ */
+function cellProps(attrs: Record<string, unknown>): { colSpan?: number; rowSpan?: number; style?: React.CSSProperties; className?: string } {
+  const style: Record<string, string | number> = {};
   const widths = Array.isArray(attrs.colwidth) ? attrs.colwidth.filter((w): w is number => typeof w === "number" && w > 0) : [];
   if (widths.length) style.minWidth = Math.min(800, widths.reduce((a, b) => a + b, 0));
   const bg = typeof attrs.background === "string" && /^#[0-9a-f]{3,8}$/i.test(attrs.background) ? attrs.background : null;
-  // Confluence picks pastel colours for a light page; a tint keeps the hue readable in both themes.
-  if (bg) style.backgroundColor = `color-mix(in srgb, ${bg} 35%, transparent)`;
-  return { colSpan: span(attrs.colspan), rowSpan: span(attrs.rowspan), style: Object.keys(style).length ? style : undefined };
+  let className: string | undefined;
+  if (bg) {
+    style["--cell-bg"] = bg;
+    className = isNeutralColor(bg) ? "adf-cell-bg adf-cell-neutral" : "adf-cell-bg";
+  }
+  return {
+    colSpan: span(attrs.colspan),
+    rowSpan: span(attrs.rowspan),
+    style: Object.keys(style).length ? (style as React.CSSProperties) : undefined,
+    className,
+  };
 }
 
 /** A text link; links to this site's issues / Confluence pages open in-app. */

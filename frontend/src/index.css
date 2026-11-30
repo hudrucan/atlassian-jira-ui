@@ -34,6 +34,13 @@
   color-scheme: dark;
 }
 
+/* ADF table cell colours (Confluence): real colour on light; on dark a light tint of coloured
+   fills, and no fill for neutral (white/grey) ones — those turn into unreadable grey. */
+.adf-cell-bg { background-color: var(--cell-bg); }
+:root.dark .adf-cell-bg { background-color: color-mix(in srgb, var(--cell-bg) 22%, transparent); }
+:root.dark .adf-cell-bg.adf-cell-neutral { background-color: transparent; }
+:root.dark th.adf-cell-bg.adf-cell-neutral { background-color: var(--color-zinc-900); }
+
 /* TipTap editor styles */
 .tiptap p { margin: 0.5em 0; }
 .tiptap h1 { font-size: 1.25rem; font-weight: 700; margin: 0.75em 0 0.25em; color: var(--color-zinc-100); }

@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { AdfRenderer } from "./AdfRenderer";
+import { AdfRenderer, isNeutralColor } from "./AdfRenderer";
 
 const text = (t: string) => ({ type: "paragraph", content: [{ type: "text", text: t }] });
 
@@ -29,9 +29,10 @@ describe("Feature: ADF tables", () => {
     expect(week).toHaveAttribute("colspan", "5");
     expect(screen.getByText("Participants").closest("th")!.style.minWidth).toBe("240px");
     expect(screen.getByText("Alice").closest("td")).toHaveAttribute("rowspan", "2");
-    const style = screen.getByText("off").closest("td")!.getAttribute("style") ?? "";
-    expect(style).toContain("color-mix");
-    expect(style).toMatch(/#ffbdad|255,\s*189,\s*173/i);
+    const off = screen.getByText("off").closest("td")!;
+    expect(off.style.getPropertyValue("--cell-bg")).toBe("#ffbdad");
+    expect(off).toHaveClass("adf-cell-bg");
+    expect(off).not.toHaveClass("adf-cell-neutral");
   });
 
   it("Given bogus span or colour values, then they are ignored", () => {
@@ -46,5 +47,19 @@ describe("Feature: ADF tables", () => {
     expect(cell).not.toHaveAttribute("colspan");
     expect(cell).not.toHaveAttribute("rowspan");
     expect(cell).not.toHaveAttribute("style");
+  });
+
+  it("Given white/grey fills, then they are marked neutral (dropped on the dark theme) unlike coloured ones", () => {
+    expect(isNeutralColor("#ffffff")).toBe(true);
+    expect(isNeutralColor("#f4f5f7")).toBe(true);
+    expect(isNeutralColor("#ddd")).toBe(true);
+    expect(isNeutralColor("#ffbdad")).toBe(false);
+    expect(isNeutralColor("#e3fcef")).toBe(false);
+    expect(isNeutralColor("#deebff")).toBe(false);
+
+    render(<AdfRenderer node={{ type: "table", content: [{ type: "tableRow", content: [
+      { type: "tableCell", attrs: { background: "#f4f5f7" }, content: [text("grey")] },
+    ] }] }} />);
+    expect(screen.getByText("grey").closest("td")).toHaveClass("adf-cell-bg", "adf-cell-neutral");
   });
 });
