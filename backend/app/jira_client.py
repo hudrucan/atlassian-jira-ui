@@ -40,8 +40,6 @@ async def jira_request(
     params: dict | None = None,
     json: dict | None = None,
     retries: int = 3,
-    oauth_token: str | None = None,
-    cloud_id: str | None = None,
 ) -> dict | list | None:
     """Make an authenticated Jira API request with rate-limit retry.
 
@@ -52,36 +50,15 @@ async def jira_request(
         params: Query parameters
         json: JSON body
         retries: Max retry attempts on 429
-        oauth_token: OAuth 2.0 access token (overrides Basic Auth when provided)
-        cloud_id: Atlassian Cloud ID (required with oauth_token)
     """
     s = get_settings()
 
-    # OAuth 2.0: use Atlassian API gateway with cloud_id
-    if oauth_token and cloud_id:
-        if base == "agile":
-            url = f"https://api.atlassian.com/ex/jira/{cloud_id}/rest/agile/1.0{path}"
-        else:
-            url = f"https://api.atlassian.com/ex/jira/{cloud_id}/rest/api/3{path}"
-        headers = {
-            "Authorization": f"Bearer {oauth_token}",
-            "Accept": "application/json",
-            "Content-Type": "application/json",
-        }
-    else:
-        # Fallback: Basic Auth from .env
-        if base == "agile":
-            url = f"{s.jira_agile_url}{path}"
-        else:
-            url = f"{s.jira_base_url}{path}"
-        headers = None  # Uses default client headers (Basic Auth)
+    url = f"{s.jira_agile_url if base == 'agile' else s.jira_base_url}{path}"
 
     client = await get_client()
 
     for attempt in range(1, retries + 1):
-        response = await client.request(
-            method, url, params=params, json=json, headers=headers
-        )
+        response = await client.request(method, url, params=params, json=json)
 
         if response.status_code == 429:
             retry_after = int(response.headers.get("retry-after", "5"))
@@ -108,49 +85,28 @@ async def jira_request(
     return None
 
 
-async def jira_stream(
-    path: str,
-    *,
-    oauth_token: str | None = None,
-    cloud_id: str | None = None,
-) -> httpx.Response:
+async def jira_stream(path: str) -> httpx.Response:
     """Open a streaming GET against a Jira REST v3 path (e.g. attachment content).
 
     Follows redirects (Jira hands attachment bytes off to the media service; httpx
     drops the Authorization header on cross-origin redirects). The caller owns the
     returned response and must ``aclose()`` it.
     """
-    s = get_settings()
-    headers = {"Accept": "*/*"}
-    if oauth_token and cloud_id:
-        url = f"https://api.atlassian.com/ex/jira/{cloud_id}/rest/api/3{path}"
-        headers["Authorization"] = f"Bearer {oauth_token}"
-    else:
-        url = f"{s.jira_base_url}{path}"
-
     client = await get_client()
-    req = client.build_request("GET", url, headers=headers)
+    req = client.build_request("GET", f"{get_settings().jira_base_url}{path}", headers={"Accept": "*/*"})
     return await client.send(req, stream=True, follow_redirects=True)
 
 
-def _api_url(path: str, oauth_token: str | None, cloud_id: str | None) -> tuple[str, dict]:
-    if oauth_token and cloud_id:
-        return (
-            f"https://api.atlassian.com/ex/jira/{cloud_id}/rest/api/3{path}",
-            {"Authorization": f"Bearer {oauth_token}"},
-        )
+def _api_url(path: str) -> tuple[str, dict]:
     return f"{get_settings().jira_base_url}{path}", {"Authorization": _auth_header()}
 
 
 async def jira_upload_attachments(
     issue_key: str,
     files: list[tuple[str, bytes, str]],
-    *,
-    oauth_token: str | None = None,
-    cloud_id: str | None = None,
 ) -> list[dict]:
     """Attach files (name, bytes, content type) to an issue; returns Jira's attachment objects."""
-    url, headers = _api_url(f"/issue/{issue_key}/attachments", oauth_token, cloud_id)
+    url, headers = _api_url(f"/issue/{issue_key}/attachments")
     # Built standalone so the shared client's JSON Content-Type can't clobber the multipart boundary.
     req = httpx.Request(
         "POST",
@@ -170,18 +126,13 @@ async def jira_upload_attachments(
     return response.json()
 
 
-async def jira_media_id(
-    attachment_id: str,
-    *,
-    oauth_token: str | None = None,
-    cloud_id: str | None = None,
-) -> str | None:
+async def jira_media_id(attachment_id: str) -> str | None:
     """Media Services file id of an attachment, needed to embed it in ADF (media nodes).
 
     Jira's REST API doesn't return it, but the content endpoint redirects to
     api.media.atlassian.com/file/<id>/binary — the same id Jira's editor writes into comments.
     """
-    url, headers = _api_url(f"/attachment/content/{attachment_id}", oauth_token, cloud_id)
+    url, headers = _api_url(f"/attachment/content/{attachment_id}")
     client = await get_client()
     response = await client.get(url, headers={**headers, "Accept": "*/*"}, follow_redirects=False)
     match = re.search(r"/file/([0-9a-fA-F-]{36})/", response.headers.get("location", ""))

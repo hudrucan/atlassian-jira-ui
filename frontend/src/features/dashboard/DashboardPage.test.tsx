@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import App from "../../App";
-import { _handleAuthUrls } from "../../test/fetchMock";
+import { _handleSettingsUrl } from "../../test/fetchMock";
 import { mockIssues, mockPriorities, mockProjects } from "../../test/fixtures";
 import { createWrapper, fetchCalls } from "../../test/utils";
 
@@ -91,8 +91,8 @@ describe("Feature: Empty states (13.5)", () => {
     it("Given no sprints exist, when viewing the sprint dashboard, then an empty state with 'Create your first sprint' button is shown", async () => {
       globalThis.fetch = vi.fn((url: string | URL | Request) => {
         const urlStr = typeof url === "string" ? url : url.toString();
-        const authResp = _handleAuthUrls(urlStr);
-        if (authResp) return Promise.resolve(authResp);
+        const settingsResp = _handleSettingsUrl(urlStr);
+        if (settingsResp) return Promise.resolve(settingsResp);
         if (urlStr.includes("/api/projects")) {
           return Promise.resolve({ ok: true, json: () => Promise.resolve(mockProjects) } as Response);
         }
@@ -124,8 +124,8 @@ describe("Feature: Empty states (13.5)", () => {
     it("Given no active sprints exist, when navigating to dashboard, then an empty sprints card is shown", async () => {
       globalThis.fetch = vi.fn((url: string | URL | Request) => {
         const urlStr = typeof url === "string" ? url : url.toString();
-        const authResp = _handleAuthUrls(urlStr);
-        if (authResp) return Promise.resolve(authResp);
+        const settingsResp = _handleSettingsUrl(urlStr);
+        if (settingsResp) return Promise.resolve(settingsResp);
         if (urlStr.includes("/api/projects")) {
           return Promise.resolve({ ok: true, json: () => Promise.resolve(mockProjects) } as Response);
         }
@@ -185,8 +185,8 @@ describe("Feature: Empty states (13.5)", () => {
     it("Given no issues exist, when navigating to dashboard, then an empty issues card with create button is shown", async () => {
       globalThis.fetch = vi.fn((url: string | URL | Request) => {
         const urlStr = typeof url === "string" ? url : url.toString();
-        const authResp = _handleAuthUrls(urlStr);
-        if (authResp) return Promise.resolve(authResp);
+        const settingsResp = _handleSettingsUrl(urlStr);
+        if (settingsResp) return Promise.resolve(settingsResp);
         if (urlStr.includes("/api/projects")) {
           return Promise.resolve({ ok: true, json: () => Promise.resolve(mockProjects) } as Response);
         }
@@ -219,8 +219,8 @@ describe("Feature: Empty states (13.5)", () => {
     it("Given the app is loaded, when user opens sidebar and clicks About, then the About page is displayed", async () => {
       globalThis.fetch = vi.fn((url: string | URL | Request) => {
         const urlStr = typeof url === "string" ? url : url.toString();
-        const authResp = _handleAuthUrls(urlStr);
-        if (authResp) return Promise.resolve(authResp);
+        const settingsResp = _handleSettingsUrl(urlStr);
+        if (settingsResp) return Promise.resolve(settingsResp);
         if (urlStr.includes("/api/projects")) {
           return Promise.resolve({ ok: true, json: () => Promise.resolve(mockProjects) } as Response);
         }
@@ -250,8 +250,8 @@ describe("Feature: Empty states (13.5)", () => {
     it("Given the About page is displayed, then all 23 features are listed with version badges", async () => {
       globalThis.fetch = vi.fn((url: string | URL | Request) => {
         const urlStr = typeof url === "string" ? url : url.toString();
-        const authResp = _handleAuthUrls(urlStr);
-        if (authResp) return Promise.resolve(authResp);
+        const settingsResp = _handleSettingsUrl(urlStr);
+        if (settingsResp) return Promise.resolve(settingsResp);
         if (urlStr.includes("/api/projects")) {
           return Promise.resolve({ ok: true, json: () => Promise.resolve(mockProjects) } as Response);
         }
@@ -293,8 +293,8 @@ describe("Feature: Empty states (13.5)", () => {
     it("Given the About page is displayed, then the current version, build date, GitHub link, and upstream link are shown", async () => {
       globalThis.fetch = vi.fn((url: string | URL | Request) => {
         const urlStr = typeof url === "string" ? url : url.toString();
-        const authResp = _handleAuthUrls(urlStr);
-        if (authResp) return Promise.resolve(authResp);
+        const settingsResp = _handleSettingsUrl(urlStr);
+        if (settingsResp) return Promise.resolve(settingsResp);
         if (urlStr.includes("/api/projects")) {
           return Promise.resolve({ ok: true, json: () => Promise.resolve(mockProjects) } as Response);
         }
@@ -341,8 +341,8 @@ describe("Feature: Empty states (13.5)", () => {
     it("Given the About page is displayed, then features are rendered in a grid with descriptions", async () => {
       globalThis.fetch = vi.fn((url: string | URL | Request) => {
         const urlStr = typeof url === "string" ? url : url.toString();
-        const authResp = _handleAuthUrls(urlStr);
-        if (authResp) return Promise.resolve(authResp);
+        const settingsResp = _handleSettingsUrl(urlStr);
+        if (settingsResp) return Promise.resolve(settingsResp);
         if (urlStr.includes("/api/projects")) {
           return Promise.resolve({ ok: true, json: () => Promise.resolve(mockProjects) } as Response);
         }
@@ -383,8 +383,8 @@ describe("Feature: Empty states (13.5)", () => {
     it("Given the About page is active, then breadcrumbs show Home / About", async () => {
       globalThis.fetch = vi.fn((url: string | URL | Request) => {
         const urlStr = typeof url === "string" ? url : url.toString();
-        const authResp = _handleAuthUrls(urlStr);
-        if (authResp) return Promise.resolve(authResp);
+        const settingsResp = _handleSettingsUrl(urlStr);
+        if (settingsResp) return Promise.resolve(settingsResp);
         if (urlStr.includes("/api/projects")) {
           return Promise.resolve({ ok: true, json: () => Promise.resolve(mockProjects) } as Response);
         }

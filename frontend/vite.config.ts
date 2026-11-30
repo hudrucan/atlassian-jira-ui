@@ -44,9 +44,8 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ["**/*.{js,css,html,ico,png,svg,woff,woff2}"],
-        // Never answer auth routes or direct API navigations (e.g. an attachment opened in a
-        // new tab) with the SPA shell.
-        navigateFallbackDenylist: [/^\/auth\//, /^\/api\//],
+        // Never answer direct API navigations (e.g. an attachment opened in a new tab) with the SPA shell.
+        navigateFallbackDenylist: [/^\/api\//],
         runtimeCaching: [
           {
             // Attachment bytes can be large and are not needed offline — keep them out of the cache.

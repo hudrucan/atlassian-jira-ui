@@ -7,36 +7,17 @@ from functools import lru_cache
 class Settings(BaseSettings):
     """App settings loaded from environment / .env file."""
 
-    # Jira (optional in production — OAuth uses per-user tokens via api.atlassian.com)
+    # Jira Cloud site + API token (Basic Auth) — the only auth method in this fork.
     jira_host: str = ""
     jira_email: str = ""
     jira_api_token: str = ""
 
-    # OAuth 2.0 (3LO)
-    atlassian_client_id: str = ""
-    atlassian_client_secret: str = ""
-
-    # Auth toggles
-    auth_api_token_enabled: bool = True
-    auth_oauth_enabled: bool = True
-
-    # Environment: "development", "staging", or "production"
-    # - development: both API Token + OAuth available (default)
-    # - staging: both available, for pre-production testing
-    # - production: API Token disabled entirely, OAuth only
-    app_env: str = "development"
-
-    # Redis (optional — falls back to file-based sessions if not set)
-    redis_url: str = ""
-
     # Rate limiting (per IP, per minute)
     rate_limit_api: str = "60/minute"  # General API endpoints
-    rate_limit_auth: str = "10/minute"  # Auth endpoints (login, callback)
     rate_limit_search: str = "30/minute"  # Search endpoints (heavier queries)
     rate_limit_mutation: str = "30/minute"  # Write operations (create, update, delete)
 
     # App
-    app_secret_key: str = "change-me"
     cors_origins: str = "http://localhost:5173"
     debug: bool = False
 
@@ -62,7 +43,7 @@ class Settings(BaseSettings):
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",")]
 
-    model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
+    model_config = {"env_file": ".env", "env_file_encoding": "utf-8", "extra": "ignore"}
 
 
 @lru_cache

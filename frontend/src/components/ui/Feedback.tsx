@@ -1,6 +1,5 @@
 import { Icon } from "./Icon";
 import type { IconName } from "./Icon";
-import { API } from "../../lib/api";
 
 export function LoadingSpinner({ message = "Loading…" }: { message?: string }) {
   return (
@@ -14,33 +13,23 @@ export function LoadingSpinner({ message = "Loading…" }: { message?: string })
   );
 }
 
-/* ── End User Menu ──────────────────────────────────────────────── */
-
 export function ErrorDisplay({ error }: { error: Error }) {
   const is401 = error.message.includes("401") || error.message.includes("Unauthorized") || error.message.includes("Authentication");
 
   if (is401) {
     return (
       <div className="flex flex-col items-center justify-center py-16 px-4 text-center">
-        <span className="text-5xl mb-4">🔒</span>
-        <h3 className="text-lg font-semibold text-zinc-200 mb-2">Authentication Required</h3>
+        <Icon name="lock" className="mb-4 h-10 w-10 text-zinc-600" />
+        <h3 className="text-lg font-semibold text-zinc-200 mb-2">Jira credentials needed</h3>
         <p className="text-sm text-zinc-400 max-w-md mb-4">
-          You need to log in to access Jira data. Use the <strong className="text-zinc-300">Login</strong> button in the header, or enable <strong className="text-zinc-300">API Token</strong> authentication in Settings.
+          Jira rejected the request. Check the site, email and API token in Settings.
         </p>
-        <div className="flex gap-3">
-          <a
-            href={`${API}/auth/login`}
-            className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-500 no-underline"
-          >
-            Login with Atlassian
-          </a>
-          <button
-            onClick={() => { const evt = new CustomEvent("navigate-settings"); window.dispatchEvent(evt); }}
-            className="rounded-md border border-zinc-700 px-4 py-2 text-sm text-zinc-300 hover:bg-zinc-800 cursor-pointer"
-          >
-            ⚙ Settings
-          </button>
-        </div>
+        <button
+          onClick={() => window.dispatchEvent(new CustomEvent("navigate-settings"))}
+          className="flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-500 cursor-pointer"
+        >
+          <Icon name="settings" /> Open Settings
+        </button>
       </div>
     );
   }

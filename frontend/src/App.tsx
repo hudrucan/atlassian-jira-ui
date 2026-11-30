@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Icon } from "./components/ui/Icon";
@@ -17,7 +17,6 @@ import { Breadcrumbs } from "./features/layout/Breadcrumbs";
 import { OfflineIndicator } from "./features/layout/OfflineIndicator";
 import { ShortcutHelpOverlay } from "./features/layout/ShortcutHelpOverlay";
 import { Sidebar } from "./features/layout/Sidebar";
-import { UserMenu } from "./features/layout/UserMenu";
 import { BulkActionBar } from "./features/list/BulkActionBar";
 import { ListView } from "./features/list/ListView";
 import { rememberRecentProject } from "./features/projects/ProjectPicker";
@@ -33,26 +32,11 @@ import { useRouteSync } from "./lib/router";
 import type { Filters, Issue, SavedFilter, View } from "./types";
 
 export default function App() {
-  const appQueryClient = useQueryClient();
   const [theme, toggleTheme] = useTheme();
 
-  // OAuth auth state
-  const { data: authData, refetch: refetchAuth } = useQuery({
-    queryKey: ["auth-me"],
-    queryFn: async () => {
-      const res = await fetch(`${API}/auth/me`);
-      if (!res.ok) return { authenticated: false };
-      return res.json() as Promise<{ authenticated: boolean; user?: { accountId: string; displayName: string; avatarUrl: string; emailAddress: string }; cloud_id?: string; resources?: { id: string; name: string; url: string; avatarUrl?: string }[] }>;
-    },
-    staleTime: CACHE_STATIC,
-  });
-  const isAuthenticated = authData?.authenticated || false;
-  const authUser = authData?.user;
   const { isOnline, queueCount, syncing, syncQueue, queueMutation, lastSyncResult, dismissSyncResult } = useOfflineQueue();
   const [view, setView] = usePersistentState<View>("jira-ui-view", "list", (v) =>
     ["dashboard", "list", "board", "sprint", "about", "settings"].includes(v as string));
-  const [authError, setAuthError] = useState("");
-  const [siteConfirmed, setSiteConfirmed] = useState(false);
 
   // Listen for navigate-settings events from ErrorDisplay
   useEffect(() => {
@@ -68,25 +52,6 @@ export default function App() {
     return () => window.removeEventListener("navigate-view", handler);
   }, []);
 
-  // Check for OAuth error or failed callback in URL
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const err = params.get("auth_error");
-    const detail = params.get("detail");
-    const code = params.get("code");
-    const state = params.get("state");
-
-    if (err) {
-      // Explicit error from backend
-      setAuthError(`${err.replace(/_/g, " ")}${detail ? `: ${detail}` : ""}`);
-      window.history.replaceState({}, "", window.location.pathname);
-    } else if (code && state && window.location.pathname === "/") {
-      // OAuth callback landed on frontend instead of backend — routing issue!
-      // This means /auth/callback isn't proxied to the backend
-      setAuthError("OAuth callback failed — the server did not process the login. This usually means /auth/ routes are not configured in the reverse proxy (nginx/Traefik). Contact your administrator.");
-      window.history.replaceState({}, "", window.location.pathname);
-    }
-  }, []);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [project, setProject] = usePersistentState("jira-ui-project", "", isString);
   // Feed the sidebar/home "Recent projects" lists.
@@ -257,25 +222,19 @@ export default function App() {
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [commandPaletteOpen, showShortcutHelp, showCreateModal, selectedIssueKey, view, highlightedIndex, issuesForFilters]);
 
-  // Fetch settings (includes auth config + jira host)
-  const { data: jiraSettings, isLoading: settingsLoading } = useQuery({
+  // Jira connection (host for "open in Jira" links; whether the API token is configured)
+  const { data: jiraSettings } = useQuery({
     queryKey: ["settings-host"],
     queryFn: async () => {
       const res = await fetch(`${API}/api/settings`);
-      if (!res.ok) return { jira_host: "", auth_api_token_enabled: false, auth_oauth_enabled: false, oauth_configured: false, app_env: "development" };
-      return res.json() as Promise<{ jira_host: string; auth_api_token_enabled: boolean; auth_oauth_enabled: boolean; oauth_configured?: boolean; app_env: string }>;
+      if (!res.ok) return { jira_host: "", configured: false };
+      return res.json() as Promise<{ jira_host: string; configured: boolean }>;
     },
     staleTime: CACHE_STATIC,
   });
   const jiraHost = jiraSettings?.jira_host?.replace(/\/$/, "") || "";
-
-  // Determine if we have a working auth method
-  // API Token mode doesn't need auth/me to resolve — it works immediately
-  const settingsReady = !settingsLoading && jiraSettings !== undefined;
-  const apiTokenWorks = settingsReady && jiraSettings?.auth_api_token_enabled;
-  const oauthWorks = settingsReady && jiraSettings?.auth_oauth_enabled && isAuthenticated;
-  const authReady = apiTokenWorks || oauthWorks;
-  const needsLogin = settingsReady && !authReady;
+  const configured = !!jiraSettings?.configured;
+  const needsSetup = jiraSettings !== undefined && !configured;
 
   const { data: projects } = useQuery({
     queryKey: ["projects"],
@@ -287,172 +246,45 @@ export default function App() {
       >;
     },
     staleTime: CACHE_STATIC,
-    enabled: authReady,
+    enabled: configured,
   });
 
-  // If auth check is done and no working method, show login screen
-  if (needsLogin && view !== "settings") {
+  // No API token yet: Settings is the only useful page.
+  if (needsSetup && view !== "settings") {
     return (
-      <JiraHostContext.Provider value={jiraHost}>
-      <div className="flex h-screen flex-col items-center justify-center bg-zinc-950 text-center px-4">
-        <span className="text-5xl mb-3">⚡</span>
-        <h1 className="text-3xl font-bold text-zinc-100 mb-1">Taskara</h1>
-        <p className="text-sm text-zinc-500 mb-4">A faster, modern UI for Jira Cloud</p>
-        <p className="text-zinc-400 max-w-lg mb-4 text-sm leading-relaxed">
-          {jiraSettings?.auth_oauth_enabled
-            ? "Log in with your Atlassian account. Your Jira, your browser — we just make it faster."
-            : "Configure authentication in Settings to connect to Jira."}
+      <div className="flex h-screen flex-col items-center justify-center bg-zinc-950 px-4 text-center">
+        <Logo className="mb-4 h-14 w-14" />
+        <h1 className="mb-1 text-2xl font-bold text-zinc-100">Taskara</h1>
+        <p className="mb-6 max-w-md text-sm text-zinc-400">
+          Connect to Jira: set your site, email and API token in Settings (stored in <code>backend/.env</code>).
         </p>
-
-        {/* Auth error banner on login page */}
-        {authError && (
-          <div className="max-w-xl w-full rounded-lg border border-red-800 bg-red-950/50 px-4 py-3 mb-6 text-left">
-            <div className="flex items-start gap-2">
-              <span className="text-red-400 shrink-0">⚠️</span>
-              <div>
-                <div className="text-sm font-medium text-red-300">Login failed</div>
-                <div className="text-xs text-red-400/80 mt-1">{authError}</div>
-              </div>
-              <button onClick={() => setAuthError("")} className="ml-auto text-red-400 hover:text-red-200 cursor-pointer bg-transparent border-none p-0 text-sm shrink-0">✕</button>
-            </div>
-          </div>
-        )}
-
-        {/* Trust signals */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 max-w-xl mb-8 text-left">
-          <div className="rounded-lg border border-zinc-800 bg-zinc-900/50 px-3 py-2.5">
-            <div className="text-sm font-medium text-zinc-200">🔒 No data stored</div>
-            <div className="text-xs text-zinc-500 mt-0.5">Your Jira content stays in your browser. We never store issues, comments, or attachments on our servers.</div>
-          </div>
-          <div className="rounded-lg border border-zinc-800 bg-zinc-900/50 px-3 py-2.5">
-            <div className="text-sm font-medium text-zinc-200">🛡️ Encrypted &amp; private</div>
-            <div className="text-xs text-zinc-500 mt-0.5">OAuth tokens encrypted at rest. Session fingerprinting prevents unauthorized access. GDPR compliant.</div>
-          </div>
-          <div className="rounded-lg border border-zinc-800 bg-zinc-900/50 px-3 py-2.5">
-            <div className="text-sm font-medium text-zinc-200">⚡ Your Jira, faster</div>
-            <div className="text-xs text-zinc-500 mt-0.5">Keyboard-driven. Ctrl+K search. Kanban drag &amp; drop. Sprint charts. Dark mode. Works offline.</div>
-          </div>
-        </div>
-
-        <div className="flex gap-3 mb-6">
-          {jiraSettings?.auth_oauth_enabled && (
-            <a
-              href={`${API}/auth/login`}
-              className="rounded-md bg-blue-600 px-6 py-2.5 text-sm font-medium text-white transition-colors hover:bg-blue-500 no-underline"
-            >
-              Login with Atlassian
-            </a>
-          )}
-          <button
-            onClick={() => setView("settings")}
-            className="rounded-md border border-zinc-700 px-5 py-2.5 text-sm text-zinc-300 hover:bg-zinc-800 cursor-pointer"
-          >
-            ⚙ Settings
-          </button>
-        </div>
-
-        <p className="text-xs text-zinc-600 max-w-md">
-          Not affiliated with Atlassian. Open source (<a href="https://github.com/ALT-F1-OpenClaw/atlassian-jira-ui" target="_blank" rel="noopener noreferrer" className="text-blue-500 hover:underline">GitHub</a>). Built by <a href="https://www.alt-f1.be" target="_blank" rel="noopener noreferrer" className="text-blue-500 hover:underline">ALT-F1 SRL</a>, Brussels 🇧🇪
-        </p>
+        <button
+          onClick={() => setView("settings")}
+          className="flex items-center gap-2 rounded-md bg-blue-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-500 cursor-pointer"
+        >
+          <Icon name="settings" /> Open Settings
+        </button>
         <footer className="absolute bottom-4 text-xs text-zinc-600">v{APP_VERSION}</footer>
       </div>
-      </JiraHostContext.Provider>
     );
   }
 
-  // Site picker: show after OAuth login when user has multiple Jira sites and hasn't confirmed selection
-  const oauthResources = authData?.resources || [];
-  const needsSiteSelection = oauthWorks && oauthResources.length > 1 && !siteConfirmed
-    && !localStorage.getItem(`jira-ui-site-confirmed-${authData?.user?.accountId}`);
-
-  if (needsSiteSelection && view !== "settings") {
+  if (needsSetup && view === "settings") {
     return (
-      <JiraHostContext.Provider value={jiraHost}>
-      <div className="flex h-screen flex-col items-center justify-center bg-zinc-950 text-center px-4">
-        <span className="text-6xl mb-4">🌐</span>
-        <h1 className="text-2xl font-bold text-zinc-100 mb-2">Choose your Jira site</h1>
-        <p className="text-zinc-400 max-w-md mb-6">
-          You have access to {oauthResources.length} Jira sites. Select the one you'd like to work with.
-          You can switch sites later from the user menu.
-        </p>
-        <div className="w-full max-w-md space-y-2">
-          {oauthResources.map((site) => (
-            <button
-              key={site.id}
-              onClick={async () => {
-                if (site.id !== authData?.cloud_id) {
-                  await fetch(`${API}/auth/select-site`, {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ cloud_id: site.id }),
-                  });
-                  refetchAuth();
-                  appQueryClient.invalidateQueries();
-                }
-                localStorage.setItem(`jira-ui-site-confirmed-${authData?.user?.accountId}`, "1");
-                setSiteConfirmed(true);
-              }}
-              className={`w-full flex items-center gap-4 rounded-lg border px-4 py-3 text-left transition-colors cursor-pointer ${
-                site.id === authData?.cloud_id
-                  ? "border-blue-500 bg-blue-950/30 text-zinc-100"
-                  : "border-zinc-700 bg-zinc-900 text-zinc-300 hover:border-zinc-500 hover:bg-zinc-800"
-              }`}
-              data-testid={`site-option-${site.id}`}
-            >
-              {site.avatarUrl ? (
-                <img src={site.avatarUrl} alt="" className="h-8 w-8 rounded" />
-              ) : (
-                <div className="h-8 w-8 rounded bg-blue-600 flex items-center justify-center text-sm font-bold text-white">
-                  {site.name.charAt(0).toUpperCase()}
-                </div>
-              )}
-              <div className="min-w-0 flex-1">
-                <div className="font-semibold text-sm">{site.name}</div>
-                <div className="text-xs text-zinc-500 truncate">{site.url}</div>
-              </div>
-              {site.id === authData?.cloud_id && (
-                <span className="text-blue-400 text-sm">✓ Current</span>
-              )}
-            </button>
-          ))}
-        </div>
-        <footer className="absolute bottom-4 text-xs text-zinc-600">v{APP_VERSION}</footer>
-      </div>
-      </JiraHostContext.Provider>
-    );
-  }
-
-  // Settings page is always accessible (even without auth)
-  if (needsLogin && view === "settings") {
-    const pageTitle = "Settings";
-    return (
-      <JiraHostContext.Provider value={jiraHost}>
       <div className="flex h-screen flex-col bg-zinc-950">
-        <header className="border-b border-zinc-800 px-4 py-3 flex items-center justify-between">
-          <h1 className="text-lg font-bold text-zinc-100">Taskara — {pageTitle}</h1>
-          <button onClick={() => setView("list")} className="text-sm text-zinc-400 hover:text-zinc-200 cursor-pointer">← Back</button>
+        <header className="flex items-center justify-between border-b border-zinc-800 px-4 py-3 sm:px-6">
+          <h1 className="flex items-center gap-2 text-lg font-bold text-zinc-100"><Logo className="h-6 w-6" /> Taskara — Settings</h1>
         </header>
         <main className="flex-1 overflow-auto">
           <SettingsPage />
         </main>
       </div>
-      </JiraHostContext.Provider>
     );
   }
-
-  // The Login button only makes sense when OAuth is set up; with an API token it is a dead end.
-  const oauthLoginAvailable = !!jiraSettings?.oauth_configured && jiraSettings?.auth_oauth_enabled !== false;
 
   return (
     <JiraHostContext.Provider value={jiraHost}>
     <div className="flex h-screen flex-col">
-      {/* Auth error banner */}
-      {authError && (
-        <div className="bg-red-900/60 border-b border-red-700 px-4 py-2 text-sm text-red-200 flex items-center justify-between">
-          <span>⚠️ Login failed: {authError}</span>
-          <button onClick={() => setAuthError("")} className="text-red-300 hover:text-white cursor-pointer">✕</button>
-        </div>
-      )}
       {/* Offline indicator banner */}
       <OfflineIndicator
         isOnline={isOnline}
@@ -546,42 +378,6 @@ export default function App() {
             >
               <Icon name={theme === "dark" ? "sun" : "moon"} className="h-4 w-4" />
             </button>
-            {/* Auth: Login/User button */}
-            {isAuthenticated && authUser ? (
-              <UserMenu
-                user={authUser}
-                jiraHost={jiraHost}
-                theme={theme}
-                onToggleTheme={toggleTheme}
-                onSettings={() => setView("settings")}
-                onSignOut={async () => {
-                  if (!window.confirm(`Sign out as ${authUser.displayName}?`)) return;
-                  await fetch(`${API}/auth/logout`, { method: "POST" });
-                  refetchAuth();
-                }}
-                resources={authData?.resources}
-                currentCloudId={authData?.cloud_id}
-                onSwitchSite={async (cloudId: string) => {
-                  await fetch(`${API}/auth/select-site`, {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ cloud_id: cloudId }),
-                  });
-                  refetchAuth();
-                  // Invalidate all cached data for new site
-                  appQueryClient.invalidateQueries();
-                }}
-              />
-            ) : oauthLoginAvailable ? (
-              <a
-                href={`${API}/auth/login`}
-                className="whitespace-nowrap rounded-md bg-blue-600 px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-blue-500 no-underline"
-                aria-label="Login with Atlassian"
-                title="Login with Atlassian"
-              >
-                Login
-              </a>
-            ) : null}
           </div>
             {/* Below lg the sidebar (☰) switches views; the tabs would eat vertical space */}
             <nav className="hidden items-center rounded-lg border border-zinc-700 bg-zinc-900 p-0.5 lg:flex" role="tablist" aria-label="View switcher">

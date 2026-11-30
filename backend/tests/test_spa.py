@@ -40,9 +40,9 @@ async def test_serves_index_assets_and_spa_fallback(tmp_path):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("path", ["/api/nope", "/auth/nope", "/api"])
+@pytest.mark.parametrize("path", ["/api/nope", "/api"])
 async def test_backend_prefixes_are_not_swallowed(tmp_path, path):
-    """Given an unknown /api or /auth path, then 404 instead of index.html."""
+    """Given an unknown /api path, then 404 instead of index.html."""
     app = FastAPI()
     mount_frontend(app, _build_dist(tmp_path))
 

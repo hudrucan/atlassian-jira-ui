@@ -49,7 +49,7 @@ async def _get_sprint_issues_with_fallback(request, sprint_id: int, fields: str 
 async def _list_sprints_platform(request, project: str | None, state: str | None):
     """Fallback: fetch sprints via Platform API (JQL search on customfield_10020).
 
-    Used when Agile API is not available (e.g., OAuth without Jira Software scopes).
+    Used when the Agile API is not available for the project.
     Searches for issues in open/future/closed sprints and extracts sprint metadata.
     """
     sprint_state = state or "active"
@@ -252,8 +252,7 @@ async def get_sprint_issues(request: Request, sprint_id: int):
     """Get sprint issues with status counts.
 
     Tries Agile API first, falls back to Platform API (JQL) if it fails.
-    This handles OAuth users without Jira Software scopes and
-    company-managed projects where the Agile API may not work.
+    This handles company-managed projects where the Agile API may not work.
     """
     issues = await _get_sprint_issues_with_fallback(request, sprint_id)
 

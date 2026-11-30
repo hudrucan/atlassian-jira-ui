@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import App from "../../App";
-import { _handleAuthUrls } from "../../test/fetchMock";
+import { _handleSettingsUrl } from "../../test/fetchMock";
 import { mockBurndown, mockIssues, mockProjects, mockSprintIssues, mockSprints, mockVelocity } from "../../test/fixtures";
 import { createWrapper, fetchCalls } from "../../test/utils";
 
@@ -64,8 +64,8 @@ describe("Feature: Sprint dashboard shows active sprint overview", () => {
       const user = userEvent.setup();
       globalThis.fetch = vi.fn((url: string | URL | Request) => {
         const urlStr = typeof url === "string" ? url : url.toString();
-        const authResp = _handleAuthUrls(urlStr);
-        if (authResp) return Promise.resolve(authResp);
+        const settingsResp = _handleSettingsUrl(urlStr);
+        if (settingsResp) return Promise.resolve(settingsResp);
         if (urlStr.includes("/api/sprints")) {
           return Promise.resolve({
             ok: true,
@@ -241,8 +241,8 @@ describe("Feature: Start/Complete sprint (9b.3)", () => {
       // Override sprints to have a future sprint
       globalThis.fetch = vi.fn((url: string | URL | Request, init?: RequestInit) => {
         const urlStr = typeof url === "string" ? url : url.toString();
-        const authResp = _handleAuthUrls(urlStr);
-        if (authResp) return Promise.resolve(authResp);
+        const settingsResp = _handleSettingsUrl(urlStr);
+        if (settingsResp) return Promise.resolve(settingsResp);
         if (urlStr.includes("/api/sprints") && !urlStr.match(/\/api\/sprints\/\d+/)) {
           return Promise.resolve({
             ok: true,

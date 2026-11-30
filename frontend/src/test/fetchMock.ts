@@ -1,17 +1,12 @@
 import { vi } from "vitest";
 import { mockBurndown, mockComments, mockIssueDetail, mockIssues, mockLabels, mockMembers, mockMyself, mockPriorities, mockProjects, mockSprintIssues, mockSprints, mockVelocity, mockWorklogs } from "./fixtures";
 
-// Auth/settings responses that all fetch mocks must include
-export const MOCK_SETTINGS_RESPONSE = { jira_host: "https://test.atlassian.net", auth_api_token_enabled: true, auth_oauth_enabled: false, atlassian_client_id: "", atlassian_client_secret_masked: "", oauth_configured: false, jira_api_token_masked: "••••1234", jira_email: "test@test.com" };
+// Settings response that all fetch mocks must include (the app gates on `configured`).
+export const MOCK_SETTINGS_RESPONSE = { jira_host: "https://test.atlassian.net", jira_email: "test@test.com", jira_api_token_masked: "••••1234", configured: true };
 
-export const MOCK_AUTH_ME_RESPONSE = { authenticated: false };
-
-export function _handleAuthUrls(urlStr: string): Response | null {
+export function _handleSettingsUrl(urlStr: string): Response | null {
   if (urlStr.includes("/api/settings")) {
     return { ok: true, json: () => Promise.resolve(MOCK_SETTINGS_RESPONSE) } as Response;
-  }
-  if (urlStr.includes("/auth/me")) {
-    return { ok: true, json: () => Promise.resolve(MOCK_AUTH_ME_RESPONSE) } as Response;
   }
   return null;
 }
@@ -25,8 +20,8 @@ export function setupFetchMock(overrides?: { issueDetail?: object; patchResponse
 
   globalThis.fetch = vi.fn((url: string | URL | Request, init?: RequestInit) => {
     const urlStr = typeof url === "string" ? url : url.toString();
-    const authResp = _handleAuthUrls(urlStr);
-    if (authResp) return Promise.resolve(authResp);
+    const settingsResp = _handleSettingsUrl(urlStr);
+    if (settingsResp) return Promise.resolve(settingsResp);
     if (urlStr.match(/\/api\/projects\/[A-Z]+\/members/)) {
       return Promise.resolve({
         ok: true,

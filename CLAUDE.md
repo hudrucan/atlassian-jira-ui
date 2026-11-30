@@ -8,7 +8,8 @@ See README.md for setup and day-to-day commands.
 
 - `backend/` — FastAPI (Python 3.13, `.venv` via uv). `app/main.py` registers routers and, last,
   mounts the built SPA (`app/spa.py`). Jira calls go through `app/deps.py` (`authed_jira_request`,
-  `authed_jira_stream`, `resolve_fresh_auth`) → `app/jira_client.py`.
+  `authed_jira_stream`, `require_credentials`) → `app/jira_client.py`. Auth is the API token from
+  `backend/.env` only — no OAuth, sessions or login (removed from upstream; don't reintroduce).
 - `frontend/` — React 19 + Vite + Tailwind 4 + TanStack Query + TipTap. Built to `frontend/dist`,
   served by the backend on :5173. `src/App.tsx` is only the shell; code lives in `src/types.ts`,
   `src/lib/` (api, storage, offline, hooks), `src/components/ui/`, `src/components/editor/` (ADF,

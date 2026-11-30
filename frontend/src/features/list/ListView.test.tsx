@@ -2,7 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import App from "../../App";
-import { _handleAuthUrls } from "../../test/fetchMock";
+import { _handleSettingsUrl } from "../../test/fetchMock";
 import { mockIssues, mockProjects } from "../../test/fixtures";
 import { createWrapper, fetchCalls, fetchMock } from "../../test/utils";
 
@@ -278,8 +278,8 @@ describe("Feature: Pagination", () => {
       };
       (fetchMock()).mockImplementation((url: string | URL | Request) => {
         const urlStr = typeof url === "string" ? url : url.toString();
-        const authResp = _handleAuthUrls(urlStr);
-        if (authResp) return Promise.resolve(authResp);
+        const settingsResp = _handleSettingsUrl(urlStr);
+        if (settingsResp) return Promise.resolve(settingsResp);
         if (urlStr.includes("/api/projects")) {
           return Promise.resolve({ ok: true, json: () => Promise.resolve(mockProjects) } as Response);
         }
@@ -305,8 +305,8 @@ describe("Feature: Pagination", () => {
       };
       (fetchMock()).mockImplementation((url: string | URL | Request) => {
         const urlStr = typeof url === "string" ? url : url.toString();
-        const authResp = _handleAuthUrls(urlStr);
-        if (authResp) return Promise.resolve(authResp);
+        const settingsResp = _handleSettingsUrl(urlStr);
+        if (settingsResp) return Promise.resolve(settingsResp);
         if (urlStr.includes("/api/projects")) {
           return Promise.resolve({ ok: true, json: () => Promise.resolve(mockProjects) } as Response);
         }

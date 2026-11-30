@@ -5,11 +5,10 @@ import pytest
 import pytest_asyncio
 from unittest.mock import AsyncMock, patch
 
-# Set dummy env vars before importing app
-os.environ.setdefault("JIRA_HOST", "https://test.atlassian.net")
-os.environ.setdefault("JIRA_EMAIL", "test@test.com")
-os.environ.setdefault("JIRA_API_TOKEN", "test-token")
-os.environ.setdefault("APP_SECRET_KEY", "test-secret")
+# Force dummy credentials before importing app — never inherit real ones exported by the shell.
+os.environ["JIRA_HOST"] = "https://test.atlassian.net"
+os.environ["JIRA_EMAIL"] = "test@test.com"
+os.environ["JIRA_API_TOKEN"] = "test-token"
 
 from httpx import AsyncClient, ASGITransport
 from app.main import app

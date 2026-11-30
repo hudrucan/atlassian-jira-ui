@@ -8,6 +8,7 @@ from pydantic import BaseModel
 import httpx
 
 from ..config import get_settings
+from ..jira_client import close_client
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
 
@@ -23,14 +24,10 @@ class JiraConnection(BaseModel):
 
 
 class UpdateJiraConnection(BaseModel):
-    """Update Jira connection, OAuth, and auth toggle settings."""
+    """Update the Jira connection (site, email, API token)."""
     jira_host: str | None = None
     jira_email: str | None = None
     jira_api_token: str | None = None
-    atlassian_client_id: str | None = None
-    atlassian_client_secret: str | None = None
-    auth_api_token_enabled: bool | None = None
-    auth_oauth_enabled: bool | None = None
 
 
 class TestConnectionResult(BaseModel):
@@ -56,12 +53,7 @@ async def get_settings_view():
         "jira_host": s.jira_host,
         "jira_email": s.jira_email,
         "jira_api_token_masked": _mask(s.jira_api_token),
-        "atlassian_client_id": s.atlassian_client_id,
-        "atlassian_client_secret_masked": _mask(s.atlassian_client_secret) if s.atlassian_client_secret else "",
-        "oauth_configured": bool(s.atlassian_client_id and s.atlassian_client_secret),
-        "auth_api_token_enabled": s.auth_api_token_enabled and s.app_env != "production",
-        "auth_oauth_enabled": s.auth_oauth_enabled,
-        "app_env": s.app_env,
+        "configured": bool(s.jira_host and s.jira_email and s.jira_api_token),
     }
 
 
@@ -128,13 +120,7 @@ async def test_connection(body: UpdateJiraConnection | None = None):
 
 @router.patch("")
 async def update_settings(body: UpdateJiraConnection):
-    """Update Jira connection settings. Writes to .env file and reloads config.
-
-    Blocked in production mode — OAuth users must not modify server config.
-    """
-    s = get_settings()
-    if s.app_env == "production":
-        raise HTTPException(status_code=403, detail="Settings cannot be modified in production mode")
+    """Update Jira connection settings. Writes to .env file and reloads config."""
     if not _ENV_PATH.exists():
         raise HTTPException(status_code=500, detail=".env file not found")
 
@@ -158,19 +144,6 @@ async def update_settings(body: UpdateJiraConnection):
     if body.jira_api_token is not None:
         env_dict["JIRA_API_TOKEN"] = body.jira_api_token
         changed.append("JIRA_API_TOKEN")
-    if body.atlassian_client_id is not None:
-        env_dict["ATLASSIAN_CLIENT_ID"] = body.atlassian_client_id
-        changed.append("ATLASSIAN_CLIENT_ID")
-    if body.atlassian_client_secret is not None:
-        env_dict["ATLASSIAN_CLIENT_SECRET"] = body.atlassian_client_secret
-        changed.append("ATLASSIAN_CLIENT_SECRET")
-    if body.auth_api_token_enabled is not None:
-        env_dict["AUTH_API_TOKEN_ENABLED"] = str(body.auth_api_token_enabled).lower()
-        changed.append("AUTH_API_TOKEN_ENABLED")
-    if body.auth_oauth_enabled is not None:
-        env_dict["AUTH_OAUTH_ENABLED"] = str(body.auth_oauth_enabled).lower()
-        changed.append("AUTH_OAUTH_ENABLED")
-
     if not changed:
         return {"status": "no_changes", "changed": []}
 
@@ -184,5 +157,8 @@ async def update_settings(body: UpdateJiraConnection):
     # Update environment variables for current process
     for key in changed:
         os.environ[key] = env_dict[key]
+
+    # The shared httpx client bakes the Basic Auth header in; rebuild it with the new credentials.
+    await close_client()
 
     return {"status": "updated", "changed": changed}

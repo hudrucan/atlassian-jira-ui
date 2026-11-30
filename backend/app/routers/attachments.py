@@ -16,7 +16,7 @@ from fastapi import APIRouter, File, HTTPException, Path, Query, Request, Upload
 from fastapi.responses import StreamingResponse
 from starlette.background import BackgroundTask
 from ..config import get_settings
-from ..deps import authed_jira_stream, resolve_fresh_auth
+from ..deps import authed_jira_stream, require_credentials
 from ..jira_client import jira_media_id, jira_upload_attachments
 from .issues import _format_attachment, limiter
 
@@ -49,15 +49,15 @@ async def upload_attachments(request: Request, key: str = ISSUE_KEY, files: list
         name = os.path.basename(f.filename or "") or "attachment"
         payload.append((name, data, f.content_type or "application/octet-stream"))
 
-    auth = await resolve_fresh_auth(request)
+    require_credentials()
     try:
-        created = await jira_upload_attachments(key, payload, oauth_token=auth.oauth_token, cloud_id=auth.cloud_id)
+        created = await jira_upload_attachments(key, payload)
     except httpx.HTTPStatusError as e:
         raise HTTPException(status_code=e.response.status_code, detail=e.response.text)
 
     async def with_media_id(a: dict) -> dict:
         try:
-            media_id = await jira_media_id(str(a.get("id")), oauth_token=auth.oauth_token, cloud_id=auth.cloud_id)
+            media_id = await jira_media_id(str(a.get("id")))
         except httpx.HTTPError:
             media_id = None
         return {**_format_attachment(a), "mediaId": media_id}

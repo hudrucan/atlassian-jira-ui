@@ -7,7 +7,7 @@
 # Prerequisites (once):
 #   cd backend && uv venv --python 3.13 .venv && uv pip install --python .venv/bin/python -r requirements.txt
 #   cd frontend && npm ci && npm run build
-#   backend/.env with JIRA_HOST / JIRA_EMAIL / JIRA_API_TOKEN / APP_SECRET_KEY
+#   backend/.env with JIRA_HOST / JIRA_EMAIL / JIRA_API_TOKEN
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

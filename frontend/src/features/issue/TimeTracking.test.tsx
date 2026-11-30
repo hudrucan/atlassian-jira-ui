@@ -2,7 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import App from "../../App";
-import { _handleAuthUrls, setupFetchMock } from "../../test/fetchMock";
+import { _handleSettingsUrl, setupFetchMock } from "../../test/fetchMock";
 import { createWrapper, fetchCalls, fetchMock } from "../../test/utils";
 
 /* ── Time Tracking (10.1-10.4) ── */
@@ -197,8 +197,8 @@ describe("Feature: Work log history (10.4)", () => {
       const originalImpl = originalFetch.getMockImplementation()!;
       globalThis.fetch = vi.fn((url: string | URL | Request, init?: RequestInit) => {
         const urlStr = typeof url === "string" ? url : url.toString();
-        const authResp = _handleAuthUrls(urlStr);
-        if (authResp) return Promise.resolve(authResp);
+        const settingsResp = _handleSettingsUrl(urlStr);
+        if (settingsResp) return Promise.resolve(settingsResp);
         if (urlStr.match(/\/api\/issues\/[A-Z]+-\d+\/worklog/) && (!init?.method || init.method === "GET")) {
           return Promise.resolve({
             ok: true,

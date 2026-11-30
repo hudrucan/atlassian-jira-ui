@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 logger = logging.getLogger(__name__)
 
 # Never shadow backend routes with the SPA fallback.
-_BACKEND_PREFIXES = ("api", "auth", "docs", "redoc", "openapi.json")
+_BACKEND_PREFIXES = ("api", "docs", "redoc", "openapi.json")
 _NO_CACHE = {"Cache-Control": "no-cache"}
 
 

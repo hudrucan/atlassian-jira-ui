@@ -1,8 +1,11 @@
+<p align="center"><img src="frontend/public/icon.svg" width="72" alt="Taskara logo" /></p>
+
 # Taskara (local fork)
 
 A lightweight browser UI for Jira Cloud, run locally on macOS. Personal fork of
 [ALT-F1-OpenClaw/atlassian-jira-ui](https://github.com/ALT-F1-OpenClaw/atlassian-jira-ui) (MIT),
-trimmed to a single-user, API-token setup with no Docker.
+trimmed to a single user authenticated with a Jira API token: no OAuth, no login screen,
+no Docker.
 
 One `uvicorn` process serves the FastAPI backend and the built React frontend on
 `http://localhost:5173`, started at login by a LaunchAgent.
@@ -21,6 +24,8 @@ One `uvicorn` process serves the FastAPI backend and the built React frontend on
 - **Home** — my recent issues, active sprints of the selected project, recent
   projects with server-side search. Sprint dashboard, time tracking, bulk actions,
   command palette (`⌘K`).
+- **Navigation** — the URL tracks the view, project and open issue (`/board?issue=ABC-12`),
+  so browser Back/Forward, refresh and bookmarks work.
 
 Things it deliberately leaves to Jira: workflow screens with required fields, custom
 fields, watchers, history, admin.
@@ -34,7 +39,7 @@ Requires macOS, [uv](https://docs.astral.sh/uv/) and Node 20+.
 cd backend
 uv venv --python 3.13 .venv
 uv pip install --python .venv/bin/python -r requirements.txt
-cp .env.example .env        # fill in JIRA_HOST, JIRA_EMAIL, JIRA_API_TOKEN, APP_SECRET_KEY
+cp .env.example .env        # fill in JIRA_HOST, JIRA_EMAIL, JIRA_API_TOKEN
 
 # Frontend
 cd ../frontend
@@ -46,7 +51,9 @@ cd ..
 scripts/install-launch-agent.sh
 ```
 
-API token: <https://id.atlassian.com/manage-profile/security/api-tokens>.
+API token: <https://id.atlassian.com/manage-profile/security/api-tokens>. The connection can
+also be edited later in the app under **Settings** (it rewrites `backend/.env`); until it is
+set, the app only shows a "Connect to Jira" screen.
 
 ## Day to day
 
@@ -70,7 +77,12 @@ reload.
 - **Network exposure**: the server listens on `0.0.0.0:5173` without login and acts with
   your Jira token. Anyone on the same network can use it; reinstall with
   `HOST=127.0.0.1 scripts/install-launch-agent.sh` to keep it to this Mac.
-- OAuth (multi-user) code from upstream is still present but unused with an API token.
+- **Auth**: every Jira call uses the API token from `backend/.env` (Basic Auth). Upstream's
+  OAuth/multi-user login has been removed; leftover `ATLASSIAN_*`, `AUTH_*` or
+  `APP_SECRET_KEY` lines in an old `.env` are ignored.
+- **Environment wins over `.env`**: if your shell exports `JIRA_HOST` / `JIRA_EMAIL` /
+  `JIRA_API_TOKEN`, `scripts/start-local.sh` uses those instead of `.env` (the LaunchAgent
+  doesn't inherit your shell, so it always reads `.env`).
 
 ## License
 
