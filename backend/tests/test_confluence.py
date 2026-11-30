@@ -1,0 +1,137 @@
+"""Confluence (read-only) endpoints and Confluence links on issues."""
+
+import json
+from unittest.mock import AsyncMock, patch
+
+import httpx
+import pytest
+
+
+def search_hit(page_id: str, title: str):
+    return {
+        "content": {"id": page_id, "title": title, "space": {"key": "ENG", "name": "Engineering"}},
+        "title": f"@@@hl@@@{title}@@@endhl@@@",
+        "excerpt": "some @@@hl@@@match@@@endhl@@@\n text",
+        "lastModified": "2026-11-29T10:00:00.000Z",
+        "url": f"/spaces/ENG/pages/{page_id}/{title}",
+    }
+
+
+def fake_confluence(routes: dict):
+    async def fake(request, method, path, *, base=None, params=None, json=None):
+        fake.calls.append((path, base, params))
+        if path in routes:
+            value = routes[path]
+            if isinstance(value, Exception):
+                raise value
+            return value
+        raise AssertionError(f"unexpected {path}")
+
+    fake.calls = []
+    return AsyncMock(side_effect=fake)
+
+
+@pytest.mark.asyncio
+async def test_recent_pages_are_recently_viewed_and_paged(client):
+    """Given recently viewed pages, then they are listed with space and a next page offset."""
+    mock = fake_confluence({"/wiki/rest/api/search": {"results": [search_hit("1", "Runbook")], "size": 1, "_links": {"next": "/x"}}})
+    with patch("app.routers.confluence.authed_jira_request", mock):
+        body = (await client.get("/api/confluence/recent?limit=1")).json()
+    path, base, params = mock.side_effect.calls[0]
+    assert base == "site" and "recentlyViewedContent" in params["cql"] and "type = page" in params["cql"]
+    assert body["nextStart"] == 1
+    page = body["results"][0]
+    assert page == {
+        "id": "1",
+        "title": "Runbook",
+        "space": {"key": "ENG", "name": "Engineering"},
+        "excerpt": "some match text",
+        "lastModified": "2026-11-29T10:00:00.000Z",
+        "url": "https://test.atlassian.net/wiki/spaces/ENG/pages/1/Runbook",
+    }
+
+
+@pytest.mark.asyncio
+async def test_search_quotes_the_query_and_ends_paging(client):
+    """Given a query with quotes, then it is escaped in CQL; no next link means no next page."""
+    mock = fake_confluence({"/wiki/rest/api/search": {"results": [search_hit("2", "Chat")], "size": 1, "_links": {}}})
+    with patch("app.routers.confluence.authed_jira_request", mock):
+        body = (await client.get('/api/confluence/search?q=chat "v2"&start=25')).json()
+    params = mock.side_effect.calls[0][2]
+    assert params["cql"] == 'type = page AND siteSearch ~ "chat \\"v2\\""'
+    assert params["start"] == 25
+    assert body["nextStart"] is None
+
+
+@pytest.mark.asyncio
+async def test_page_has_adf_space_author_and_attachments(client):
+    """Given a page, then its ADF body is parsed and attachments point at the proxy with their media ids."""
+    adf = {"type": "doc", "version": 1, "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Hi"}]}]}
+    routes = {
+        "/wiki/api/v2/pages/42": {
+            "id": "42",
+            "title": "Design",
+            "spaceId": "7",
+            "createdAt": "2026-11-01T00:00:00Z",
+            "version": {"number": 3, "createdAt": "2026-11-20T00:00:00Z", "authorId": "acc-1"},
+            "body": {"atlas_doc_format": {"value": json.dumps(adf)}},
+            "_links": {"base": "https://test.atlassian.net/wiki", "webui": "/spaces/ENG/pages/42/Design"},
+        },
+        "/wiki/api/v2/spaces/7": {"key": "ENG", "name": "Engineering"},
+        "/wiki/api/v2/pages/42/attachments": {"results": [
+            {"id": "att9", "title": "diagram.png", "mediaType": "image/png", "fileSize": 1234, "fileId": "uuid-9", "createdAt": "2026-11-02T00:00:00Z"},
+        ]},
+        "/user": {"accountId": "acc-1", "displayName": "Alice", "avatarUrls": {"48x48": "a.png"}},
+    }
+    with patch("app.routers.confluence.authed_jira_request", fake_confluence(routes)):
+        page = (await client.get("/api/confluence/pages/42")).json()
+    assert page["adf"] == adf
+    assert page["space"] == {"key": "ENG", "name": "Engineering"}
+    assert page["version"]["number"] == 3 and page["version"]["author"]["displayName"] == "Alice"
+    assert page["url"] == "https://test.atlassian.net/wiki/spaces/ENG/pages/42/Design"
+    assert page["attachments"] == [{
+        "id": "att9", "filename": "diagram.png", "mimeType": "image/png", "size": 1234,
+        "created": "2026-11-02T00:00:00Z", "author": None, "hasThumbnail": False,
+        "mediaId": "uuid-9", "url": "/api/confluence/pages/42/attachments/att9",
+    }]
+
+
+@pytest.mark.asyncio
+async def test_missing_page_is_404(client):
+    """Given Confluence answers 404, then so do we."""
+    err = httpx.HTTPStatusError("nope", request=httpx.Request("GET", "http://x"), response=httpx.Response(404))
+    with patch("app.routers.confluence.authed_jira_request", fake_confluence({"/wiki/api/v2/pages/5": err})):
+        resp = await client.get("/api/confluence/pages/5")
+    assert resp.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_ids_are_validated(client):
+    """Given non-numeric page ids or odd attachment ids, then they never reach Confluence."""
+    assert (await client.get("/api/confluence/pages/..%2Fadmin")).status_code in (404, 422)
+    assert (await client.get("/api/confluence/pages/1/attachments/../../x")).status_code in (404, 422)
+    assert (await client.get("/api/confluence/pages/1/attachments/9")).status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_attachment_is_proxied_from_confluence(client):
+    """Given a page attachment, then the proxy streams Confluence's download path."""
+    upstream = httpx.Response(200, headers={"content-type": "image/png"}, content=b"png")
+    with patch("app.routers.attachments.authed_jira_stream", AsyncMock(return_value=upstream)) as stream:
+        resp = await client.get("/api/confluence/pages/42/attachments/att9")
+    assert resp.status_code == 200 and resp.content == b"png"
+    assert stream.call_args.args[1] == "/wiki/rest/api/content/42/child/attachment/att9/download"
+    assert resp.headers["content-disposition"].startswith("inline")
+
+
+@pytest.mark.asyncio
+async def test_issue_confluence_links(client):
+    """Given remote links, then only Confluence pages are returned with their page ids."""
+    links = [
+        {"id": 1, "application": {"type": "com.atlassian.confluence"}, "object": {"title": "Spec", "url": "https://test.atlassian.net/wiki/pages/viewpage.action?pageId=123"}},
+        {"id": 2, "object": {"title": "Design", "url": "https://test.atlassian.net/wiki/spaces/ENG/pages/456/Design"}},
+        {"id": 3, "object": {"title": "GitHub PR", "url": "https://github.com/org/repo/pull/1"}},
+    ]
+    with patch("app.routers.issues.authed_jira_request", AsyncMock(return_value=links)):
+        body = (await client.get("/api/issues/PROJ-1/confluence")).json()
+    assert [(p["pageId"], p["title"]) for p in body] == [("123", "Spec"), ("456", "Design")]

@@ -26,6 +26,12 @@ class Settings(BaseSettings):
     frontend_dist: str = ""
 
     @property
+    def site_url(self) -> str:
+        """Site root (Jira at /rest/…, Confluence at /wiki/…)."""
+        host = self.jira_host.rstrip("/")
+        return host if host.startswith("http") else f"https://{host}"
+
+    @property
     def jira_base_url(self) -> str:
         host = self.jira_host.rstrip("/")
         if not host.startswith("http"):

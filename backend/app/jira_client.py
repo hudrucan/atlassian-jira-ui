@@ -46,14 +46,16 @@ async def jira_request(
     Args:
         method: HTTP method (GET, POST, PUT, PATCH, DELETE)
         path: API path (e.g. /search/jql)
-        base: Override base URL (default: REST API v3, use 'agile' for Agile API)
+        base: Override base URL (default: REST API v3; 'agile' for the Agile API; 'site' for a
+            path from the site root, e.g. /wiki/api/v2/… for Confluence)
         params: Query parameters
         json: JSON body
         retries: Max retry attempts on 429
     """
     s = get_settings()
 
-    url = f"{s.jira_agile_url if base == 'agile' else s.jira_base_url}{path}"
+    prefix = {"agile": s.jira_agile_url, "site": s.site_url}.get(base or "", s.jira_base_url)
+    url = f"{prefix}{path}"
 
     client = await get_client()
 
@@ -92,8 +94,11 @@ async def jira_stream(path: str) -> httpx.Response:
     drops the Authorization header on cross-origin redirects). The caller owns the
     returned response and must ``aclose()`` it.
     """
+    s = get_settings()
+    # /wiki/… paths are Confluence (site root); everything else is Jira REST v3.
+    url = f"{s.site_url}{path}" if path.startswith("/wiki/") else f"{s.jira_base_url}{path}"
     client = await get_client()
-    req = client.build_request("GET", f"{get_settings().jira_base_url}{path}", headers={"Accept": "*/*"})
+    req = client.build_request("GET", url, headers={"Accept": "*/*"})
     return await client.send(req, stream=True, follow_redirects=True)
 
 

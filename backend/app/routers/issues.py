@@ -1,7 +1,8 @@
 """Issue endpoints."""
 
 import logging
-from fastapi import APIRouter, HTTPException, Query, Request
+import re
+from fastapi import APIRouter, HTTPException, Path, Query, Request
 from pydantic import BaseModel
 import httpx
 from slowapi import Limiter
@@ -259,6 +260,31 @@ async def get_children(request: Request, key: str, max_results: int = Query(defa
         "truncated": not (data or {}).get("isLast", True),
         "progress": progress,
     }
+
+
+_CONFLUENCE_PAGE_ID = re.compile(r"(?:pageId=|/pages/)(\d+)")
+
+
+def _confluence_page_id(url: str) -> str | None:
+    m = _CONFLUENCE_PAGE_ID.search(url or "")
+    return m.group(1) if m and "/wiki/" in url else None
+
+
+@router.get("/{key}/confluence")
+async def get_confluence_links(request: Request, key: str = Path(pattern=r"^[A-Z][A-Z0-9_]*-\d+$")):
+    """Confluence pages linked to the issue (Jira remote links), with their page ids."""
+    try:
+        links = await authed_jira_request(request, "GET", f"/issue/{key}/remotelink")
+    except httpx.HTTPStatusError:
+        return []
+    pages = []
+    for link in links or []:
+        obj = link.get("object") or {}
+        page_id = _confluence_page_id(obj.get("url", ""))
+        app_type = ((link.get("application") or {}).get("type") or "").lower()
+        if page_id and ("confluence" in app_type or "/wiki/" in obj.get("url", "")):
+            pages.append({"id": str(link.get("id", "")), "pageId": page_id, "title": obj.get("title") or "Confluence page", "url": obj.get("url")})
+    return pages
 
 
 def _format_attachment(a: dict) -> dict:

@@ -18,7 +18,7 @@ from slowapi.errors import RateLimitExceeded
 from .config import get_settings
 from .jira_client import close_client
 from .routers import projects, issues, boards, search, priorities, labels, sprints
-from .routers import comments, attachments, users, notifications
+from .routers import comments, attachments, users, notifications, confluence
 from .routers import settings as settings_router
 from .spa import mount_frontend, resolve_dist
 from .version import __version__
@@ -82,6 +82,7 @@ app.include_router(attachments.router)
 app.include_router(attachments.upload_router)
 app.include_router(users.router)
 app.include_router(notifications.router)
+app.include_router(confluence.router)
 
 
 @app.get("/api/health")
