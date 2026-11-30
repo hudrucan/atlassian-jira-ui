@@ -43,11 +43,13 @@ def _format_issue(issue: dict) -> dict:
         "description": _extract_adf_text(fields.get("description")),
         "descriptionAdf": fields.get("description"),
         "status": {
+            "id": str(fields.get("status", {}).get("id", "")),
             "name": fields.get("status", {}).get("name", ""),
             "category": fields.get("status", {})
             .get("statusCategory", {})
             .get("key", ""),
         },
+        "parent": _format_related(fields.get("parent")),
         "priority": {
             "name": (fields.get("priority") or {}).get("name", ""),
             "iconUrl": (fields.get("priority") or {}).get("iconUrl", ""),
@@ -67,6 +69,44 @@ def _format_issue(issue: dict) -> dict:
         "updated": fields.get("updated"),
         "dueDate": fields.get("duedate"),
     }
+
+
+def _format_related(ref: dict | None) -> dict | None:
+    """Compact shape for an issue referenced by another (parent, child, linked issue)."""
+    if not ref or not ref.get("key"):
+        return None
+    f = ref.get("fields") or {}
+    status = f.get("status") or {}
+    return {
+        "key": ref["key"],
+        "summary": f.get("summary", ""),
+        "status": {
+            "name": status.get("name", ""),
+            "category": (status.get("statusCategory") or {}).get("key", ""),
+        },
+        "type": {
+            "name": (f.get("issuetype") or {}).get("name", ""),
+            "iconUrl": (f.get("issuetype") or {}).get("iconUrl", ""),
+        },
+    }
+
+
+def _format_link(link: dict) -> dict | None:
+    """One issue link, phrased from this issue's side ("blocks", "is blocked by", …)."""
+    t = link.get("type") or {}
+    if link.get("outwardIssue"):
+        relation, other = t.get("outward") or t.get("name", ""), link["outwardIssue"]
+    elif link.get("inwardIssue"):
+        relation, other = t.get("inward") or t.get("name", ""), link["inwardIssue"]
+    else:
+        return None
+    related = _format_related(other)
+    return {"id": str(link.get("id", "")), "relation": relation, "issue": related} if related else None
+
+
+def jql_str(value: str) -> str:
+    """Quote a user-supplied value for JQL."""
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
 def _format_user(user: dict | None) -> dict | None:
@@ -153,7 +193,13 @@ async def get_issue(request: Request, key: str):
     )
     issue = _format_issue(data)
     issue["transitions"] = [
-        {"id": t["id"], "name": t["name"]} for t in (data or {}).get("transitions", [])
+        {
+            "id": t["id"],
+            "name": t["name"],
+            # Lets the board pick the transition that lands in a given column.
+            "toStatusId": str((t.get("to") or {}).get("id", "")),
+        }
+        for t in (data or {}).get("transitions", [])
     ]
     # Include time tracking fields
     fields = (data or {}).get("fields", {})
@@ -170,7 +216,35 @@ async def get_issue(request: Request, key: str):
         _format_attachment(a) for a in fields.get("attachment") or []
     ]
     issue["commentCount"] = (fields.get("comment") or {}).get("total", 0)
+    issue["links"] = [l for l in (_format_link(x) for x in fields.get("issuelinks") or []) if l]
     return issue
+
+
+CHILD_FIELDS = "summary,status,priority,issuetype,assignee,updated"
+
+
+@router.get("/{key}/children")
+async def get_children(request: Request, key: str, max_results: int = Query(default=100, ge=1, le=100)):
+    """Issues whose parent is `key`: an epic's stories/tasks, or a story's subtasks."""
+    if not key.replace("-", "").isalnum():
+        raise HTTPException(status_code=422, detail="Invalid issue key")
+    data = await authed_jira_request(
+        request,
+        "GET",
+        "/search/jql",
+        params={"jql": f"parent = {jql_str(key)} ORDER BY Rank ASC", "maxResults": max_results, "fields": CHILD_FIELDS},
+    )
+    issues = [_format_issue(i) for i in (data or {}).get("issues", [])]
+    progress = {"new": 0, "indeterminate": 0, "done": 0}
+    for i in issues:
+        cat = i["status"]["category"]
+        progress[cat if cat in progress else "new"] += 1
+    return {
+        "issues": issues,
+        # /search/jql pages with tokens and omits totals; flag when the list is cut off.
+        "truncated": not (data or {}).get("isLast", True),
+        "progress": progress,
+    }
 
 
 def _format_attachment(a: dict) -> dict:
