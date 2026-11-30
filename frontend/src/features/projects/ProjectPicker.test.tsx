@@ -63,7 +63,7 @@ describe("Feature: Recent projects with server-side search", () => {
     await waitFor(() => expect(JSON.parse(localStorage.getItem("jira-ui-recent-projects")!)[0]).toBe("BBB"));
   });
 
-  it("Given the Home page, then project cards show recents only, not every project", async () => {
+  it("Given the Home page, then the projects list shows recents only, not every project", async () => {
     localStorage.setItem("jira-ui-view", JSON.stringify("dashboard"));
     useProjectMocks();
     render(<App />, { wrapper: createWrapper() });

@@ -118,7 +118,7 @@ export function ListView({ project, filters, onIssuesLoaded, onSelectIssue, high
       <table className="block sm:table w-full sm:min-w-[860px] text-left text-sm sm:[&_td]:whitespace-nowrap">
         <thead className="hidden sm:table-header-group border-b border-zinc-800 text-zinc-400">
           <tr>
-            <th className="px-2 py-3 w-8">
+            <th className="py-3 pl-6 pr-2 w-8">
               <input
                 type="checkbox"
                 aria-label="Select all issues"
@@ -135,10 +135,10 @@ export function ListView({ project, filters, onIssuesLoaded, onSelectIssue, high
                 className="accent-blue-600 cursor-pointer"
               />
             </th>
-            {COLUMNS.map((col) => (
+            {COLUMNS.map((col, i) => (
               <th
                 key={col.field}
-                className="group cursor-pointer select-none whitespace-nowrap px-4 py-3 font-medium transition-colors hover:text-zinc-200"
+                className={`group cursor-pointer select-none whitespace-nowrap py-3 pl-4 ${i === COLUMNS.length - 1 ? "pr-6" : "pr-4"} font-medium transition-colors hover:text-zinc-200`}
                 onClick={() => handleSort(col.field)}
                 aria-sort={sortBy === col.field ? (sortOrder === "ASC" ? "ascending" : "descending") : "none"}
               >
@@ -156,7 +156,7 @@ export function ListView({ project, filters, onIssuesLoaded, onSelectIssue, high
               className={`flex flex-wrap sm:table-row items-center gap-x-3 gap-y-0.5 sm:gap-0 border-b border-zinc-800 sm:border-zinc-900 px-4 sm:px-0 py-3 sm:py-0 transition-colors cursor-pointer ${selectedIssueIds.has(issue.key) ? "bg-blue-900/20" : ""} ${idx === highlightedIndex ? "bg-blue-900/30 ring-1 ring-blue-500/40" : "hover:bg-zinc-900/50"}`}
               onClick={() => onSelectIssue?.(issue.key)}
             >
-              <td className="sm:table-cell sm:px-2 sm:py-3 order-first sm:order-none">
+              <td className="sm:table-cell sm:py-3 sm:pl-6 sm:pr-2 order-first sm:order-none">
                 <input
                   type="checkbox"
                   aria-label={`Select ${issue.key}`}
@@ -175,18 +175,23 @@ export function ListView({ project, filters, onIssuesLoaded, onSelectIssue, high
               <td className="w-full sm:w-auto sm:table-cell sm:px-4 sm:py-3 font-mono text-blue-400 text-base sm:text-sm order-1 sm:order-none">
                 {issue.key} <OpenInJira path={`/browse/${issue.key}`} className="text-xs" />
               </td>
-              <td className="sm:table-cell sm:px-4 sm:py-3 text-zinc-400 text-xs sm:text-sm order-3 sm:order-none">{issue.type?.name}</td>
-              <td className="w-full sm:w-auto sm:table-cell sm:px-4 sm:py-3 sm:max-w-[32rem] sm:truncate order-2 sm:order-none mb-1 sm:mb-0" title={issue.summary}>{issue.summary}</td>
+              <td className="sm:table-cell sm:px-4 sm:py-3 text-zinc-400 text-xs sm:text-sm order-3 sm:order-none" title={issue.type?.name}>
+                <span className="sm:block sm:max-w-[8rem] sm:truncate">{issue.type?.name}</span>
+              </td>
+              <td className="w-full sm:w-auto sm:table-cell sm:px-4 sm:py-3 order-2 sm:order-none mb-1 sm:mb-0" title={issue.summary}>
+                {/* max-width on a <td> is ignored by auto table layout; truncate an inner block instead */}
+                <span className="sm:block sm:max-w-[28rem] sm:truncate">{issue.summary}</span>
+              </td>
               <td className="sm:table-cell sm:px-4 sm:py-3 order-3 sm:order-none">
                 <StatusBadge status={issue.status?.name} />
               </td>
               <td className="sm:table-cell sm:px-4 sm:py-3 order-3 sm:order-none">
                 <PriorityIcon priority={issue.priority?.name} />
               </td>
-              <td className="sm:table-cell sm:px-4 sm:py-3 sm:max-w-[12rem] sm:truncate text-zinc-400 text-xs sm:text-sm order-3 sm:order-none" title={issue.assignee?.displayName || undefined}>
-                {issue.assignee?.displayName || "—"}
+              <td className="sm:table-cell sm:px-4 sm:py-3 text-zinc-400 text-xs sm:text-sm order-3 sm:order-none" title={issue.assignee?.displayName || undefined}>
+                <span className="sm:block sm:max-w-[12rem] sm:truncate">{issue.assignee?.displayName || "—"}</span>
               </td>
-              <td className="sm:table-cell sm:px-4 sm:py-3 text-zinc-500 text-xs sm:text-sm order-3 sm:order-none ml-auto sm:ml-0">
+              <td className="sm:table-cell sm:py-3 sm:pl-4 sm:pr-6 text-zinc-500 text-xs sm:text-sm order-3 sm:order-none ml-auto sm:ml-0">
                 {issue.updated?.substring(0, 10) || "—"}
               </td>
             </tr>

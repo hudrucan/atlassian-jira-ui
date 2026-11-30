@@ -206,21 +206,22 @@ export function DashboardPage({
             <ProjectSearchInput value={picker.query} onChange={picker.setQuery} />
           </div>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" data-testid="dashboard-projects">
-          {picker.items.map((p) => (
-            <button
-              key={p.key}
-              onClick={() => { onSelectProject(p.key); onSetView("list"); }}
-              className="flex min-w-0 items-center gap-3 rounded-lg border border-zinc-700 bg-zinc-800/50 p-4 text-left transition-colors hover:border-blue-600 hover:bg-blue-600/10 cursor-pointer"
-            >
-              <ProjectAvatar p={p} size="lg" />
-              <div className="min-w-0">
-                <p className="truncate font-medium text-zinc-200" title={p.name}>{p.name}</p>
-                <p className="text-xs text-zinc-500">{p.key}</p>
-              </div>
-            </button>
-          ))}
-        </div>
+        {picker.items.length > 0 && (
+          <div className="divide-y divide-zinc-800 rounded-lg border border-zinc-700" data-testid="dashboard-projects">
+            {picker.items.map((p) => (
+              <button
+                key={p.key}
+                onClick={() => { onSelectProject(p.key); onSetView("list"); }}
+                aria-current={p.key === project ? "true" : undefined}
+                className={`flex w-full min-w-0 items-center gap-3 px-4 py-2.5 text-left text-sm transition-colors hover:bg-zinc-800 cursor-pointer ${p.key === project ? "bg-blue-600/10" : ""}`}
+              >
+                <ProjectAvatar p={p} size="sm" />
+                <span className="flex-1 truncate text-zinc-200" title={p.name}>{p.name}</span>
+                <span className="shrink-0 font-mono text-xs text-zinc-500">{p.key}</span>
+              </button>
+            ))}
+          </div>
+        )}
         {!picker.pending && picker.items.length === 0 && (
           <p className="text-sm text-zinc-500">{picker.searching ? "No projects match." : "No recent projects yet — search to find one."}</p>
         )}
