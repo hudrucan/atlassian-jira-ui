@@ -52,7 +52,7 @@ export function AdfRenderer({ node }: { node: AdfNode }) {
 
   switch (node.type) {
     case "mention":
-      return <span className="rounded bg-blue-500/15 px-1 text-blue-300" data-testid="adf-mention">{(attrs.text as string) || "@unknown"}</span>;
+      return <span className="rounded bg-blue-500/15 px-1 text-blue-700 dark:text-blue-300" data-testid="adf-mention">{(attrs.text as string) || "@unknown"}</span>;
     case "emoji":
       return <span>{(attrs.text as string) || (attrs.shortName as string) || ""}</span>;
     case "inlineCard":
@@ -90,9 +90,9 @@ export function AdfRenderer({ node }: { node: AdfNode }) {
     case "tableRow":
       return <tr>{children}</tr>;
     case "tableHeader":
-      return <th className="border border-zinc-700 bg-zinc-900 px-2 py-1 text-left align-top font-semibold text-zinc-200">{children}</th>;
+      return <th {...cellProps(attrs)} className="border border-zinc-700 bg-zinc-900 px-2 py-1 text-left align-top font-semibold text-zinc-200">{children}</th>;
     case "tableCell":
-      return <td className="border border-zinc-800 px-2 py-1 align-top">{children}</td>;
+      return <td {...cellProps(attrs)} className="border border-zinc-800 px-2 py-1 align-top">{children}</td>;
     case "taskList":
     case "decisionList":
       return <ul className="space-y-1 text-zinc-300">{children}</ul>;
@@ -158,6 +158,19 @@ export function AdfRenderer({ node }: { node: AdfNode }) {
     default:
       return <>{children}</>;
   }
+}
+
+const span = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v > 1 && v <= 100 ? v : undefined);
+
+/** Table cell attrs: merged cells, Confluence column widths and (tinted) background colours. */
+function cellProps(attrs: Record<string, unknown>): { colSpan?: number; rowSpan?: number; style?: React.CSSProperties } {
+  const style: React.CSSProperties = {};
+  const widths = Array.isArray(attrs.colwidth) ? attrs.colwidth.filter((w): w is number => typeof w === "number" && w > 0) : [];
+  if (widths.length) style.minWidth = Math.min(800, widths.reduce((a, b) => a + b, 0));
+  const bg = typeof attrs.background === "string" && /^#[0-9a-f]{3,8}$/i.test(attrs.background) ? attrs.background : null;
+  // Confluence picks pastel colours for a light page; a tint keeps the hue readable in both themes.
+  if (bg) style.backgroundColor = `color-mix(in srgb, ${bg} 35%, transparent)`;
+  return { colSpan: span(attrs.colspan), rowSpan: span(attrs.rowspan), style: Object.keys(style).length ? style : undefined };
 }
 
 /** A text link; links to this site's issues / Confluence pages open in-app. */

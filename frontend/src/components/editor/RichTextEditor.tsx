@@ -66,7 +66,7 @@ export function RichTextEditor({
       }),
       Placeholder.configure({ placeholder }),
       Mention.configure({
-        HTMLAttributes: { class: "rounded bg-blue-500/15 px-1 text-blue-300" },
+        HTMLAttributes: { class: "rounded bg-blue-500/15 px-1 text-blue-700 dark:text-blue-300" },
         suggestion: mentionSuggestion(issueKey),
       }),
       AdfInlineNode,
