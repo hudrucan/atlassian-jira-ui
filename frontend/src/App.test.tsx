@@ -5125,3 +5125,91 @@ describe("Feature: Lossy edits are prevented", () => {
     });
   });
 });
+
+describe("Feature: Threaded comment replies", () => {
+  const doc = (text: string) => ({ type: "doc", version: 1, content: [{ type: "paragraph", content: [{ type: "text", text }] }] });
+  const evan = { accountId: "other-9", displayName: "Evan Park", avatarUrl: "" };
+  const base = { updateAuthor: null, visibility: null, jsdPublic: true };
+  const threadPage = {
+    comments: [
+      // newest first, as the API returns them
+      { ...base, id: "r2", parentId: "root", author: evan, bodyAdf: doc("Second reply"), created: "2026-03-09T12:00:00.000Z", updated: "2026-03-09T12:00:00.000Z" },
+      { ...base, id: "r1", parentId: "root", author: mockMyself, bodyAdf: doc("First reply"), created: "2026-03-09T11:00:00.000Z", updated: "2026-03-09T11:00:00.000Z" },
+      { ...base, id: "orphan", parentId: "not-loaded", author: evan, bodyAdf: doc("Reply to an older comment"), created: "2026-03-09T10:30:00.000Z", updated: "2026-03-09T10:30:00.000Z" },
+      { ...base, id: "root", parentId: null, author: evan, bodyAdf: doc("Root comment"), created: "2026-03-09T10:00:00.000Z", updated: "2026-03-09T10:00:00.000Z" },
+    ],
+    total: 4,
+    startAt: 0,
+  };
+
+  function useThreadMock(postResponse: object = { id: "new", parentId: "root", threaded: true }) {
+    const inner = global.fetch;
+    global.fetch = vi.fn((url: string | URL | Request, init?: RequestInit) => {
+      const u = typeof url === "string" ? url : url.toString();
+      if (u.match(/\/api\/issues\/PROJ-1\/comments/)) {
+        const body = init?.method === "POST" ? postResponse : threadPage;
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(body) } as Response);
+      }
+      return inner(url, init);
+    }) as typeof fetch;
+  }
+
+  it("Given replies to a root comment, then they render nested under it, oldest first", async () => {
+    useThreadMock();
+    const { panel } = await openIssuePanel();
+
+    const threads = await within(panel).findAllByTestId("comment-thread");
+    const rootThread = threads.find((t) => within(t).queryByText("Root comment"))!;
+    const replies = within(rootThread).getByTestId("comment-replies");
+    const texts = within(replies).getAllByTestId("comment").map((c) => c.textContent);
+    expect(texts[0]).toContain("First reply");
+    expect(texts[1]).toContain("Second reply");
+    // replies are not shown again at top level
+    expect(threads.filter((t) => within(t).queryByText("First reply"))).toHaveLength(1);
+  });
+
+  it("Given a reply whose root is not loaded, then it shows on its own marked as a reply", async () => {
+    useThreadMock();
+    const { panel } = await openIssuePanel();
+
+    const threads = await within(panel).findAllByTestId("comment-thread");
+    const orphan = threads.find((t) => within(t).queryByText("Reply to an older comment"))!;
+    expect(within(orphan).getByText("↳ reply")).toBeInTheDocument();
+  });
+
+  it("Given I reply to someone's reply, then the composer opens under the thread pre-filled with a mention and posts parent_id = thread root", async () => {
+    useThreadMock();
+    const { user, panel } = await openIssuePanel();
+
+    const threads = await within(panel).findAllByTestId("comment-thread");
+    const rootThread = threads.find((t) => within(t).queryByText("Root comment"))!;
+    const secondReply = within(rootThread).getAllByTestId("comment").find((c) => within(c).queryByText("Second reply"))!;
+    await user.click(within(secondReply).getByLabelText("Reply to comment"));
+
+    const composer = within(rootThread).getByTestId("reply-composer");
+    expect(within(composer).getByText("@Evan Park")).toBeInTheDocument();
+    await user.click(within(composer).getByText("Reply"));
+
+    await waitFor(() => {
+      const post = fetchCalls().find(([url, init]) => url.endsWith("/api/issues/PROJ-1/comments") && init?.method === "POST");
+      expect(post).toBeDefined();
+      const body = JSON.parse(post![1]!.body as string);
+      expect(body.parent_id).toBe("root");
+      expect(body.body_adf.content[0].content[0]).toEqual({ type: "mention", attrs: { id: "other-9", text: "@Evan Park" } });
+    });
+  });
+
+  it("Given Jira ignores the thread link, then the user is told the reply became a regular comment", async () => {
+    useThreadMock({ id: "new", parentId: null, threaded: false });
+    const { user, panel } = await openIssuePanel();
+
+    const threads = await within(panel).findAllByTestId("comment-thread");
+    const rootThread = threads.find((t) => within(t).queryByText("Root comment"))!;
+    const rootCard = within(rootThread).getAllByTestId("comment")[0];
+    await user.click(within(rootCard).getByLabelText("Reply to comment"));
+    const composer = within(rootThread).getByTestId("reply-composer");
+    await user.click(within(composer).getByText("Reply"));
+
+    expect(await within(panel).findByText(/saved your reply as a regular comment/)).toBeInTheDocument();
+  });
+});

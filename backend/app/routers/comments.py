@@ -2,7 +2,7 @@
 
 import logging
 from fastapi import APIRouter, HTTPException, Path, Query, Request
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 import httpx
 from slowapi import Limiter
 from slowapi.util import get_remote_address
@@ -29,11 +29,14 @@ def _format_comment(c: dict) -> dict:
         "updated": c.get("updated"),
         "visibility": c.get("visibility"),
         "jsdPublic": c.get("jsdPublic", True),
+        # Jira threads replies one level deep: a reply carries its root comment's id.
+        "parentId": str(c["parentId"]) if c.get("parentId") is not None else None,
     }
 
 
 class CommentBody(BaseModel):
     body_adf: dict
+    parent_id: str | None = Field(default=None, pattern=r"^\d+$")
 
     @field_validator("body_adf")
     @classmethod
@@ -86,11 +89,15 @@ async def list_comments(
 @router.post("/{key}/comments")
 @limiter.limit(get_settings().rate_limit_mutation)
 async def add_comment(request: Request, key: str, req: CommentBody):
-    """Add a comment (ADF body) to an issue."""
-    data = await _call(
-        request, "POST", f"/issue/{key}/comment", json={"body": req.body_adf}
-    )
-    return _format_comment(data or {})
+    """Add a comment (ADF body) to an issue, optionally as a reply to `parent_id`."""
+    payload: dict = {"body": req.body_adf}
+    if req.parent_id:
+        payload["parentId"] = int(req.parent_id)
+    data = await _call(request, "POST", f"/issue/{key}/comment", json=payload)
+    comment = _format_comment(data or {})
+    # Threaded replies aren't in Jira's public API docs; tell the UI if Jira ignored the parent.
+    comment["threaded"] = not req.parent_id or comment["parentId"] == req.parent_id
+    return comment
 
 
 @router.put("/{key}/comments/{comment_id}")

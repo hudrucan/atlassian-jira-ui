@@ -1,7 +1,8 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { createContext, forwardRef, useCallback, useContext, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { useQuery, useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEditor, EditorContent, Node as TiptapNode, mergeAttributes, NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
+import { useEditor, EditorContent, Node as TiptapNode, mergeAttributes, NodeViewWrapper, ReactNodeViewRenderer, ReactRenderer } from "@tiptap/react";
 import type { NodeViewProps } from "@tiptap/react";
+import type { SuggestionOptions, SuggestionProps } from "@tiptap/suggestion";
 import StarterKit from "@tiptap/starter-kit";
 import Link from "@tiptap/extension-link";
 import { ResponsiveContainer, BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, PieChart, Pie, Cell } from "recharts";
@@ -124,6 +125,7 @@ interface IssueComment {
   updated: string | null;
   visibility: { type: string; value: string } | null;
   jsdPublic: boolean;
+  parentId?: string | null;
 }
 
 interface CommentPage {
@@ -1315,6 +1317,109 @@ function tiptapToAdf(node: Record<string, unknown>): AdfNode {
   return result;
 }
 
+/* ── @mention suggestions ── */
+
+interface MentionListHandle {
+  onKeyDown: (event: KeyboardEvent) => boolean;
+}
+
+const MentionList = forwardRef<MentionListHandle, SuggestionProps<JiraUser>>(function MentionList({ items, command }, ref) {
+  const [index, setIndex] = useState(0);
+  useEffect(() => setIndex(0), [items]);
+
+  const select = (i: number) => {
+    const user = items[i];
+    if (user) command({ id: user.accountId, label: user.displayName });
+  };
+
+  useImperativeHandle(ref, () => ({
+    onKeyDown: (event) => {
+      if (!items.length) return false;
+      if (event.key === "ArrowDown") { setIndex((i) => (i + 1) % items.length); return true; }
+      if (event.key === "ArrowUp") { setIndex((i) => (i + items.length - 1) % items.length); return true; }
+      if (event.key === "Enter" || event.key === "Tab") { select(index); return true; }
+      return false;
+    },
+  }), [items, index]);
+
+  return (
+    <div role="listbox" aria-label="Mention suggestions" className="w-64 max-h-64 overflow-y-auto rounded-md border border-zinc-700 bg-zinc-900 py-1 shadow-xl">
+      {items.length ? items.map((u, i) => (
+        <button
+          key={u.accountId}
+          type="button"
+          role="option"
+          aria-selected={i === index}
+          onMouseDown={(e) => { e.preventDefault(); select(i); }}
+          onMouseEnter={() => setIndex(i)}
+          className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm cursor-pointer ${i === index ? "bg-zinc-700 text-zinc-100" : "text-zinc-300"}`}
+        >
+          {u.avatarUrl ? <img src={u.avatarUrl} alt="" className="h-5 w-5 rounded-full" /> : <span className="h-5 w-5 rounded-full bg-zinc-700" />}
+          <span className="truncate">{u.displayName}</span>
+        </button>
+      )) : (
+        <div className="px-3 py-2 text-xs text-zinc-500">No matching people</div>
+      )}
+    </div>
+  );
+});
+
+/** Suggestion config for TipTap's Mention: searches people who can see the issue. */
+function mentionSuggestion(issueKey?: string): Omit<SuggestionOptions<JiraUser>, "editor"> {
+  return {
+    char: "@",
+    items: async ({ query }) => {
+      const params = new URLSearchParams({ query });
+      if (issueKey) params.set("issue_key", issueKey);
+      try {
+        const res = await fetch(`${API}/api/users/search?${params}`);
+        return res.ok ? ((await res.json()) as JiraUser[]) : [];
+      } catch {
+        return [];
+      }
+    },
+    render: () => {
+      let component: ReactRenderer<MentionListHandle, SuggestionProps<JiraUser>> | null = null;
+      let popup: HTMLDivElement | null = null;
+      const place = (props: SuggestionProps<JiraUser>) => {
+        const rect = props.clientRect?.();
+        if (!popup || !rect) return;
+        popup.style.left = `${Math.min(rect.left, window.innerWidth - 272)}px`;
+        popup.style.top = `${rect.bottom + 4}px`;
+      };
+      return {
+        onStart: (props) => {
+          component = new ReactRenderer(MentionList, { props, editor: props.editor });
+          popup = document.createElement("div");
+          popup.style.position = "fixed";
+          popup.style.zIndex = "80";
+          popup.appendChild(component.element);
+          document.body.appendChild(popup);
+          place(props);
+        },
+        onUpdate: (props) => {
+          component?.updateProps(props);
+          if (popup) popup.style.display = "";
+          place(props);
+        },
+        onKeyDown: ({ event }) => {
+          if (event.key === "Escape") {
+            if (popup) popup.style.display = "none";
+            return true; // swallow so the editor isn't cancelled
+          }
+          return component?.ref?.onKeyDown(event) ?? false;
+        },
+        onExit: () => {
+          popup?.remove();
+          component?.destroy();
+          popup = null;
+          component = null;
+        },
+      };
+    },
+  };
+}
+
 /* ── Rich Text Editor ── */
 
 const TOOLBAR_BTN =
@@ -1330,6 +1435,7 @@ function RichTextEditor({
   saveLabel = "Save",
   saving = false,
   autoFocus = false,
+  mentionIssueKey,
 }: {
   initialAdf: AdfNode | null;
   onSave: (adf: AdfNode) => void;
@@ -1338,6 +1444,8 @@ function RichTextEditor({
   saveLabel?: string;
   saving?: boolean;
   autoFocus?: boolean;
+  /** Issue whose viewers are offered when typing "@". */
+  mentionIssueKey?: string;
 }) {
   const editor = useEditor({
     autofocus: autoFocus ? "end" : false,
@@ -1353,6 +1461,7 @@ function RichTextEditor({
       Placeholder.configure({ placeholder }),
       Mention.configure({
         HTMLAttributes: { class: "rounded bg-blue-500/15 px-1 text-blue-300" },
+        suggestion: mentionSuggestion(mentionIssueKey),
       }),
       AdfInlineNode,
       AdfBlockNode,
@@ -2296,12 +2405,93 @@ async function sendJson(url: string, method: string, body?: unknown) {
   return res.json();
 }
 
+function CommentCard({
+  comment: c,
+  issueKey,
+  host,
+  mine,
+  orphanReply,
+  editing,
+  saving,
+  onEdit,
+  onCancelEdit,
+  onSaveEdit,
+  onDelete,
+  onReply,
+}: {
+  comment: IssueComment;
+  issueKey: string;
+  host: string;
+  mine: boolean;
+  orphanReply: boolean;
+  editing: boolean;
+  saving: boolean;
+  onEdit: () => void;
+  onCancelEdit: () => void;
+  onSaveEdit: (adf: AdfNode) => void;
+  onDelete: () => void;
+  onReply: () => void;
+}) {
+  const editable = adfIsEditable(c.bodyAdf);
+  const edited = !!c.updated && !!c.created && c.updated !== c.created;
+  const action = "text-zinc-500 hover:text-zinc-200 cursor-pointer";
+
+  return (
+    <div className="rounded-lg border border-zinc-800 bg-zinc-900/50 p-3" data-testid="comment">
+      <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
+        {c.author?.avatarUrl && <img src={c.author.avatarUrl} alt="" className="h-5 w-5 rounded-full" />}
+        <span className="font-medium text-zinc-200">{c.author?.displayName || "Unknown"}</span>
+        <span className="text-zinc-500" title={c.created || ""}>{c.created ? new Date(c.created).toLocaleString() : ""}</span>
+        {edited && <span className="text-zinc-600" title={`Edited ${new Date(c.updated!).toLocaleString()}`}>(edited)</span>}
+        {orphanReply && <span className="text-zinc-600" title="The comment it replies to is further down — load older comments">↳ reply</span>}
+        {c.visibility?.value && <span className="rounded bg-amber-500/15 px-1.5 text-amber-300" title="Restricted visibility">🔒 {c.visibility.value}</span>}
+        {c.jsdPublic === false && <span className="rounded bg-amber-500/15 px-1.5 text-amber-300">Internal</span>}
+        {!editing && (
+          <span className="ml-auto flex items-center gap-3">
+            <button onClick={onReply} className={action} aria-label="Reply to comment">Reply</button>
+            {mine && (editable ? (
+              <button onClick={onEdit} className={action} aria-label="Edit comment">Edit</button>
+            ) : host ? (
+              <a
+                href={`${host}/browse/${issueKey}?focusedCommentId=${c.id}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-zinc-500 hover:text-blue-400"
+                title="Uses text colour or sub/superscript formatting this editor can't preserve"
+              >
+                Edit in Jira ↗
+              </a>
+            ) : null)}
+            {mine && <button onClick={onDelete} className="text-zinc-500 hover:text-red-400 cursor-pointer" aria-label="Delete comment">Delete</button>}
+          </span>
+        )}
+      </div>
+      {editing ? (
+        <RichTextEditor
+          initialAdf={c.bodyAdf}
+          placeholder="Edit comment…"
+          saving={saving}
+          autoFocus
+          mentionIssueKey={issueKey}
+          onSave={(adf) => { if (!adfIsBlank(adf)) onSaveEdit(adf); }}
+          onCancel={onCancelEdit}
+        />
+      ) : c.bodyAdf ? (
+        <div className="text-sm"><AdfRenderer node={c.bodyAdf} /></div>
+      ) : null}
+    </div>
+  );
+}
+
 function CommentsSection({ issueKey, commentCount }: { issueKey: string; commentCount?: number }) {
   const queryClient = useQueryClient();
   const host = useJiraHost();
   const [composing, setComposing] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  // threadId = root shown on screen; parentId = what Jira gets (always the thread root).
+  const [replyTo, setReplyTo] = useState<{ threadId: string; parentId: string; initial: AdfNode | null } | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const { data: me } = useQuery({
     queryKey: ["myself"],
@@ -2336,8 +2526,18 @@ function CommentsSection({ issueKey, commentCount }: { issueKey: string; comment
   };
 
   const addMutation = useMutation({
-    mutationFn: (adf: AdfNode) => sendJson(`${API}/api/issues/${issueKey}/comments`, "POST", { body_adf: adf }),
-    onSuccess: () => { setComposing(false); refresh(); },
+    mutationFn: ({ adf, parentId }: { adf: AdfNode; parentId?: string }) =>
+      sendJson(`${API}/api/issues/${issueKey}/comments`, "POST", parentId ? { body_adf: adf, parent_id: parentId } : { body_adf: adf }),
+    onSuccess: (data: { threaded?: boolean }, vars) => {
+      setComposing(false);
+      setReplyTo(null);
+      setNotice(
+        vars.parentId && data?.threaded === false
+          ? "Jira saved your reply as a regular comment (it didn't accept the thread link)."
+          : null,
+      );
+      refresh();
+    },
   });
   const editMutation = useMutation({
     mutationFn: ({ id, adf }: { id: string; adf: AdfNode }) =>
@@ -2367,6 +2567,55 @@ function CommentsSection({ issueKey, commentCount }: { issueKey: string; comment
   const total = pages[0]?.total ?? commentCount ?? 0;
   const mutationError = (addMutation.error || editMutation.error || deleteMutation.error) as Error | null;
 
+  // Jira threads one level deep: replies point at their root. Roots keep the list order (newest
+  // first); replies read top-down like Jira (oldest first). A reply whose root isn't loaded yet
+  // (older page) is shown on its own until "Load older comments" brings the root in.
+  const loadedIds = new Set(comments.map((c) => c.id));
+  const repliesByRoot = new Map<string, IssueComment[]>();
+  const roots: IssueComment[] = [];
+  for (const c of comments) {
+    if (c.parentId && loadedIds.has(c.parentId)) {
+      repliesByRoot.set(c.parentId, [...(repliesByRoot.get(c.parentId) ?? []), c]);
+    } else {
+      roots.push(c);
+    }
+  }
+  for (const list of repliesByRoot.values()) {
+    list.sort((a, b) => (a.created ?? "").localeCompare(b.created ?? ""));
+  }
+
+  const startReply = (threadId: string, target: IssueComment) => {
+    addMutation.reset();
+    setNotice(null);
+    const mention: AdfNode[] =
+      target.author && target.author.accountId !== me?.accountId
+        ? [{ type: "mention", attrs: { id: target.author.accountId, text: `@${target.author.displayName}` } }, { type: "text", text: " " }]
+        : [];
+    setReplyTo({
+      threadId,
+      parentId: target.parentId ?? target.id,
+      initial: mention.length ? { type: "doc", version: 1, content: [{ type: "paragraph", content: mention }] } : null,
+    });
+  };
+
+  const renderCard = (c: IssueComment, threadId: string, orphanReply = false) => (
+    <CommentCard
+      key={c.id}
+      comment={c}
+      issueKey={issueKey}
+      host={host}
+      mine={!!me?.accountId && c.author?.accountId === me.accountId}
+      orphanReply={orphanReply}
+      editing={editingId === c.id}
+      saving={editMutation.isPending}
+      onEdit={() => { editMutation.reset(); setEditingId(c.id); }}
+      onCancelEdit={() => setEditingId(null)}
+      onSaveEdit={(adf) => editMutation.mutate({ id: c.id, adf })}
+      onDelete={() => setConfirmDeleteId(c.id)}
+      onReply={() => startReply(threadId, c)}
+    />
+  );
+
   return (
     <div data-testid="comments-section">
       <label className="block text-xs text-zinc-500 mb-2">Comments ({total})</label>
@@ -2378,9 +2627,10 @@ function CommentsSection({ issueKey, commentCount }: { issueKey: string; comment
             initialAdf={null}
             placeholder="Add a comment…"
             saveLabel="Comment"
-            saving={addMutation.isPending}
+            saving={addMutation.isPending && !replyTo}
             autoFocus
-            onSave={(adf) => { if (!adfIsBlank(adf)) addMutation.mutate(adf); }}
+            mentionIssueKey={issueKey}
+            onSave={(adf) => { if (!adfIsBlank(adf)) addMutation.mutate({ adf }); }}
             onCancel={() => { setComposing(false); addMutation.reset(); }}
           />
         </div>
@@ -2395,6 +2645,7 @@ function CommentsSection({ issueKey, commentCount }: { issueKey: string; comment
       )}
 
       {mutationError && <p className="mb-2 text-xs text-red-400" role="alert">{mutationError.message}</p>}
+      {notice && <p className="mb-2 text-xs text-amber-300" role="status">{notice}</p>}
 
       {commentsQuery.isLoading && <p className="text-xs text-zinc-500">Loading comments…</p>}
       {commentsQuery.isError && (
@@ -2408,51 +2659,32 @@ function CommentsSection({ issueKey, commentCount }: { issueKey: string; comment
       )}
 
       <ul className="space-y-3">
-        {comments.map((c) => {
-          const mine = !!me?.accountId && c.author?.accountId === me.accountId;
-          const editable = adfIsEditable(c.bodyAdf);
-          const edited = !!c.updated && !!c.created && c.updated !== c.created;
-          const editing = editingId === c.id;
+        {roots.map((root) => {
+          const replies = repliesByRoot.get(root.id) ?? [];
+          const replying = replyTo?.threadId === root.id;
           return (
-            <li key={c.id} className="rounded-lg border border-zinc-800 bg-zinc-900/50 p-3" data-testid="comment">
-              <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
-                {c.author?.avatarUrl && <img src={c.author.avatarUrl} alt="" className="h-5 w-5 rounded-full" />}
-                <span className="font-medium text-zinc-200">{c.author?.displayName || "Unknown"}</span>
-                <span className="text-zinc-500" title={c.created || ""}>{c.created ? new Date(c.created).toLocaleString() : ""}</span>
-                {edited && <span className="text-zinc-600" title={`Edited ${new Date(c.updated!).toLocaleString()}`}>(edited)</span>}
-                {c.visibility?.value && <span className="rounded bg-amber-500/15 px-1.5 text-amber-300" title="Restricted visibility">🔒 {c.visibility.value}</span>}
-                {c.jsdPublic === false && <span className="rounded bg-amber-500/15 px-1.5 text-amber-300">Internal</span>}
-                {mine && !editing && (
-                  <span className="ml-auto flex items-center gap-2">
-                    {editable ? (
-                      <button onClick={() => { editMutation.reset(); setEditingId(c.id); }} className="text-zinc-500 hover:text-zinc-200 cursor-pointer" aria-label="Edit comment">Edit</button>
-                    ) : host ? (
-                      <a
-                        href={`${host}/browse/${issueKey}?focusedCommentId=${c.id}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-zinc-500 hover:text-blue-400"
-                        title="Uses text colour or sub/superscript formatting this editor can't preserve"
-                      >
-                        Edit in Jira ↗
-                      </a>
-                    ) : null}
-                    <button onClick={() => setConfirmDeleteId(c.id)} className="text-zinc-500 hover:text-red-400 cursor-pointer" aria-label="Delete comment">Delete</button>
-                  </span>
-                )}
-              </div>
-              {editing ? (
-                <RichTextEditor
-                  initialAdf={c.bodyAdf}
-                  placeholder="Edit comment…"
-                  saving={editMutation.isPending}
-                  autoFocus
-                  onSave={(adf) => { if (!adfIsBlank(adf)) editMutation.mutate({ id: c.id, adf }); }}
-                  onCancel={() => setEditingId(null)}
-                />
-              ) : c.bodyAdf ? (
-                <div className="text-sm"><AdfRenderer node={c.bodyAdf} /></div>
-              ) : null}
+            <li key={root.id} data-testid="comment-thread">
+              {renderCard(root, root.id, !!root.parentId)}
+              {(replies.length > 0 || replying) && (
+                <ul className="mt-2 ml-4 sm:ml-8 space-y-2 border-l-2 border-zinc-800 pl-3" data-testid="comment-replies">
+                  {replies.map((r) => renderCard(r, root.id))}
+                  {replying && (
+                    <li data-testid="reply-composer">
+                      <RichTextEditor
+                        key={`${replyTo.parentId}-${replyTo.initial ? "m" : "e"}`}
+                        initialAdf={replyTo.initial}
+                        placeholder="Write a reply…"
+                        saveLabel="Reply"
+                        saving={addMutation.isPending}
+                        autoFocus
+                        mentionIssueKey={issueKey}
+                        onSave={(adf) => { if (!adfIsBlank(adf)) addMutation.mutate({ adf, parentId: replyTo.parentId }); }}
+                        onCancel={() => { setReplyTo(null); addMutation.reset(); }}
+                      />
+                    </li>
+                  )}
+                </ul>
+              )}
             </li>
           );
         })}
@@ -2733,6 +2965,7 @@ function IssueDetailPanel({
             {editingDescription ? (
               <RichTextEditor
                 initialAdf={issue.descriptionAdf}
+                mentionIssueKey={issue.key}
                 onSave={(adf) => {
                   updateMutation.mutate({ description_adf: adf });
                   setEditingDescription(false);

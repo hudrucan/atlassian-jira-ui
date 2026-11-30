@@ -146,3 +146,49 @@ async def test_jira_error_status_is_surfaced(client):
         )
 
     assert resp.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_list_comments_exposes_parent_id(client):
+    """Given a threaded reply, when GET comments, then parentId is a string (None for roots)."""
+    reply = {**JIRA_COMMENT, "id": "10501", "parentId": 10500}
+    with patch(PATCH_TARGET, new_callable=AsyncMock) as mock:
+        mock.return_value = {"comments": [reply, JIRA_COMMENT], "total": 2}
+        resp = await client.get("/api/issues/PROJ-1/comments")
+
+    comments = resp.json()["comments"]
+    assert comments[0]["parentId"] == "10500"
+    assert comments[1]["parentId"] is None
+
+
+@pytest.mark.asyncio
+async def test_reply_sends_parent_id(client):
+    """Given parent_id, when POST comment, then Jira gets an integer parentId and threaded=True if honoured."""
+    with patch(PATCH_TARGET, new_callable=AsyncMock) as mock:
+        mock.return_value = {**JIRA_COMMENT, "id": "10501", "parentId": 10500}
+        resp = await client.post("/api/issues/PROJ-1/comments", json={"body_adf": ADF, "parent_id": "10500"})
+
+    assert resp.status_code == 200
+    assert mock.call_args.kwargs["json"] == {"body": ADF, "parentId": 10500}
+    assert resp.json()["parentId"] == "10500"
+    assert resp.json()["threaded"] is True
+
+
+@pytest.mark.asyncio
+async def test_reply_flags_when_jira_ignores_parent(client):
+    """Given Jira creates the reply without a parent, then threaded=False so the UI can say so."""
+    with patch(PATCH_TARGET, new_callable=AsyncMock) as mock:
+        mock.return_value = {**JIRA_COMMENT, "id": "10501"}
+        resp = await client.post("/api/issues/PROJ-1/comments", json={"body_adf": ADF, "parent_id": "10500"})
+
+    assert resp.json()["threaded"] is False
+
+
+@pytest.mark.asyncio
+async def test_parent_id_must_be_numeric(client):
+    """Given a non-numeric parent_id, when POST comment, then 422 and Jira is not called."""
+    with patch(PATCH_TARGET, new_callable=AsyncMock) as mock:
+        resp = await client.post("/api/issues/PROJ-1/comments", json={"body_adf": ADF, "parent_id": "x"})
+
+    assert resp.status_code == 422
+    mock.assert_not_called()
