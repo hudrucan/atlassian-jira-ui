@@ -5437,3 +5437,74 @@ describe("Feature: Epic details in the issue panel", () => {
     });
   });
 });
+
+describe("Feature: Attach files from the comment editor", () => {
+  function useUploadMock(response: { ok: boolean; body: unknown }) {
+    const inner = global.fetch;
+    global.fetch = vi.fn((url: string | URL | Request, init?: RequestInit) => {
+      const u = typeof url === "string" ? url : url.toString();
+      if (u.endsWith("/api/issues/PROJ-1/attachments") && init?.method === "POST") {
+        return Promise.resolve({ ok: response.ok, status: response.ok ? 200 : 403, json: () => Promise.resolve(response.body) } as Response);
+      }
+      return inner(url, init);
+    }) as typeof fetch;
+  }
+
+  const uploaded = (mediaId: string | null, mimeType = "image/png") => [{
+    id: "950", filename: "image-20261130-101500.png", mimeType, size: 10, created: null, author: null, hasThumbnail: true, mediaId,
+  }];
+
+  async function editMyCommentAndAttach(file: File) {
+    const { user, panel } = await openIssuePanel();
+    const comments = await within(panel).findAllByTestId("comment");
+    await user.click(await within(comments[0]).findByLabelText("Edit comment"));
+    await user.upload(within(comments[0]).getByTestId("attach-input"), file);
+    return { user, panel, comment: comments[0] };
+  }
+
+  it("Given I attach a pasted screenshot, then it uploads with a unique name and is embedded so Jira renders it too", async () => {
+    useUploadMock({ ok: true, body: uploaded("3dde4b8f-77a5-4628-8fe7-34ad74696269") });
+    const { user, comment } = await editMyCommentAndAttach(new File(["png"], "image.png", { type: "image/png" }));
+
+    await waitFor(() => {
+      const post = fetchCalls().find(([url, init]) => url.endsWith("/attachments") && init?.method === "POST");
+      expect(post).toBeDefined();
+      const sent = (post![1]!.body as FormData).getAll("files")[0] as File;
+      expect(sent.name).toMatch(/^image-\d{8}-\d{6}\.png$/);
+    });
+
+    await user.click(within(comment).getByText("Save"));
+    await waitFor(() => {
+      const put = fetchCalls().find(([url, init]) => url.endsWith("/comments/c2") && init?.method === "PUT");
+      expect(put).toBeDefined();
+      const content = JSON.parse(put![1]!.body as string).body_adf.content;
+      expect(content).toContainEqual({
+        type: "mediaSingle",
+        attrs: { layout: "center" },
+        content: [{ type: "media", attrs: { type: "file", id: "3dde4b8f-77a5-4628-8fe7-34ad74696269", collection: "", alt: "image-20261130-101500.png" } }],
+      });
+      expect(content[0].content[0].text).toBe("My own plain comment");
+    });
+  });
+
+  it("Given Jira did not expose a media id, then a link to the attachment is inserted instead", async () => {
+    useUploadMock({ ok: true, body: uploaded(null, "application/pdf") });
+    const { user, comment } = await editMyCommentAndAttach(new File(["%PDF"], "spec.pdf", { type: "application/pdf" }));
+
+    await within(comment).findByText(/📎 image-20261130-101500\.png/);
+    await user.click(within(comment).getByText("Save"));
+    await waitFor(() => {
+      const put = fetchCalls().find(([url, init]) => url.endsWith("/comments/c2") && init?.method === "PUT");
+      const json = JSON.stringify(JSON.parse(put![1]!.body as string).body_adf);
+      expect(json).toContain("https://test.atlassian.net/rest/api/3/attachment/content/950");
+    });
+  });
+
+  it("Given the upload fails, then the error is shown and nothing is inserted", async () => {
+    useUploadMock({ ok: false, body: { detail: "You do not have permission to create attachments" } });
+    const { comment } = await editMyCommentAndAttach(new File(["x"], "a.png", { type: "image/png" }));
+
+    expect(await within(comment).findByRole("alert")).toHaveTextContent("You do not have permission to create attachments");
+    expect(within(comment).queryByTestId("preserved-adf")).not.toBeInTheDocument();
+  });
+});

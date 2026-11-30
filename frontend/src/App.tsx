@@ -1461,6 +1461,40 @@ function mentionSuggestion(issueKey?: string): Omit<SuggestionOptions<JiraUser>,
   };
 }
 
+/* ── Attachment uploads (paste / drop / 📎 in the editor) ── */
+
+interface UploadedAttachment extends Attachment {
+  /** Media Services id — lets the file be embedded so it also renders inline in Jira. */
+  mediaId: string | null;
+}
+
+/**
+ * Clipboard screenshots all arrive named "image.png". Give them Jira-style unique names
+ * (image-YYYYMMDD-HHMMSS.png), since embedded media is matched to attachments by filename.
+ */
+function uploadName(file: File, index: number): string {
+  if (file.name && !/^image\.(png|jpe?g|gif|webp)$/i.test(file.name)) return file.name;
+  const ext = (file.type.split("/")[1] || "png").replace("jpeg", "jpg");
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+  return `image-${stamp}${index ? `-${index}` : ""}.${ext}`;
+}
+
+/** Editor content for a freshly uploaded file: an embedded image/file card, or a link as a fallback. */
+function uploadedToEditorNode(a: UploadedAttachment, jiraHost: string): Record<string, unknown> {
+  if (a.mediaId) {
+    const media = { type: "media", attrs: { type: "file", id: a.mediaId, collection: "", alt: a.filename } };
+    const isImage = a.mimeType.startsWith("image/") && !a.mimeType.includes("svg");
+    const adf = isImage
+      ? { type: "mediaSingle", attrs: { layout: "center" }, content: [media] }
+      : { type: "mediaGroup", content: [media] };
+    return { type: "adfBlock", attrs: { adf } };
+  }
+  const href = jiraHost ? `${jiraHost}/rest/api/3/attachment/content/${a.id}` : attachmentUrl(a.id);
+  return { type: "paragraph", content: [{ type: "text", text: `📎 ${a.filename}`, marks: [{ type: "link", attrs: { href } }] }] };
+}
+
 /* ── Rich Text Editor ── */
 
 const TOOLBAR_BTN =
@@ -1476,7 +1510,7 @@ function RichTextEditor({
   saveLabel = "Save",
   saving = false,
   autoFocus = false,
-  mentionIssueKey,
+  issueKey,
 }: {
   initialAdf: AdfNode | null;
   onSave: (adf: AdfNode) => void;
@@ -1485,9 +1519,18 @@ function RichTextEditor({
   saveLabel?: string;
   saving?: boolean;
   autoFocus?: boolean;
-  /** Issue whose viewers are offered when typing "@". */
-  mentionIssueKey?: string;
+  /** Issue being edited: its viewers are offered for "@" mentions, and pasted/dropped files attach to it. */
+  issueKey?: string;
 }) {
+  const queryClient = useQueryClient();
+  const jiraHost = useJiraHost();
+  const [uploading, setUploading] = useState(0);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [dragOver, setDragOver] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  // ProseMirror's paste/drop handlers are bound once; route them to the latest upload function.
+  const uploadRef = useRef<(files: File[], pos?: number) => void>(() => {});
+
   const editor = useEditor({
     autofocus: autoFocus ? "end" : false,
     extensions: [
@@ -1502,7 +1545,7 @@ function RichTextEditor({
       Placeholder.configure({ placeholder }),
       Mention.configure({
         HTMLAttributes: { class: "rounded bg-blue-500/15 px-1 text-blue-300" },
-        suggestion: mentionSuggestion(mentionIssueKey),
+        suggestion: mentionSuggestion(issueKey),
       }),
       AdfInlineNode,
       AdfBlockNode,
@@ -1513,8 +1556,47 @@ function RichTextEditor({
         class:
           "prose dark:prose-invert prose-sm max-w-none min-h-[120px] px-3 py-2 focus:outline-none text-zinc-200",
       },
+      handlePaste: (_view, event) => {
+        const files = Array.from(event.clipboardData?.files ?? []);
+        if (!issueKey || !files.length) return false;
+        event.preventDefault();
+        uploadRef.current(files);
+        return true;
+      },
+      handleDrop: (view, event, _slice, moved) => {
+        const files = Array.from((event as DragEvent).dataTransfer?.files ?? []);
+        if (moved || !issueKey || !files.length) return false;
+        event.preventDefault();
+        setDragOver(false);
+        uploadRef.current(files, view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos);
+        return true;
+      },
     },
   });
+
+  uploadRef.current = async (files: File[], pos?: number) => {
+    if (!editor || !issueKey || !files.length) return;
+    setUploadError(null);
+    setUploading((n) => n + files.length);
+    try {
+      const form = new FormData();
+      files.forEach((f, i) => form.append("files", f, uploadName(f, i)));
+      const res = await fetch(`${API}/api/issues/${issueKey}/attachments`, { method: "POST", body: form });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(typeof data?.detail === "string" ? data.detail : `Upload failed (${res.status})`);
+      }
+      const uploaded = (await res.json()) as UploadedAttachment[];
+      // Refresh the issue so the attachment list (and embedded-media lookup) includes the new files.
+      queryClient.invalidateQueries({ queryKey: ["issue", issueKey] });
+      const nodes = uploaded.map((a) => uploadedToEditorNode(a, jiraHost));
+      editor.chain().focus().insertContentAt(pos ?? editor.state.selection.to, nodes).run();
+    } catch (e) {
+      setUploadError((e as Error).message || "Upload failed");
+    } finally {
+      setUploading((n) => n - files.length);
+    }
+  };
 
   const handleSave = () => {
     if (!editor) return;
@@ -1650,18 +1732,55 @@ function RichTextEditor({
         >
           {"{ }"}
         </button>
+        {issueKey && (
+          <>
+            <span className="w-px bg-zinc-700 mx-1" />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className={`${TOOLBAR_BTN} ${TOOLBAR_BTN_INACTIVE}`}
+              aria-label="Attach files"
+              title="Attach files (or paste / drop them)"
+            >
+              📎
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              className="hidden"
+              data-testid="attach-input"
+              onChange={(e) => {
+                const files = Array.from(e.target.files ?? []);
+                e.target.value = "";
+                uploadRef.current(files);
+              }}
+            />
+          </>
+        )}
       </div>
 
       {/* Editor */}
-      <div className="rounded-b border border-zinc-700 bg-zinc-900 overflow-y-auto max-h-[400px]">
+      <div
+        className={`rounded-b border bg-zinc-900 overflow-y-auto max-h-[400px] transition-colors ${dragOver ? "border-blue-500 ring-2 ring-blue-500/30" : "border-zinc-700"}`}
+        onDragOver={(e) => { if (issueKey && e.dataTransfer.types.includes("Files")) setDragOver(true); }}
+        onDragLeave={() => setDragOver(false)}
+        onDrop={() => setDragOver(false)}
+      >
         <EditorContent editor={editor} />
       </div>
 
+      {(uploading > 0 || uploadError) && (
+        <p className={`mt-1 text-xs ${uploadError ? "text-red-400" : "text-zinc-400"}`} role={uploadError ? "alert" : "status"}>
+          {uploadError ?? `Uploading ${uploading} file${uploading === 1 ? "" : "s"}…`}
+        </p>
+      )}
+
       {/* Actions */}
-      <div className="flex gap-2 mt-2">
+      <div className="flex items-center gap-2 mt-2">
         <button
           onClick={handleSave}
-          disabled={saving}
+          disabled={saving || uploading > 0}
           className="rounded bg-blue-600 px-3 py-1 text-xs text-white hover:bg-blue-500 transition-colors cursor-pointer disabled:opacity-50"
         >
           {saving ? "Saving…" : saveLabel}
@@ -1672,6 +1791,7 @@ function RichTextEditor({
         >
           Cancel
         </button>
+        {issueKey && <span className="ml-auto hidden text-[11px] text-zinc-600 sm:inline">Paste or drop images/files to attach</span>}
       </div>
     </div>
   );
@@ -2513,7 +2633,7 @@ function CommentCard({
           placeholder="Edit comment…"
           saving={saving}
           autoFocus
-          mentionIssueKey={issueKey}
+          issueKey={issueKey}
           onSave={(adf) => { if (!adfIsBlank(adf)) onSaveEdit(adf); }}
           onCancel={onCancelEdit}
         />
@@ -2670,7 +2790,7 @@ function CommentsSection({ issueKey, commentCount }: { issueKey: string; comment
             saveLabel="Comment"
             saving={addMutation.isPending && !replyTo}
             autoFocus
-            mentionIssueKey={issueKey}
+            issueKey={issueKey}
             onSave={(adf) => { if (!adfIsBlank(adf)) addMutation.mutate({ adf }); }}
             onCancel={() => { setComposing(false); addMutation.reset(); }}
           />
@@ -2718,7 +2838,7 @@ function CommentsSection({ issueKey, commentCount }: { issueKey: string; comment
                         saveLabel="Reply"
                         saving={addMutation.isPending}
                         autoFocus
-                        mentionIssueKey={issueKey}
+                        issueKey={issueKey}
                         onSave={(adf) => { if (!adfIsBlank(adf)) addMutation.mutate({ adf, parentId: replyTo.parentId }); }}
                         onCancel={() => { setReplyTo(null); addMutation.reset(); }}
                       />
@@ -3104,7 +3224,7 @@ function IssueDetailPanel({
             {editingDescription ? (
               <RichTextEditor
                 initialAdf={issue.descriptionAdf}
-                mentionIssueKey={issue.key}
+                issueKey={issue.key}
                 onSave={(adf) => {
                   updateMutation.mutate({ description_adf: adf });
                   setEditingDescription(false);
