@@ -24,6 +24,9 @@ const PAGE = {
   id: "42",
   title: "Chat design",
   space: { key: "ENG", name: "Engineering" },
+  spaceId: "7",
+  homepageId: "1",
+  ancestors: [{ id: "1", type: "page" }, { id: "9", type: "folder" }],
   createdAt: "2026-11-01T00:00:00Z",
   version: { number: 3, createdAt: "2026-11-20T00:00:00Z", author: { accountId: "a", displayName: "Alice Martin", avatarUrl: "" } },
   url: `${SITE}/wiki/spaces/ENG/pages/42/Chat+design`,
@@ -59,6 +62,13 @@ function mockConfluence(recent = [[summary("42", "Chat design"), summary("43", "
     if (u.pathname === "/api/confluence/search") {
       return json({ results: [summary("77", `Found ${u.searchParams.get("q")}`)], nextStart: null });
     }
+    if (u.pathname === "/api/confluence/tree/page/1") {
+      return json({ items: [{ id: "9", type: "folder", title: "Sprint Planning" }, { id: "6", type: "page", title: "Decision log" }], nextCursor: null });
+    }
+    if (u.pathname === "/api/confluence/tree/folder/9") {
+      return json({ items: [{ id: "41", type: "page", title: "Older retro" }, { id: "42", type: "page", title: "Chat design" }], nextCursor: null });
+    }
+    if (u.pathname.startsWith("/api/confluence/tree/")) return json({ items: [], nextCursor: null });
     if (u.pathname === "/api/confluence/pages/42/comments") return json(COMMENTS);
     if (u.pathname.endsWith("/comments")) return json({ footer: [], inline: [] });
     if (u.pathname === "/api/confluence/pages/42") return json(PAGE);
@@ -226,6 +236,39 @@ describe("Feature: Confluence (read-only)", () => {
       expect(screen.getByTestId("confluence-sidebar").className).toContain("md:hidden");
       await user.click(screen.getByRole("button", { name: "Show page list" }));
       expect(screen.getByTestId("confluence-sidebar").className).toContain("md:flex");
+    });
+  });
+
+  describe("Scenario: Space tree", () => {
+    it("Given no page is open, then the Space tree tab is unavailable", async () => {
+      mockConfluence();
+      await openConfluence();
+      expect(screen.getByRole("tab", { name: "Space tree" })).toBeDisabled();
+    });
+
+    it("Given a page is open, when Space tree is chosen, then the path to it is expanded and it is highlighted", async () => {
+      mockConfluence();
+      window.history.replaceState(null, "", "/confluence?page=42");
+      render(<App />, { wrapper: createWrapper() });
+      const user = userEvent.setup();
+      await screen.findByTestId("confluence-page");
+      await user.click(screen.getByRole("tab", { name: "Space tree" }));
+
+      const tree = await screen.findByTestId("confluence-tree");
+      expect(within(tree).getByTitle("Space home")).toHaveTextContent("Engineering");
+      expect(await within(tree).findByText("Sprint Planning")).toBeInTheDocument();
+      expect(within(tree).getByText("Decision log")).toBeInTheDocument();
+      // folder on the path is open, the current page is selected
+      const current = (await within(tree).findByText("Chat design")).closest('[role="treeitem"]')!;
+      expect(current).toHaveAttribute("aria-selected", "true");
+      expect(within(tree).getByText("Older retro")).toBeInTheDocument();
+      expect(JSON.parse(localStorage.getItem("jira-ui-confluence-sidebar")!)).toBe("tree");
+
+      // collapse the folder, then open another page from the tree
+      await user.click(within(tree).getByRole("button", { name: "Collapse Sprint Planning" }));
+      expect(within(tree).queryByText("Older retro")).not.toBeInTheDocument();
+      await user.click(within(tree).getByText("Decision log"));
+      await waitFor(() => expect(new URLSearchParams(window.location.search).get("page")).toBe("6"));
     });
   });
 });

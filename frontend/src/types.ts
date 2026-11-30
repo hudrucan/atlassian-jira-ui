@@ -173,6 +173,10 @@ export interface ConfluencePage {
   id: string;
   title: string;
   space: { key: string; name: string };
+  /** Content tree: the space's home page is the root; ancestors run top-down (home first). */
+  spaceId?: string | null;
+  homepageId?: string | null;
+  ancestors?: { id: string; type: "page" | "folder" | string }[];
   createdAt: string | null;
   version: { number: number | null; createdAt: string | null; author: JiraUser | null };
   url: string | null;
@@ -201,4 +205,15 @@ export interface ConfluenceComment {
 export interface ConfluenceComments {
   footer: ConfluenceComment[];
   inline: ConfluenceComment[];
+}
+
+export interface ConfluenceTreeNode {
+  id: string;
+  type: "page" | "folder";
+  title: string;
+}
+
+export interface ConfluenceTreePage {
+  items: ConfluenceTreeNode[];
+  nextCursor: string | null;
 }

@@ -6,7 +6,15 @@ import { Icon } from "../../components/ui/Icon";
 import { API, CACHE_DETAIL } from "../../lib/api";
 import { timeAgo } from "../../lib/format";
 import { usePersistentState } from "../../lib/storage";
-import type { ConfluenceComment, ConfluenceComments, ConfluencePage, ConfluencePageSummary, ConfluenceSearchPage } from "../../types";
+import type {
+  ConfluenceComment,
+  ConfluenceComments,
+  ConfluencePage,
+  ConfluencePageSummary,
+  ConfluenceSearchPage,
+  ConfluenceTreeNode,
+  ConfluenceTreePage,
+} from "../../types";
 import { AttachmentViewer } from "../issue/AttachmentViewer";
 
 /* ── Confluence (read-only) ──
@@ -36,7 +44,7 @@ export function ConfluenceView({ pageId, onOpenPage }: { pageId: string | null; 
         className={`${pageId ? "hidden" : "flex"} ${showList ? "md:flex" : "md:hidden"} w-full min-h-0 flex-col border-zinc-800 md:w-80 md:shrink-0 md:border-r`}
         data-testid="confluence-sidebar"
       >
-        <PageList selectedId={pageId} onSelect={onOpenPage} />
+        <Sidebar pageId={pageId} onSelect={onOpenPage} />
       </aside>
       <section className={`${pageId ? "block" : "hidden md:block"} min-h-0 min-w-0 flex-1 overflow-y-auto`}>
         {pageId ? (
@@ -148,6 +156,190 @@ function PageList({ selectedId, onSelect }: { selectedId: string | null; onSelec
   );
 }
 
+async function fetchPage(pageId: string): Promise<ConfluencePage> {
+  const res = await fetch(`${API}/api/confluence/pages/${pageId}`);
+  if (!res.ok) throw new Error(res.status === 404 ? "Page not found (or no access)" : `${res.status}`);
+  return res.json() as Promise<ConfluencePage>;
+}
+
+type SidebarMode = "recent" | "tree";
+
+/** Left pane: Recent/search, or the open page's space tree (like Confluence's sidebar). */
+function Sidebar({ pageId, onSelect }: { pageId: string | null; onSelect: (id: string) => void }) {
+  const [mode, setMode] = usePersistentState<SidebarMode>("jira-ui-confluence-sidebar", "recent", (v) => v === "recent" || v === "tree");
+  // Same query as the reader, so this costs no extra request.
+  const { data: page } = useQuery({
+    queryKey: ["confluence-page", pageId],
+    queryFn: () => fetchPage(pageId!),
+    enabled: !!pageId,
+    staleTime: CACHE_DETAIL,
+  });
+  const treeAvailable = !!page?.homepageId;
+  const active: SidebarMode = mode === "tree" && treeAvailable ? "tree" : "recent";
+  const tab = (m: SidebarMode, label: string, disabled = false) => (
+    <button
+      role="tab"
+      aria-selected={active === m}
+      disabled={disabled}
+      onClick={() => setMode(m)}
+      title={disabled ? "Open a page to browse its space" : undefined}
+      className={`rounded-md px-2.5 py-1 text-xs font-medium cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${active === m ? "bg-zinc-800 text-zinc-100" : "text-zinc-400 hover:text-zinc-200"}`}
+    >
+      {label}
+    </button>
+  );
+  return (
+    <>
+      <div className="flex gap-1 border-b border-zinc-800 px-3 py-2" role="tablist" aria-label="Confluence sidebar">
+        {tab("recent", "Recent")}
+        {tab("tree", "Space tree", !treeAvailable)}
+      </div>
+      {active === "tree" && page?.homepageId ? (
+        <SpaceTree page={page} onSelect={onSelect} />
+      ) : (
+        <PageList selectedId={pageId} onSelect={onSelect} />
+      )}
+    </>
+  );
+}
+
+function SpaceTree({ page, onSelect }: { page: ConfluencePage; onSelect: (id: string) => void }) {
+  // Path to the open page starts expanded (the home page is the root, not a row).
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set((page.ancestors ?? []).map((a) => a.id)));
+  useEffect(() => {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      (page.ancestors ?? []).forEach((a) => next.add(a.id));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [page.ancestors]);
+  const toggle = useCallback((id: string) => {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto py-2" data-testid="confluence-tree">
+      <button
+        onClick={() => onSelect(page.homepageId!)}
+        className={`mx-2 mb-1 flex w-[calc(100%-1rem)] items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm font-semibold text-zinc-200 hover:bg-zinc-800 cursor-pointer ${page.id === page.homepageId ? "bg-blue-600/15" : ""}`}
+        title="Space home"
+      >
+        <Icon name="home" className="h-4 w-4 shrink-0 text-zinc-400" />
+        <span className="truncate">{page.space.name || page.space.key || "Space"}</span>
+      </button>
+      <TreeLevel kind="page" id={page.homepageId!} depth={0} currentId={page.id} expanded={expanded} onToggle={toggle} onSelect={onSelect} />
+    </div>
+  );
+}
+
+function TreeLevel({
+  kind,
+  id,
+  depth,
+  currentId,
+  expanded,
+  onToggle,
+  onSelect,
+}: {
+  kind: "page" | "folder";
+  id: string;
+  depth: number;
+  currentId: string;
+  expanded: Set<string>;
+  onToggle: (id: string) => void;
+  onSelect: (id: string) => void;
+}) {
+  const q = useInfiniteQuery({
+    queryKey: ["confluence-tree", kind, id],
+    queryFn: async ({ pageParam }) => {
+      const res = await fetch(`${API}/api/confluence/tree/${kind}/${id}${pageParam ? `?cursor=${encodeURIComponent(pageParam)}` : ""}`);
+      if (!res.ok) throw new Error(`${res.status}`);
+      return res.json() as Promise<ConfluenceTreePage>;
+    },
+    initialPageParam: "",
+    getNextPageParam: (last) => last.nextCursor || undefined,
+    staleTime: CACHE_DETAIL,
+  });
+  const items = (q.data?.pages ?? []).flatMap((p) => p.items);
+  const pad = { paddingLeft: `${depth * 14 + 12}px` };
+
+  if (q.isLoading) return <p className="py-1 text-xs text-zinc-500" style={pad}>Loading…</p>;
+  if (q.isError) return <p className="py-1 text-xs text-red-400" style={pad}>Couldn't load.</p>;
+  if (items.length === 0) return depth > 0 ? <p className="py-1 text-xs italic text-zinc-600" style={pad}>No pages</p> : null;
+
+  return (
+    <ul role={depth === 0 ? "tree" : "group"} aria-label={depth === 0 ? "Space pages" : undefined}>
+      {items.map((node) => (
+        <TreeItem key={node.id} node={node} depth={depth} currentId={currentId} expanded={expanded} onToggle={onToggle} onSelect={onSelect} />
+      ))}
+      {q.hasNextPage && (
+        <li style={pad}>
+          <button onClick={() => q.fetchNextPage()} disabled={q.isFetchingNextPage} className="py-1 text-xs text-blue-400 hover:text-blue-300 disabled:opacity-50 cursor-pointer">
+            {q.isFetchingNextPage ? "Loading…" : "More…"}
+          </button>
+        </li>
+      )}
+    </ul>
+  );
+}
+
+function TreeItem({
+  node,
+  depth,
+  currentId,
+  expanded,
+  onToggle,
+  onSelect,
+}: {
+  node: ConfluenceTreeNode;
+  depth: number;
+  currentId: string;
+  expanded: Set<string>;
+  onToggle: (id: string) => void;
+  onSelect: (id: string) => void;
+}) {
+  const open = expanded.has(node.id);
+  const current = node.id === currentId;
+  const rowRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (current) rowRef.current?.scrollIntoView?.({ block: "center" });
+  }, [current]);
+
+  return (
+    <li role="treeitem" aria-expanded={open} aria-selected={current} data-testid="confluence-tree-item">
+      <div
+        ref={rowRef}
+        className={`group flex items-center gap-1 pr-2 text-sm ${current ? "bg-blue-600/15 text-blue-300" : "text-zinc-300 hover:bg-zinc-800"}`}
+        style={{ paddingLeft: `${depth * 14 + 4}px` }}
+      >
+        <button
+          onClick={() => onToggle(node.id)}
+          className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-zinc-500 hover:bg-zinc-700 hover:text-zinc-200 cursor-pointer"
+          aria-label={open ? `Collapse ${node.title}` : `Expand ${node.title}`}
+        >
+          <Icon name={open ? "chevron-down" : "chevron-right"} className="h-3.5 w-3.5" />
+        </button>
+        <button
+          onClick={() => (node.type === "folder" ? onToggle(node.id) : onSelect(node.id))}
+          className="flex min-w-0 flex-1 items-center gap-1.5 py-1.5 text-left cursor-pointer"
+          title={node.title}
+        >
+          <Icon name={node.type === "folder" ? "folder" : "file-text"} className={`h-3.5 w-3.5 shrink-0 ${node.type === "folder" ? "text-amber-400/80" : "text-zinc-500"}`} />
+          <span className={`truncate ${current ? "font-medium" : ""}`}>{node.title}</span>
+        </button>
+      </div>
+      {open && (
+        <TreeLevel kind={node.type} id={node.id} depth={depth + 1} currentId={currentId} expanded={expanded} onToggle={onToggle} onSelect={onSelect} />
+      )}
+    </li>
+  );
+}
+
 function PageReader({
   pageId,
   onBack,
@@ -161,11 +353,7 @@ function PageReader({
 }) {
   const { data: page, isLoading, error } = useQuery({
     queryKey: ["confluence-page", pageId],
-    queryFn: async () => {
-      const res = await fetch(`${API}/api/confluence/pages/${pageId}`);
-      if (!res.ok) throw new Error(res.status === 404 ? "Page not found (or no access)" : `${res.status}`);
-      return res.json() as Promise<ConfluencePage>;
-    },
+    queryFn: () => fetchPage(pageId),
     staleTime: CACHE_DETAIL,
   });
   const [viewerId, setViewerId] = useState<string | null>(null);
