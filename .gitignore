@@ -206,8 +206,9 @@ dist/
 downloads/
 eggs/
 .eggs/
-lib/
-lib64/
+# Python packaging dirs — anchored so frontend/src/lib stays tracked
+backend/lib/
+backend/lib64/
 parts/
 sdist/
 var/
