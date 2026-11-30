@@ -5,6 +5,7 @@ from slowapi import Limiter
 from slowapi.util import get_remote_address
 from ..deps import authed_jira_request
 from ..config import get_settings
+from .issues import jql_str
 
 limiter = Limiter(key_func=get_remote_address)
 router = APIRouter(prefix="/api/search", tags=["search"])
@@ -18,9 +19,9 @@ async def quick_search(request: Request,
     max_results: int = Query(default=20, le=50),
 ):
     """Quick fuzzy text search across issues."""
-    jql = f'text ~ "{q}"'
+    jql = f"text ~ {jql_str(q)}"
     if project:
-        jql = f'project = "{project}" AND {jql}'
+        jql = f"project = {jql_str(project)} AND {jql}"
     jql += " ORDER BY updated DESC"
 
     fields = "summary,status,project"

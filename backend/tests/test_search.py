@@ -31,3 +31,14 @@ async def test_quick_search_without_project(client):
     jql = call_args.kwargs.get("params", {}).get("jql", "")
     assert "project" not in jql
     assert 'text ~ "test"' in jql
+
+
+@pytest.mark.asyncio
+async def test_quick_search_escapes_quotes(client):
+    """Given a query or project containing quotes, then they are escaped instead of breaking out of the JQL string."""
+    with patch("app.routers.search.authed_jira_request", new_callable=AsyncMock) as mock:
+        mock.return_value = {"issues": []}
+        await client.get("/api/search/quick", params={"q": 'a" OR project = X', "project": 'P" OR "1"="1'})
+
+    jql = mock.call_args.kwargs["params"]["jql"]
+    assert jql.startswith('project = "P\\" OR \\"1\\"=\\"1" AND text ~ "a\\" OR project = X"')

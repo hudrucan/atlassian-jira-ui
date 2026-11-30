@@ -164,13 +164,13 @@ async def list_issues(
     if involving:
         jql_parts.append("(assignee = currentUser() OR reporter = currentUser() OR watcher = currentUser())")
     if project:
-        jql_parts.append(f'project = "{project}"')
+        jql_parts.append(f"project = {jql_str(project)}")
     if status:
-        jql_parts.append(f'status = "{status}"')
+        jql_parts.append(f"status = {jql_str(status)}")
     if assignee:
         jql_parts.append(assignee_jql(assignee))
     if type:
-        jql_parts.append(f'issuetype = "{type}"')
+        jql_parts.append(f"issuetype = {jql_str(type)}")
 
     jql = " AND ".join(jql_parts) if jql_parts else "created IS NOT EMPTY"
     jql_field = SORT_FIELD_MAP.get(sort_by, "updated")

@@ -3,6 +3,7 @@
 import logging
 from fastapi import APIRouter, Request
 from ..deps import authed_jira_request
+from .issues import jql_str
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +31,7 @@ async def _list_sprints_platform(request, project: str | None, state: str | None
     jql_parts = " OR ".join(f"sprint in {fn}" for fn in jql_fns)
     jql = f"({jql_parts})"
     if project:
-        jql = f"project = \"{project}\" AND {jql}"
+        jql = f"project = {jql_str(project)} AND {jql}"
     jql += " ORDER BY updated DESC"
 
     try:

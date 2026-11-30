@@ -170,3 +170,16 @@ async def test_list_issues_involving_me(client):
     jql = mock.call_args_list[0].kwargs["params"]["jql"]
     assert jql.startswith("(assignee = currentUser() OR reporter = currentUser() OR watcher = currentUser())")
     assert bad.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_list_issues_escapes_project_status_and_type(client):
+    """Given project/status/type filters with quotes, then each is quoted and escaped in the JQL."""
+    with patch("app.routers.issues.authed_jira_request", new_callable=AsyncMock) as mock:
+        mock.return_value = {"issues": [], "total": 0}
+        await client.get("/api/issues", params={"project": 'P" OR "1"="1', "status": 'In "QA"', "type": "Bug"})
+
+    jql = mock.call_args.kwargs["params"]["jql"]
+    assert 'project = "P\\" OR \\"1\\"=\\"1"' in jql
+    assert 'status = "In \\"QA\\""' in jql
+    assert 'issuetype = "Bug"' in jql
