@@ -2,7 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import App from "../../App";
-import { createWrapper, fetchCalls, selectSearchableOption } from "../../test/utils";
+import { chooseOption, createWrapper, fetchCalls, selectSearchableOption } from "../../test/utils";
 
 /* ── 7. Bulk Actions ── */
 
@@ -105,7 +105,7 @@ describe("Feature: Bulk actions on selected issues", () => {
       await user.click(screen.getByLabelText("Select PROJ-2"));
 
       const transitionSelect = screen.getByLabelText("Bulk transition");
-      await user.selectOptions(transitionSelect, "Done");
+      await chooseOption(user, transitionSelect, "Done");
 
       await waitFor(() => {
         const calls = fetchCalls();
@@ -125,7 +125,7 @@ describe("Feature: Bulk actions on selected issues", () => {
       await user.click(screen.getByLabelText("Select PROJ-1"));
 
       const transitionSelect = screen.getByLabelText("Bulk transition");
-      await user.selectOptions(transitionSelect, "Done");
+      await chooseOption(user, transitionSelect, "Done");
 
       await waitFor(() => {
         expect(screen.getByText(/1\/1 succeeded/)).toBeInTheDocument();
@@ -176,7 +176,7 @@ describe("Feature: Bulk actions on selected issues", () => {
       await user.click(screen.getByLabelText("Select PROJ-3"));
 
       const prioritySelect = screen.getByLabelText("Bulk priority");
-      await user.selectOptions(prioritySelect, "Highest");
+      await chooseOption(user, prioritySelect, "Highest");
 
       await waitFor(() => {
         const calls = fetchCalls();
@@ -198,7 +198,7 @@ describe("Feature: Bulk actions on selected issues", () => {
       await user.click(screen.getByLabelText("Select PROJ-1"));
 
       const prioritySelect = screen.getByLabelText("Bulk priority");
-      await user.selectOptions(prioritySelect, "Low");
+      await chooseOption(user, prioritySelect, "Low");
 
       await waitFor(() => {
         expect(screen.getByText(/1\/1 succeeded/)).toBeInTheDocument();

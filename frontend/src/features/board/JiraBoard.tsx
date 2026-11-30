@@ -1,3 +1,4 @@
+import { SearchableSelect } from "../../components/ui/SearchableSelect";
 import { DndContext, DragOverlay, PointerSensor, TouchSensor, useSensor, useSensors, useDroppable, closestCenter } from "@dnd-kit/core";
 import type { DragEndEvent, DragStartEvent } from "@dnd-kit/core";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -185,31 +186,30 @@ export function JiraBoardView({ project, filters, onIssuesLoaded, onSelectIssue,
         {/* Controls */}
         <div className="mb-3 flex flex-wrap items-center gap-2 text-xs">
           {boards.length > 1 ? (
-            <select
-              value={boardId}
-              onChange={(e) => setBoardByProject({ ...boardByProject, [project]: Number(e.target.value) })}
-              className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-300 focus:border-blue-500 focus:outline-none"
-              aria-label="Board"
-            >
-              {boards.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-            </select>
+            <SearchableSelect
+              ariaLabel="Board"
+              value={String(boardId)}
+              onChange={(v) => setBoardByProject({ ...boardByProject, [project]: Number(v) })}
+              options={boards.map((b) => ({ value: String(b.id), label: b.name }))}
+              clearable={false}
+            />
           ) : (
             <span className="font-medium text-zinc-300">{data.board.name}</span>
           )}
           <OpenInJira path={`/secure/RapidBoard.jspa?rapidView=${boardId}`} />
-          <label className="ml-2 text-zinc-500" htmlFor="jira-board-swimlane">Swimlanes:</label>
-          <select
-            id="jira-board-swimlane"
+          <span className="ml-2 text-zinc-500">Swimlanes:</span>
+          <SearchableSelect
+            ariaLabel="Swimlane grouping"
             value={swimlane}
-            onChange={(e) => setSwimlane(e.target.value as JiraSwimlane)}
-            className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-300 focus:border-blue-500 focus:outline-none"
-            aria-label="Swimlane grouping"
-          >
-            <option value="none">None</option>
-            <option value="epic">Epic / parent</option>
-            <option value="assignee">Assignee</option>
-            <option value="priority">Priority</option>
-          </select>
+            onChange={(v) => setSwimlane(v as JiraSwimlane)}
+            options={[
+              { value: "none", label: "None" },
+              { value: "epic", label: "Epic / parent" },
+              { value: "assignee", label: "Assignee" },
+              { value: "priority", label: "Priority" },
+            ]}
+            clearable={false}
+          />
           {data.hasBacklog && (
             <label className="flex items-center gap-1 text-zinc-400 cursor-pointer">
               <input type="checkbox" checked={showBacklog} onChange={(e) => setShowBacklog(e.target.checked)} aria-label="Show backlog column" />

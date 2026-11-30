@@ -211,30 +211,25 @@ export function CreateIssueModal({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label htmlFor="create-type" className="block text-sm font-medium text-zinc-300 mb-1">Type</label>
-              <select
+              <SearchableSelect
                 id="create-type"
                 value={issueType}
-                onChange={(e) => setIssueType(e.target.value)}
-                className={CREATE_FIELD_CLASS}
-              >
-                {ISSUE_TYPES.map((t) => (
-                  <option key={t} value={t}>{t}</option>
-                ))}
-              </select>
+                onChange={setIssueType}
+                options={ISSUE_TYPES.map((t) => ({ value: t, label: t }))}
+                clearable={false}
+                className="w-full"
+              />
             </div>
             <div>
               <label htmlFor="create-priority" className="block text-sm font-medium text-zinc-300 mb-1">Priority</label>
-              <select
+              <SearchableSelect
                 id="create-priority"
                 value={priority}
-                onChange={(e) => setPriority(e.target.value)}
-                className={CREATE_FIELD_CLASS}
-              >
-                <option value="">Default</option>
-                {priorities?.map((p) => (
-                  <option key={p.id} value={p.name}>{p.name}</option>
-                ))}
-              </select>
+                onChange={setPriority}
+                options={(priorities ?? []).map((p) => ({ value: p.name, label: p.name }))}
+                placeholder="Default"
+                className="w-full"
+              />
             </div>
           </div>
 

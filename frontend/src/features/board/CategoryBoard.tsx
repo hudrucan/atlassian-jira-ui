@@ -1,3 +1,4 @@
+import { SearchableSelect } from "../../components/ui/SearchableSelect";
 import { Icon } from "../../components/ui/Icon";
 import { DndContext, DragOverlay, PointerSensor, TouchSensor, useSensor, useSensors, useDroppable, closestCenter } from "@dnd-kit/core";
 import type { DragEndEvent, DragStartEvent } from "@dnd-kit/core";
@@ -325,17 +326,18 @@ export function CategoryBoardView({
         )}
         {/* Board header with swimlane toggle + issue count */}
         <div className="mb-3 flex items-center gap-2 flex-wrap">
-          <label className="text-xs text-zinc-500">Swimlanes:</label>
-          <select
+          <span className="text-xs text-zinc-500">Swimlanes:</span>
+          <SearchableSelect
+            ariaLabel="Swimlane grouping"
             value={swimlane}
-            onChange={(e) => setSwimlane(e.target.value as SwimlaneSetting)}
-            className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-xs text-zinc-300 focus:border-blue-500 focus:outline-none"
-            aria-label="Swimlane grouping"
-          >
-            <option value="none">None</option>
-            <option value="assignee">Assignee</option>
-            <option value="priority">Priority</option>
-          </select>
+            onChange={(v) => setSwimlane(v as SwimlaneSetting)}
+            options={[
+              { value: "none", label: "None" },
+              { value: "assignee", label: "Assignee" },
+              { value: "priority", label: "Priority" },
+            ]}
+            clearable={false}
+          />
           <span className="ml-auto text-xs text-zinc-500">
             {issues.length}{data?.total && data.total > issues.length ? ` of ${data.total}` : ""} issues
           </span>

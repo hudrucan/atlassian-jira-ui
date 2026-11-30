@@ -53,3 +53,9 @@ export function fetchMock() {
 export function fetchCalls() {
   return fetchMock().mock.calls as [string, RequestInit | undefined][];
 }
+
+/** Pick an option from a SearchableSelect given its trigger button (opens the list, clicks the option). */
+export async function chooseOption(user: ReturnType<typeof userEvent.setup>, trigger: HTMLElement, optionText: string) {
+  await user.click(trigger);
+  await user.click(within(screen.getByRole("listbox")).getByRole("option", { name: optionText }));
+}

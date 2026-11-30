@@ -143,16 +143,14 @@ export function CreateProjectModal({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label htmlFor="create-project-type" className="block text-sm font-medium text-zinc-300 mb-1">Type</label>
-              <select
+              <SearchableSelect
                 id="create-project-type"
                 value={projectType}
-                onChange={(e) => setProjectType(e.target.value)}
-                className={CREATE_FIELD_CLASS}
-              >
-                {PROJECT_TYPES.map((t) => (
-                  <option key={t.value} value={t.value}>{t.label}</option>
-                ))}
-              </select>
+                onChange={setProjectType}
+                options={PROJECT_TYPES}
+                clearable={false}
+                className="w-full"
+              />
             </div>
             <div>
               <label htmlFor="create-project-lead" className="block text-sm font-medium text-zinc-300 mb-1">Lead</label>

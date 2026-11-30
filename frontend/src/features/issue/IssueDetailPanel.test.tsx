@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import App from "../../App";
 import { setupFetchMock } from "../../test/fetchMock";
 import { detailWithAttachments, mockIssueDetail } from "../../test/fixtures";
-import { createWrapper, fetchCalls, openIssuePanel } from "../../test/utils";
+import { chooseOption, createWrapper, fetchCalls, openIssuePanel } from "../../test/utils";
 
 /* ── Issue Detail Panel Tests ── */
 
@@ -439,7 +439,9 @@ describe("Feature: Status transitions", () => {
 
       const panel = await screen.findByRole("dialog", { name: /Issue detail/ });
       const transitionSelect = within(panel).getByLabelText("Transition status");
-      const options = within(transitionSelect).getAllByRole("option");
+      expect(transitionSelect).toHaveTextContent("In Progress"); // current status on the button
+      await user.click(transitionSelect);
+      const options = within(screen.getByRole("listbox")).getAllByRole("option");
       const optionTexts = options.map((o) => o.textContent);
       expect(optionTexts).toContain("To Do");
       expect(optionTexts).toContain("Done");
@@ -456,7 +458,7 @@ describe("Feature: Status transitions", () => {
 
       const panel = await screen.findByRole("dialog", { name: /Issue detail/ });
       const transitionSelect = within(panel).getByLabelText("Transition status");
-      await user.selectOptions(transitionSelect, "31");
+      await chooseOption(user, transitionSelect, "Done");
 
       await waitFor(() => {
         const calls = fetchCalls();

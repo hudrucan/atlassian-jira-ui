@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import App from "../../App";
 import { mockIssueDetail } from "../../test/fixtures";
-import { createWrapper, fetchCalls } from "../../test/utils";
+import { chooseOption, createWrapper, fetchCalls } from "../../test/utils";
 
 /* ── Board View (Kanban) ── */
 
@@ -153,7 +153,7 @@ describe("Feature: Board view supports swimlanes", () => {
       await user.click(screen.getByRole("tab", { name: /board/i }));
 
       const swimlaneSelect = await screen.findByLabelText("Swimlane grouping");
-      expect(swimlaneSelect).toHaveValue("none");
+      expect(swimlaneSelect).toHaveTextContent("None");
     });
   });
 
@@ -164,7 +164,7 @@ describe("Feature: Board view supports swimlanes", () => {
 
       await user.click(screen.getByRole("tab", { name: /board/i }));
       const swimlaneSelect = await screen.findByLabelText("Swimlane grouping");
-      await user.selectOptions(swimlaneSelect, "assignee");
+      await chooseOption(user, swimlaneSelect, "Assignee");
 
       // Should see assignee swimlane labels
       expect(await screen.findByLabelText("Swimlane Alice Martin")).toBeInTheDocument();
@@ -178,7 +178,7 @@ describe("Feature: Board view supports swimlanes", () => {
 
       await user.click(screen.getByRole("tab", { name: /board/i }));
       const swimlaneSelect = await screen.findByLabelText("Swimlane grouping");
-      await user.selectOptions(swimlaneSelect, "priority");
+      await chooseOption(user, swimlaneSelect, "Priority");
 
       // Should see priority swimlane labels
       expect(await screen.findByLabelText("Swimlane High")).toBeInTheDocument();
@@ -194,7 +194,7 @@ describe("Feature: Board view supports swimlanes", () => {
 
       await user.click(screen.getByRole("tab", { name: /board/i }));
       const swimlaneSelect = await screen.findByLabelText("Swimlane grouping");
-      await user.selectOptions(swimlaneSelect, "priority");
+      await chooseOption(user, swimlaneSelect, "Priority");
 
       const highSwimlane = await screen.findByLabelText("Swimlane High");
       expect(highSwimlane).toHaveAttribute("aria-expanded", "true");
@@ -216,7 +216,7 @@ describe("Feature: Board view supports swimlanes", () => {
 
       await user.click(screen.getByRole("tab", { name: /board/i }));
       const swimlaneSelect = await screen.findByLabelText("Swimlane grouping");
-      await user.selectOptions(swimlaneSelect, "assignee");
+      await chooseOption(user, swimlaneSelect, "Assignee");
 
       expect(await screen.findByLabelText("Swimlane Unassigned")).toBeInTheDocument();
     });
@@ -393,7 +393,7 @@ describe("Feature: Real Jira board columns", () => {
     render(<App />, { wrapper: createWrapper() });
 
     const board = await screen.findByTestId("jira-board");
-    await user.selectOptions(within(board).getByLabelText("Swimlane grouping"), "epic");
+    await chooseOption(user, within(board).getByLabelText("Swimlane grouping"), "Epic / parent");
 
     const lanes = within(board).getAllByTestId("board-lane");
     expect(lanes).toHaveLength(2);

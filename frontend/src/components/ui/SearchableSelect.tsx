@@ -17,6 +17,9 @@ export function SearchableSelect({
   disabled = false,
   id,
   autoOpen = false,
+  clearable = true,
+  searchable,
+  displayLabel,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -27,7 +30,14 @@ export function SearchableSelect({
   disabled?: boolean;
   id?: string;
   autoOpen?: boolean;
+  /** Offer the placeholder as a "no value" option (filters). Off for pickers that always have a value. */
+  clearable?: boolean;
+  /** Show the search box; default: only for lists longer than 8. */
+  searchable?: boolean;
+  /** Button text instead of the selected option's label (e.g. the current status above its transitions). */
+  displayLabel?: string;
 }) {
+  const showSearch = searchable ?? options.length > 8;
   const [open, setOpen] = useState(autoOpen);
   const [search, setSearch] = useState("");
   const containerRef = useRef<HTMLDivElement>(null);
@@ -60,11 +70,15 @@ export function SearchableSelect({
     }
   }, [highlightIdx]);
 
-  const selectedLabel = value
+  const selectedLabel = displayLabel ?? (value
     ? options.find((o) => o.value === value)?.label || value
-    : placeholder;
+    : placeholder);
+  const muted = !value && !displayLabel;
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    // While the list is open it owns the keyboard: keys must not reach the app's single-key
+    // shortcuts (j/k, c, b…) — the search box may be hidden, so focus can sit on the button.
+    if (open) e.stopPropagation();
     if (!open) {
       if (e.key === "ArrowDown" || e.key === "Enter" || e.key === " ") {
         e.preventDefault();
@@ -117,13 +131,14 @@ export function SearchableSelect({
         }}
         className={`${FILTER_SELECT_CLASS} ${className.includes("w-full") ? "w-full" : "w-full lg:w-auto"} flex items-center justify-between gap-1 text-left ${disabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}
       >
-        <span className={`min-w-0 truncate ${value ? "text-zinc-200" : "text-zinc-400"}`} title={selectedLabel}>{selectedLabel}</span>
+        <span className={`min-w-0 truncate ${muted ? "text-zinc-400" : "text-zinc-200"}`} title={selectedLabel}>{selectedLabel}</span>
         <svg className="h-3.5 w-3.5 text-zinc-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={open ? "M18 15l-6-6-6 6" : "M6 9l6 6 6-6"} />
         </svg>
       </button>
       {open && (
         <div className="absolute z-50 mt-1 w-full min-w-[200px] rounded-md border border-zinc-700 bg-zinc-900 shadow-lg">
+          {showSearch && (
           <div className="p-1.5">
             <input
               ref={inputRef}
@@ -135,11 +150,13 @@ export function SearchableSelect({
               aria-label="Search options"
             />
           </div>
+          )}
           <ul
             ref={listRef}
             role="listbox"
             className="max-h-60 overflow-y-auto py-1"
           >
+            {clearable && (
             <li
               role="option"
               aria-selected={value === ""}
@@ -150,6 +167,7 @@ export function SearchableSelect({
             >
               {placeholder}
             </li>
+            )}
             {filtered.map((o, i) => (
               <li
                 key={o.value}

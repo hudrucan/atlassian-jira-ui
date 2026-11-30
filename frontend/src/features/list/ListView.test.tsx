@@ -411,10 +411,9 @@ describe("Feature: Keyboard shortcuts — j/k navigation in list view", () => {
       render(<App />, { wrapper: createWrapper() });
       await screen.findByText("PROJ-1");
 
-      // Click the SearchableSelect to open it — focus moves to the search input
+      // Open a dropdown (short lists have no search box, focus stays on its button) and type
       await user.click(screen.getByLabelText("Filter by type"));
-      const searchInput = await screen.findByLabelText("Search options");
-      await user.click(searchInput);
+      await screen.findByRole("listbox");
       await user.keyboard("j");
 
       const tbody = screen.getAllByRole("rowgroup")[1];

@@ -8,7 +8,7 @@ import { RichTextEditor } from "../../components/editor/RichTextEditor";
 import { adfIsEditable } from "../../components/editor/adf";
 import { ErrorDisplay, LoadingSpinner } from "../../components/ui/Feedback";
 import { OpenInJira } from "../../components/ui/OpenInJira";
-import { FILTER_SELECT_CLASS } from "../../components/ui/SearchableSelect";
+import { SearchableSelect } from "../../components/ui/SearchableSelect";
 import { PriorityIcon, StatusBadge } from "../../components/ui/StatusBadge";
 import { AttachmentList } from "./Attachments";
 import { AttachmentViewer } from "./AttachmentViewer";
@@ -236,19 +236,14 @@ export function IssueDetailPanel({
             <div>
               <label className="block text-xs text-zinc-500 mb-1">Status</label>
               {issue.transitions?.length > 0 ? (
-                <select
+                <SearchableSelect
+                  ariaLabel="Transition status"
                   value=""
-                  onChange={(e) => {
-                    if (e.target.value) transitionMutation.mutate(e.target.value);
-                  }}
-                  aria-label="Transition status"
-                  className={FILTER_SELECT_CLASS}
-                >
-                  <option value="" disabled>{issue.status?.name}</option>
-                  {issue.transitions.map((t) => (
-                    <option key={t.id} value={t.id}>{t.name}</option>
-                  ))}
-                </select>
+                  displayLabel={issue.status?.name}
+                  onChange={(v) => { if (v) transitionMutation.mutate(v); }}
+                  options={issue.transitions.map((t) => ({ value: t.id, label: t.name }))}
+                  clearable={false}
+                />
               ) : (
                 <StatusBadge status={issue.status?.name} />
               )}

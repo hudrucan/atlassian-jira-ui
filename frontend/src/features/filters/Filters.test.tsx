@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import App from "../../App";
-import { createWrapper, fetchCalls, selectSearchableOption } from "../../test/utils";
+import { chooseOption, createWrapper, fetchCalls, selectSearchableOption } from "../../test/utils";
 
 describe("Feature: Filter dropdowns", () => {
   describe("Scenario: Filter bar is displayed with three dropdowns", () => {
@@ -154,7 +154,7 @@ describe("Feature: View and filters survive a refresh", () => {
 
     await user.click(await screen.findByRole("tab", { name: /Board/ }));
     const swimlane = await screen.findByLabelText("Swimlane grouping");
-    await user.selectOptions(swimlane, "assignee");
+    await chooseOption(user, swimlane, "Assignee");
 
     await waitFor(() => {
       expect(JSON.parse(localStorage.getItem("jira-ui-view")!)).toBe("board");

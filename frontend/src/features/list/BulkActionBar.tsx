@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { FILTER_SELECT_CLASS, SearchableSelect } from "../../components/ui/SearchableSelect";
+import { SearchableSelect } from "../../components/ui/SearchableSelect";
 import { FALLBACK_PRIORITIES } from "../issue/IssueDetailPanel";
 import { API, CACHE_STATIC } from "../../lib/api";
 import type { IssueDetail, JiraPriority, ProjectMember } from "../../types";
@@ -139,18 +139,15 @@ export function BulkActionBar({
         ) : (
           <>
             {/* Transition */}
-            <select
-              aria-label="Bulk transition"
+            <SearchableSelect
+              ariaLabel="Bulk transition"
               value=""
-              onChange={(e) => { if (e.target.value) handleBulkTransition(e.target.value); }}
-              className={FILTER_SELECT_CLASS}
+              onChange={(v) => { if (v) handleBulkTransition(v); }}
+              options={COMMON_TRANSITIONS.map((t) => ({ value: t, label: t }))}
+              placeholder="Transition..."
+              clearable={false}
               disabled={busy}
-            >
-              <option value="" disabled>Transition...</option>
-              {COMMON_TRANSITIONS.map((t) => (
-                <option key={t} value={t}>{t}</option>
-              ))}
-            </select>
+            />
 
             {/* Assign */}
             <SearchableSelect
@@ -166,18 +163,15 @@ export function BulkActionBar({
             />
 
             {/* Priority */}
-            <select
-              aria-label="Bulk priority"
+            <SearchableSelect
+              ariaLabel="Bulk priority"
               value=""
-              onChange={(e) => { if (e.target.value) handleBulkPriority(e.target.value); }}
-              className={FILTER_SELECT_CLASS}
+              onChange={(v) => { if (v) handleBulkPriority(v); }}
+              options={(priorities || FALLBACK_PRIORITIES.map((p) => ({ id: p, name: p, iconUrl: "" }))).map((p) => ({ value: p.name, label: p.name }))}
+              placeholder="Priority..."
+              clearable={false}
               disabled={busy}
-            >
-              <option value="" disabled>Priority...</option>
-              {(priorities || FALLBACK_PRIORITIES.map((p) => ({ id: p, name: p, iconUrl: "" }))).map((p) => (
-                <option key={p.id} value={p.name}>{p.name}</option>
-              ))}
-            </select>
+            />
           </>
         )}
 

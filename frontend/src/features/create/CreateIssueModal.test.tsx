@@ -39,8 +39,7 @@ describe("Feature: Quick create modal — 'c' key opens create issue modal (6.1)
       await screen.findByText("PROJ-1");
 
       await user.click(screen.getByLabelText("Filter by type"));
-      const searchInput = await screen.findByLabelText("Search options");
-      await user.click(searchInput);
+      await screen.findByRole("listbox");
       await user.keyboard("c");
 
       expect(screen.queryByRole("dialog", { name: /create issue/i })).not.toBeInTheDocument();
@@ -109,10 +108,10 @@ describe("Feature: Quick create modal — form fields (6.2)", () => {
 
       const dialog = screen.getByRole("dialog", { name: /create issue/i });
       const typeSelect = within(dialog).getByLabelText(/type/i);
-      expect(within(typeSelect).getByText("Task")).toBeInTheDocument();
-      expect(within(typeSelect).getByText("Bug")).toBeInTheDocument();
-      expect(within(typeSelect).getByText("Story")).toBeInTheDocument();
-      expect(within(typeSelect).getByText("Epic")).toBeInTheDocument();
+      expect(typeSelect).toHaveTextContent("Task");
+      await userEvent.click(typeSelect);
+      const options = within(screen.getByRole("listbox")).getAllByRole("option").map((o) => o.textContent);
+      expect(options).toEqual(["Task", "Bug", "Story", "Epic"]);
     });
   });
 
@@ -125,11 +124,13 @@ describe("Feature: Quick create modal — form fields (6.2)", () => {
 
       const dialog = screen.getByRole("dialog", { name: /create issue/i });
       const prioritySelect = within(dialog).getByLabelText(/priority/i);
-      await waitFor(() => {
-        expect(within(prioritySelect).getByText("Highest")).toBeInTheDocument();
-        expect(within(prioritySelect).getByText("High")).toBeInTheDocument();
-        expect(within(prioritySelect).getByText("Low")).toBeInTheDocument();
-      });
+      expect(prioritySelect).toHaveTextContent("Default");
+      await userEvent.click(prioritySelect);
+      const listbox = screen.getByRole("listbox");
+      // Options appear once /api/priorities answers (the open list re-renders).
+      expect(await within(listbox).findByRole("option", { name: "Highest" })).toBeInTheDocument();
+      expect(within(listbox).getByRole("option", { name: "High" })).toBeInTheDocument();
+      expect(within(listbox).getByRole("option", { name: "Low" })).toBeInTheDocument();
     });
   });
 });
