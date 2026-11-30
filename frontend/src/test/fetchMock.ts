@@ -11,7 +11,7 @@ export function _handleSettingsUrl(urlStr: string): Response | null {
   return null;
 }
 
-export function setupFetchMock(overrides?: { issueDetail?: object; patchResponse?: object; transitionResponse?: object; createResponse?: object; createError?: boolean }) {
+export function setupFetchMock(overrides?: { issueDetail?: object; patchResponse?: object; transitionResponse?: object; createResponse?: object; createError?: boolean; bulkTransitions?: object }) {
   const detail = overrides?.issueDetail || mockIssueDetail;
   const patchRes = overrides?.patchResponse || { status: "ok", key: "PROJ-1" };
   const transitionRes = overrides?.transitionResponse || { status: "ok", key: "PROJ-1" };
@@ -87,6 +87,19 @@ export function setupFetchMock(overrides?: { issueDetail?: object; patchResponse
         ok: true,
         json: () => Promise.resolve(mockWorklogs),
       } as Response);
+    }
+    // Bulk transitions: every selected issue gets the fixture detail's transitions.
+    if (urlStr.includes("/api/issues/transitions?")) {
+      const keys = new URL(urlStr, "http://localhost").searchParams.getAll("keys");
+      const fixture = detail as { transitions: { id: string; toStatusId: string; toStatus: string; toCategory: string }[] };
+      const body = overrides?.bulkTransitions ?? {
+        targets: fixture.transitions.map((t) => ({
+          statusId: t.toStatusId, name: t.toStatus, category: t.toCategory,
+          transitions: Object.fromEntries(keys.map((k) => [k, t.id])),
+        })),
+        failed: [],
+      };
+      return Promise.resolve({ ok: true, json: () => Promise.resolve(body) } as Response);
     }
     // Issue detail: /api/issues/PROJ-1 (not /api/issues?...)
     if (urlStr.match(/\/api\/issues\/[A-Z]+-\d+\/transition/) && init?.method === "POST") {

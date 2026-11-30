@@ -2,6 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import App from "../../App";
+import { setupFetchMock } from "../../test/fetchMock";
 import { chooseOption, createWrapper, fetchCalls, selectSearchableOption } from "../../test/utils";
 
 /* ── 7. Bulk Actions ── */
@@ -130,6 +131,30 @@ describe("Feature: Bulk actions on selected issues", () => {
       await waitFor(() => {
         expect(screen.getByText(/1\/1 succeeded/)).toBeInTheDocument();
       });
+    });
+  });
+
+  describe("Scenario: Bulk transition follows each issue's workflow", () => {
+    it("Given the workflow's done status is 'Public release' and only PROJ-1 can reach it, then the option shows 1/2 and only PROJ-1 moves", async () => {
+      setupFetchMock({ bulkTransitions: {
+        targets: [{ statusId: "10", name: "Public release", category: "done", transitions: { "PROJ-1": "77" } }],
+        failed: [],
+      } });
+      const user = userEvent.setup();
+      render(<App />, { wrapper: createWrapper() });
+      await screen.findByText("PROJ-1");
+
+      await user.click(screen.getByLabelText("Select PROJ-1"));
+      await user.click(screen.getByLabelText("Select PROJ-2"));
+      await waitFor(() => expect(fetchCalls().some(([u]) => String(u).includes("/api/issues/transitions?keys=PROJ-1&keys=PROJ-2"))).toBe(true));
+
+      await chooseOption(user, screen.getByLabelText("Bulk transition"), "Public release (1/2)");
+
+      await waitFor(() => expect(screen.getByText(/1\/2 succeeded, 1 failed/)).toBeInTheDocument());
+      const posts = fetchCalls().filter(([u, init]: [string, RequestInit | undefined]) => String(u).includes("/transition") && init?.method === "POST");
+      expect(posts).toHaveLength(1);
+      expect(posts[0][0]).toContain("/api/issues/PROJ-1/transition");
+      expect(JSON.parse(posts[0][1]!.body as string).transition_id).toBe("77");
     });
   });
 

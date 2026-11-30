@@ -1,5 +1,6 @@
 """Issue endpoints."""
 
+import asyncio
 import logging
 import re
 from fastapi import APIRouter, HTTPException, Path, Query, Request
@@ -200,6 +201,61 @@ async def list_issues(
     }
 
 
+def _transition_target(t: dict) -> dict:
+    to = t.get("to") or {}
+    return {
+        "toStatusId": str(to.get("id", "")),
+        "toStatus": to.get("name", ""),
+        "toCategory": (to.get("statusCategory") or {}).get("key", ""),
+    }
+
+
+ISSUE_KEY_RE = re.compile(r"^[A-Z][A-Z0-9_]*-\d+$")
+CATEGORY_RANK = {"new": 0, "indeterminate": 1, "done": 2}
+BULK_LIMIT = 50
+
+
+@router.get("/transitions")
+async def bulk_transitions(request: Request, keys: list[str] = Query(min_length=1, max_length=BULK_LIMIT)):
+    """Statuses the given issues can move to, from each issue's own workflow.
+
+    One entry per target status, with the transition to use for every issue that can reach it
+    (issues in different projects/workflows may only share some targets).
+    """
+    keys = list(dict.fromkeys(keys))
+    if any(not ISSUE_KEY_RE.match(k) for k in keys):
+        raise HTTPException(status_code=422, detail="Invalid issue key")
+
+    sem = asyncio.Semaphore(8)
+
+    async def one(key: str):
+        async with sem:
+            try:
+                data = await authed_jira_request(request, "GET", f"/issue/{key}/transitions")
+            except httpx.HTTPStatusError:
+                return key, None
+        return key, (data or {}).get("transitions", [])
+
+    results = await asyncio.gather(*(one(k) for k in keys))
+    targets: dict[str, dict] = {}
+    failed = []
+    for key, transitions in results:
+        if transitions is None:
+            failed.append(key)
+            continue
+        for t in transitions:
+            to = _transition_target(t)
+            if not to["toStatusId"]:
+                continue
+            entry = targets.setdefault(
+                to["toStatusId"],
+                {"statusId": to["toStatusId"], "name": to["toStatus"], "category": to["toCategory"], "transitions": {}},
+            )
+            entry["transitions"].setdefault(key, str(t["id"]))
+    ordered = sorted(targets.values(), key=lambda e: (CATEGORY_RANK.get(e["category"], 1), e["name"].lower()))
+    return {"targets": ordered, "failed": failed}
+
+
 @router.get("/{key}")
 async def get_issue(request: Request, key: str):
     """Get issue details."""
@@ -211,8 +267,8 @@ async def get_issue(request: Request, key: str):
         {
             "id": t["id"],
             "name": t["name"],
-            # Lets the board pick the transition that lands in a given column.
-            "toStatusId": str((t.get("to") or {}).get("id", "")),
+            # Lets the board pick the transition that lands in a given column / status category.
+            **_transition_target(t),
         }
         for t in (data or {}).get("transitions", [])
     ]

@@ -204,17 +204,8 @@ export function CategoryBoardView({
       if (!res.ok) return;
       const detail = (await res.json()) as IssueDetail;
 
-      // Map target category to likely transition names
-      const categoryTransitionNames: Record<StatusCategory, string[]> = {
-        new: ["to do", "backlog", "open", "reopen", "reopened"],
-        indeterminate: ["in progress", "in review", "start progress", "start", "review"],
-        done: ["done", "close", "closed", "resolve", "resolved", "complete"],
-      };
-
-      const targetNames = categoryTransitionNames[targetCategory];
-      const transition = detail.transitions.find((t) =>
-        targetNames.some((name) => t.name.toLowerCase().includes(name)),
-      ) || detail.transitions[0]; // Fallback to first available transition
+      // The workflow says where each transition lands; pick one into the target category.
+      const transition = detail.transitions.find((t) => t.toCategory === targetCategory);
 
       if (transition) {
         // Optimistic update
@@ -226,7 +217,7 @@ export function CategoryBoardView({
               ...old,
               issues: old.issues.map((i) =>
                 i.key === issue.key
-                  ? { ...i, status: { ...i.status, category: targetCategory, name: CATEGORY_LABELS[targetCategory] } }
+                  ? { ...i, status: { ...i.status, category: targetCategory, name: transition.toStatus || CATEGORY_LABELS[targetCategory] } }
                   : i,
               ),
             };
@@ -250,16 +241,8 @@ export function CategoryBoardView({
       if (!res.ok) return;
       const detail = (await res.json()) as IssueDetail;
 
-      const categoryTransitionNames: Record<StatusCategory, string[]> = {
-        new: ["to do", "backlog", "open", "reopen", "reopened"],
-        indeterminate: ["in progress", "in review", "start progress", "start", "review"],
-        done: ["done", "close", "closed", "resolve", "resolved", "complete"],
-      };
-
-      const targetNames = categoryTransitionNames[targetCategory];
-      const transition = detail.transitions.find((t) =>
-        targetNames.some((name) => t.name.toLowerCase().includes(name)),
-      ) || detail.transitions[0];
+      // The workflow says where each transition lands; pick one into the target category.
+      const transition = detail.transitions.find((t) => t.toCategory === targetCategory);
 
       if (transition) {
         queryClient.setQueryData(
@@ -270,7 +253,7 @@ export function CategoryBoardView({
               ...old,
               issues: old.issues.map((i) =>
                 i.key === issueKey
-                  ? { ...i, status: { ...i.status, category: targetCategory, name: CATEGORY_LABELS[targetCategory] } }
+                  ? { ...i, status: { ...i.status, category: targetCategory, name: transition.toStatus || CATEGORY_LABELS[targetCategory] } }
                   : i,
               ),
             };

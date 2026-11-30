@@ -134,7 +134,7 @@ async def test_issue_detail_has_parent_links_and_transition_targets(client):
 
     assert data["parent"]["key"] == "E-1" and data["parent"]["type"]["name"] == "Epic"
     assert [(l["relation"], l["issue"]["key"]) for l in data["links"]] == [("blocks", "B-1"), ("is blocked by", "C-1")]
-    assert data["transitions"] == [{"id": "11", "name": "Start", "toStatusId": "3"}]
+    assert data["transitions"] == [{"id": "11", "name": "Start", "toStatusId": "3", "toStatus": "", "toCategory": ""}]
 
 
 def test_jql_str_escapes_quotes_and_backslashes():

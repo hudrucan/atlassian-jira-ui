@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import App from "../../App";
+import { setupFetchMock } from "../../test/fetchMock";
 import { mockIssueDetail } from "../../test/fixtures";
 import { chooseOption, createWrapper, fetchCalls } from "../../test/utils";
 
@@ -322,6 +323,39 @@ describe("Feature: Board view quick-action arrows for mobile", () => {
         const body = JSON.parse((transitionCall![1] as RequestInit).body as string);
         expect(body.transition_id).toBe("31"); // "Done" transition
       });
+    });
+  });
+
+  describe("Scenario: Arrow buttons follow the workflow, not transition names", () => {
+    it("Given the only done transition is named 'Ship it', when right arrow is tapped, then that transition is used", async () => {
+      setupFetchMock({ issueDetail: { ...mockIssueDetail, transitions: [
+        { id: "21", name: "Back to backlog", toStatusId: "1", toStatus: "Backlog", toCategory: "new" },
+        { id: "88", name: "Ship it", toStatusId: "9", toStatus: "Public release", toCategory: "done" },
+      ] } });
+      render(<App />, { wrapper: createWrapper() });
+      const user = userEvent.setup();
+      await user.click(screen.getByRole("tab", { name: /board/i }));
+      const card = await screen.findByRole("article", { name: /Issue PROJ-1/ });
+      await user.click(within(card).getByRole("button", { name: /Move PROJ-1 right/ }));
+
+      await waitFor(() => {
+        const post = fetchCalls().find((c: unknown[]) => (c[0] as string).includes("/api/issues/PROJ-1/transition") && (c[1] as RequestInit)?.method === "POST");
+        expect(JSON.parse((post![1] as RequestInit).body as string).transition_id).toBe("88");
+      });
+    });
+
+    it("Given no transition reaches the target column, when right arrow is tapped, then nothing is posted", async () => {
+      setupFetchMock({ issueDetail: { ...mockIssueDetail, transitions: [
+        { id: "21", name: "Done", toStatusId: "1", toStatus: "Backlog", toCategory: "new" },
+      ] } });
+      render(<App />, { wrapper: createWrapper() });
+      const user = userEvent.setup();
+      await user.click(screen.getByRole("tab", { name: /board/i }));
+      const card = await screen.findByRole("article", { name: /Issue PROJ-1/ });
+      await user.click(within(card).getByRole("button", { name: /Move PROJ-1 right/ }));
+
+      await waitFor(() => expect(fetchCalls().some((c: unknown[]) => (c[0] as string).match(/\/api\/issues\/PROJ-1$/))).toBe(true));
+      expect(fetchCalls().some((c: unknown[]) => (c[0] as string).includes("/transition") && (c[1] as RequestInit)?.method === "POST")).toBe(false);
     });
   });
 

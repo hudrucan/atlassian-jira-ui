@@ -1,6 +1,7 @@
 """Issue endpoint tests."""
 
 import pytest
+import httpx
 from unittest.mock import patch, AsyncMock
 
 
@@ -183,3 +184,52 @@ async def test_list_issues_escapes_project_status_and_type(client):
     assert 'project = "P\\" OR \\"1\\"=\\"1"' in jql
     assert 'status = "In \\"QA\\""' in jql
     assert 'issuetype = "Bug"' in jql
+
+
+def _t(tid, name, sid, status, cat):
+    return {"id": tid, "name": name, "to": {"id": sid, "name": status, "statusCategory": {"key": cat}}}
+
+
+@pytest.mark.asyncio
+async def test_bulk_transitions_groups_by_target_status(client):
+    """Given issues on different workflows, then targets are grouped by status with each issue's own transition id."""
+    per_key = {
+        "/issue/A-1/transitions": {"transitions": [_t("11", "Start", "3", "In Progress", "indeterminate"), _t("31", "Ship it", "10", "Public release", "done")]},
+        "/issue/B-2/transitions": {"transitions": [_t("41", "Release", "10", "Public release", "done")]},
+    }
+
+    async def fake(request, method, path, **kwargs):
+        if path == "/issue/C-3/transitions":
+            raise httpx.HTTPStatusError("nope", request=httpx.Request("GET", "http://x"), response=httpx.Response(404))
+        return per_key[path]
+
+    with patch("app.routers.issues.authed_jira_request", side_effect=fake):
+        resp = await client.get("/api/issues/transitions", params=[("keys", "A-1"), ("keys", "B-2"), ("keys", "C-3")])
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["failed"] == ["C-3"]
+    assert [t["name"] for t in body["targets"]] == ["In Progress", "Public release"]
+    release = body["targets"][1]
+    assert release["category"] == "done"
+    assert release["transitions"] == {"A-1": "31", "B-2": "41"}
+
+
+@pytest.mark.asyncio
+async def test_bulk_transitions_rejects_bad_keys(client):
+    """Given a malformed key, then 422 and Jira is not called."""
+    with patch("app.routers.issues.authed_jira_request", new_callable=AsyncMock) as mock:
+        resp = await client.get("/api/issues/transitions", params={"keys": "../etc"})
+    assert resp.status_code == 422
+    mock.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_issue_detail_transitions_carry_target_status(client):
+    """Given an issue's transitions, then each carries its target status name and category."""
+    with patch("app.routers.issues.authed_jira_request", new_callable=AsyncMock) as mock:
+        mock.return_value = {"id": "1", "key": "A-1", "fields": {}, "transitions": [_t("31", "Ship it", "10", "Public release", "done")]}
+        resp = await client.get("/api/issues/A-1")
+    assert resp.json()["transitions"] == [
+        {"id": "31", "name": "Ship it", "toStatusId": "10", "toStatus": "Public release", "toCategory": "done"}
+    ]

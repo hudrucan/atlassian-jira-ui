@@ -124,8 +124,8 @@ export const mockIssueDetail = {
   updated: "2026-03-09T14:30:00.000Z",
   dueDate: "2026-03-15",
   transitions: [
-    { id: "21", name: "To Do" },
-    { id: "31", name: "Done" },
+    { id: "21", name: "To Do", toStatusId: "1", toStatus: "To Do", toCategory: "new" },
+    { id: "31", name: "Done", toStatusId: "3", toStatus: "Done", toCategory: "done" },
   ],
   timeTracking: {
     originalEstimate: "4h",

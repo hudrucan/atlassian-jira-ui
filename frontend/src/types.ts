@@ -47,7 +47,7 @@ export interface IssueDetail extends Issue {
   labels: string[];
   created: string;
   dueDate: string | null;
-  transitions: { id: string; name: string; toStatusId?: string }[];
+  transitions: { id: string; name: string; toStatusId?: string; toStatus?: string; toCategory?: string }[];
   timeTracking?: TimeTracking;
   attachments?: Attachment[];
   commentCount?: number;
