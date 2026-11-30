@@ -223,14 +223,17 @@ export default function App() {
   }, [commandPaletteOpen, showShortcutHelp, showCreateModal, selectedIssueKey, view, highlightedIndex, issuesForFilters]);
 
   // Jira connection (host for "open in Jira" links; whether the API token is configured)
-  const { data: jiraSettings } = useQuery({
+  // A failed request means the backend isn't up (yet) — not that Jira is unconfigured.
+  const { data: jiraSettings, isError: serverDown, refetch: retryServer, isFetching: checkingServer } = useQuery({
     queryKey: ["settings-host"],
     queryFn: async () => {
       const res = await fetch(`${API}/api/settings`);
-      if (!res.ok) return { jira_host: "", configured: false };
+      if (!res.ok) throw new Error(`Server responded ${res.status}`);
       return res.json() as Promise<{ jira_host: string; configured: boolean }>;
     },
     staleTime: CACHE_STATIC,
+    retry: false,
+    refetchInterval: (query) => (query.state.status === "error" ? 3000 : false),
   });
   const jiraHost = jiraSettings?.jira_host?.replace(/\/$/, "") || "";
   const configured = !!jiraSettings?.configured;
@@ -248,6 +251,27 @@ export default function App() {
     staleTime: CACHE_STATIC,
     enabled: configured,
   });
+
+  if (serverDown && !jiraSettings) {
+    return (
+      <div className="flex h-screen flex-col items-center justify-center bg-zinc-950 px-4 text-center" data-testid="server-down">
+        <Logo className="mb-4 h-14 w-14" />
+        <h1 className="mb-1 text-2xl font-bold text-zinc-100">Waiting for the Taskara server…</h1>
+        <p className="mb-4 max-w-md text-sm text-zinc-400">
+          The backend isn't responding yet (it starts at login). Retrying every few seconds.
+          If it stays down, restart it and check <code className="rounded bg-zinc-800 px-1">~/Library/Logs/taskara.log</code>:
+        </p>
+        <pre className="mb-6 max-w-full overflow-x-auto rounded-md border border-zinc-800 bg-zinc-900 px-3 py-2 text-left text-xs text-zinc-300">launchctl kickstart -k gui/$(id -u)/local.taskara</pre>
+        <button
+          onClick={() => retryServer()}
+          disabled={checkingServer}
+          className="rounded-md border border-zinc-700 px-5 py-2.5 text-sm text-zinc-300 hover:bg-zinc-800 disabled:opacity-50 cursor-pointer"
+        >
+          {checkingServer ? "Checking…" : "Retry now"}
+        </button>
+      </div>
+    );
+  }
 
   // No API token yet: Settings is the only useful page.
   if (needsSetup && view !== "settings") {
