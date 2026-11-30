@@ -3,7 +3,8 @@
 Atlassian's notification inbox (the bell) isn't reachable with an API token, so the feed is
 derived from issues that involve the current user (assignee, reporter or watcher) and were
 updated recently: their comments and changelog become events, minus the user's own actions.
-Read/unread state lives in the browser.
+Read/unread state lives in the browser. The feed is paged by time window (newest first), and
+each page only asks Jira for what that window needs — nothing is loaded until it is scrolled to.
 
 "direct" marks what is about the user specifically: @mentions, replies to their comments,
 assignments to them, and comments/new issues on issues assigned to them.
@@ -26,7 +27,7 @@ router = APIRouter(prefix="/api/notifications", tags=["notifications"])
 
 INVOLVING_ME = "(assignee = currentUser() OR reporter = currentUser() OR watcher = currentUser())"
 MAX_EVENTS = 200
-# A first-page request reuses a feed this fresh; later pages accept an older one (same snapshot).
+# The newest page is reused for this long (polling); older pages change rarely.
 FRESH_SECONDS = 30
 CACHE_SECONDS = 600
 EXCERPT_CHARS = 180
@@ -168,27 +169,35 @@ async def _latest_comments(request: Request, key: str) -> list[dict]:
     return (data or {}).get("comments", [])
 
 
-async def _build_feed(request: Request, days: int, max_issues: int) -> tuple[str, list[dict]]:
-    """All events in the window, newest first (expensive: one search + a few comment fetches)."""
+async def _window_events(request: Request, me: str, start: datetime, end: datetime, max_issues: int) -> tuple[datetime, list[dict]]:
+    """Events by others with start <= time < end, newest first.
+
+    Only issues updated since `start` can hold such events, so that is all we ask Jira for. If
+    Jira caps the result, issues we didn't get are older than the oldest one we did, so `start`
+    is raised to that issue's update time to keep the window complete. Returns the effective start.
+    """
+    minutes = int((datetime.now(timezone.utc) - start).total_seconds() // 60) + 1
     try:
-        me_data = await authed_jira_request(request, "GET", "/myself")
         search = await authed_jira_request(
             request,
             "GET",
             "/search/jql",
             params={
-                "jql": f"{INVOLVING_ME} AND updated >= -{days}d ORDER BY updated DESC",
+                # Relative minutes keep this independent of the Jira user's time zone.
+                "jql": f"{INVOLVING_ME} AND updated >= -{minutes}m ORDER BY updated DESC",
                 "maxResults": max_issues,
-                "fields": "summary,status,issuetype,assignee,reporter,creator,created,comment",
+                "fields": "summary,status,issuetype,assignee,reporter,creator,created,updated,comment",
                 "expand": "changelog",
             },
         )
     except httpx.HTTPStatusError as e:
         raise HTTPException(status_code=e.response.status_code, detail="Jira request failed") from e
 
-    me = (me_data or {}).get("accountId", "")
-    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
     issues = (search or {}).get("issues", [])
+    if (search or {}).get("nextPageToken") and issues:
+        oldest = _parse_ts((issues[-1].get("fields") or {}).get("updated"))
+        if oldest and oldest > start:
+            start = _ms_floor(oldest)
 
     # Fetch the newest comments for issues whose search payload was truncated.
     truncated = [
@@ -207,11 +216,11 @@ async def _build_feed(request: Request, days: int, max_issues: int) -> tuple[str
         if issue["key"] in extra_by_key:
             seen = {str(c.get("id")) for c in comments}
             comments += [c for c in extra_by_key[issue["key"]] if str(c.get("id")) not in seen]
-        events += _comment_events(issue, comments, me, cutoff, assigned_to_me)
+        events += _comment_events(issue, comments, me, start, assigned_to_me)
 
         for history in (issue.get("changelog") or {}).get("histories", []):
             created = _parse_ts(history.get("created"))
-            if not created or created < cutoff or (history.get("author") or {}).get("accountId") == me:
+            if not created or created < start or (history.get("author") or {}).get("accountId") == me:
                 continue
             event = _history_event(issue, history, me)
             if event:
@@ -219,7 +228,7 @@ async def _build_feed(request: Request, days: int, max_issues: int) -> tuple[str
 
         creator = f.get("creator") or {}
         created = _parse_ts(f.get("created"))
-        if created and created >= cutoff and creator.get("accountId") and creator.get("accountId") != me:
+        if created and created >= start and creator.get("accountId") and creator.get("accountId") != me:
             events.append({
                 "id": f"n:{issue['id']}",
                 "type": "created",
@@ -229,62 +238,82 @@ async def _build_feed(request: Request, days: int, max_issues: int) -> tuple[str
                 "direct": assigned_to_me,
             })
 
+    end_ms = int(end.timestamp() * 1000)
     for e in events:
-        e["epochMs"] = int((_parse_ts(e["timestamp"]) or cutoff).timestamp() * 1000)
+        e["epochMs"] = int((_parse_ts(e["timestamp"]) or start).timestamp() * 1000)
+    events = [e for e in events if e["epochMs"] < end_ms]
     events.sort(key=lambda e: (-e["epochMs"], e["id"]))
-    return me, events[:MAX_EVENTS]
+    return start, events
 
 
-# Built feeds per window, reused for paging and polling: (built_at monotonic, accountId, events).
-_cache: dict[tuple[int, int], tuple[float, str, list[dict]]] = {}
+def _ms_floor(t: datetime) -> datetime:
+    """Window edges sit on whole milliseconds so cursor round-trips never skip an event."""
+    return t.replace(microsecond=t.microsecond // 1000 * 1000)
 
 
-def _cursor(event: dict) -> str:
-    return f"{event['epochMs']}|{event['id']}"
+_me: dict[str, str] = {}
+# Page results keyed by cursor ("" = newest page): (built_at monotonic, body).
+_cache: dict[tuple[str, int, int], tuple[float, dict]] = {}
 
 
-def _after_cursor(events: list[dict], cursor: str) -> list[dict]:
-    """Events strictly older than the cursor (stable even when newer events were added since)."""
-    ms_raw, _, event_id = cursor.partition("|")
-    try:
-        ms = int(ms_raw)
-    except ValueError:
-        raise HTTPException(status_code=400, detail="Invalid cursor")
-    return [e for e in events if (-e["epochMs"], e["id"]) > (-ms, event_id)]
+async def _account_id(request: Request) -> str:
+    if "id" not in _me:
+        try:
+            data = await authed_jira_request(request, "GET", "/myself")
+        except httpx.HTTPStatusError as e:
+            raise HTTPException(status_code=e.response.status_code, detail="Jira request failed") from e
+        _me["id"] = (data or {}).get("accountId", "")
+    return _me["id"]
 
 
 @router.get("")
 async def list_notifications(
     request: Request,
     days: int = Query(default=14, ge=1, le=30),
-    max_issues: int = Query(default=40, ge=1, le=100),
-    limit: int = Query(default=20, ge=1, le=100),
-    cursor: str | None = Query(default=None, max_length=200),
+    window_hours: int = Query(default=48, ge=1, le=24 * 30),
+    min_events: int = Query(default=15, ge=1, le=100),
+    max_issues: int = Query(default=50, ge=1, le=100),
+    cursor: str | None = Query(default=None, max_length=40),
 ):
     """One page of recent activity by others on issues that involve the current user.
 
-    The first page (no cursor) rebuilds the feed when the cached one is older than FRESH_SECONDS;
-    later pages page through the same cached feed. `index` (first page only) lists every event's
-    id/epochMs/direct so the client can count unread and mark all read without loading all pages.
+    Pages are time windows walking back from now to `days` ago: the first covers the last
+    `window_hours`; `nextCursor` is where the next one ends. A window with fewer than
+    `min_events` events is widened (doubled) in the same request so pages aren't near-empty.
+    Each page asks Jira only for issues updated within reach of its window.
     """
-    key = (days, max_issues)
+    key = (cursor or "", days, window_hours)
     cached = _cache.get(key)
-    now = time.monotonic()
     max_age = FRESH_SECONDS if cursor is None else CACHE_SECONDS
-    if cached and now - cached[0] < max_age:
-        me, events = cached[1], cached[2]
-    else:
-        me, events = await _build_feed(request, days, max_issues)
-        _cache[key] = (now, me, events)
+    if cached and time.monotonic() - cached[0] < max_age:
+        return cached[1]
 
-    remaining = _after_cursor(events, cursor) if cursor else events
-    page = remaining[:limit]
+    now = datetime.now(timezone.utc)
+    horizon = now - timedelta(days=days)
+    if cursor:
+        try:
+            end = datetime.fromtimestamp(int(cursor) / 1000, tz=timezone.utc)
+        except (ValueError, OverflowError, OSError):
+            raise HTTPException(status_code=400, detail="Invalid cursor")
+    else:
+        end = now + timedelta(minutes=1)
+
+    me = await _account_id(request)
+    span = timedelta(hours=window_hours)
+    while True:
+        requested = _ms_floor(max(end - span, horizon))
+        start, events = await _window_events(request, me, requested, end, max_issues)
+        # Stop when the page is full enough, the horizon is reached, or Jira capped the issues
+        # (widening again would return the same issues; the next page continues from there).
+        if len(events) >= min_events or start <= horizon or start > requested:
+            break
+        span *= 2
+
     body = {
-        "events": page,
-        "nextCursor": _cursor(page[-1]) if len(remaining) > limit else None,
+        "events": events[:MAX_EVENTS],
+        "nextCursor": str(int(start.timestamp() * 1000)) if start > horizon else None,
         "accountId": me,
         "days": days,
     }
-    if cursor is None:
-        body["index"] = [{"id": e["id"], "epochMs": e["epochMs"], "direct": e["direct"]} for e in events]
+    _cache[key] = (time.monotonic(), body)
     return body

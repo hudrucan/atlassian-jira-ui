@@ -1,6 +1,7 @@
 """Notifications feed derived from Jira activity."""
 
 from datetime import datetime, timedelta, timezone
+import re
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -15,8 +16,10 @@ SELF = {"accountId": ME, "displayName": "Me", "avatarUrls": {}}
 @pytest.fixture(autouse=True)
 def _fresh_cache():
     notifications._cache.clear()
+    notifications._me.clear()
     yield
     notifications._cache.clear()
+    notifications._me.clear()
 
 
 def ts(hours_ago: float) -> str:
@@ -47,13 +50,14 @@ def issue(key="PROJ-1", assignee=SELF, comments=None, total=None, histories=None
     }
 
 
-def jira(issues, extra_comments=None):
+def jira(issues, extra_comments=None, capped=False):
     async def fake(request, method, path, **kwargs):
         if path == "/myself":
             return {"accountId": ME}
         if path == "/search/jql":
             fake.jql = kwargs["params"]["jql"]
-            return {"issues": issues}
+            fake.jqls = getattr(fake, "jqls", []) + [fake.jql]
+            return {"issues": issues, **({"nextPageToken": "t"} if capped else {})}
         if path.endswith("/comment"):
             return {"comments": extra_comments or []}
         raise AssertionError(path)
@@ -115,7 +119,7 @@ async def test_old_activity_and_new_issues(client):
     comments = [{"id": "9", "author": ALICE, "created": ts(24 * 20), "body": doc({"type": "text", "text": "old"})}]
     events, mock = await feed(client, [issue(comments=comments, created_h=10)])
     assert [e["type"] for e in events] == ["created"]
-    assert "watcher = currentUser()" in mock.side_effect.jql and "updated >= -14d" in mock.side_effect.jql
+    assert "watcher = currentUser()" in mock.side_effect.jql and re.search(r"updated >= -\d+m ORDER BY", mock.side_effect.jql)
 
 
 @pytest.mark.asyncio
@@ -135,44 +139,79 @@ async def test_days_is_bounded(client):
     assert resp.status_code == 422
 
 
-def many_comments(n: int) -> list[dict]:
+def comments_at(*hours_ago: float) -> list[dict]:
     return [
-        {"id": str(i), "author": ALICE, "created": ts(i + 1), "body": doc({"type": "text", "text": f"c{i}"})}
-        for i in range(n)
+        {"id": f"c{h:g}", "author": ALICE, "created": ts(h), "body": doc({"type": "text", "text": f"{h}h"})}
+        for h in hours_ago
     ]
 
 
-@pytest.mark.asyncio
-async def test_pages_with_cursor_and_index(client):
-    """Given 25 events, then page 1 has 10 + an index of all 25, and the cursor walks the rest from cache."""
-    mock = jira([issue(assignee=ALICE, comments=many_comments(25))])
+def search_minutes(jql: str) -> int:
+    return int(re.search(r"updated >= -(\d+)m", jql).group(1))
+
+
+async def walk(client, mock, query=""):
+    """Follow nextCursor to the end; returns the pages' comment ids."""
+    pages, cursor = [], None
     with patch("app.routers.notifications.authed_jira_request", mock):
-        first = (await client.get("/api/notifications?limit=10")).json()
-        assert [e["commentId"] for e in first["events"]] == [str(i) for i in range(10)]
-        assert len(first["index"]) == 25 and first["nextCursor"]
-        searches = sum(1 for c in mock.call_args_list if c.args[2] == "/search/jql")
-
-        second = (await client.get(f"/api/notifications?limit=10&cursor={first['nextCursor']}")).json()
-        third = (await client.get(f"/api/notifications?limit=10&cursor={second['nextCursor']}")).json()
-
-    assert [e["commentId"] for e in second["events"]] == [str(i) for i in range(10, 20)]
-    assert [e["commentId"] for e in third["events"]] == [str(i) for i in range(20, 25)]
-    assert third["nextCursor"] is None
-    assert "index" not in second
-    # later pages came from the cached feed, not new Jira searches
-    assert sum(1 for c in mock.call_args_list if c.args[2] == "/search/jql") == searches
+        for _ in range(20):
+            url = "/api/notifications?" + query + (f"&cursor={cursor}" if cursor else "")
+            body = (await client.get(url)).json()
+            pages.append([e.get("commentId") for e in body["events"]])
+            cursor = body["nextCursor"]
+            if cursor is None:
+                return pages
+    raise AssertionError("never reached the end")
 
 
 @pytest.mark.asyncio
-async def test_cursor_is_stable_when_newer_events_arrive(client):
-    """Given a cursor from an older snapshot, when the feed gains newer events, then paging continues after the cursor."""
-    with patch("app.routers.notifications.authed_jira_request", jira([issue(assignee=ALICE, comments=many_comments(4))])):
-        first = (await client.get("/api/notifications?limit=2")).json()
-    notifications._cache.clear()
-    newer = {"id": "99", "author": ALICE, "created": ts(0.1), "body": doc({"type": "text", "text": "new"})}
-    with patch("app.routers.notifications.authed_jira_request", jira([issue(assignee=ALICE, comments=[newer] + many_comments(4))])):
-        second = (await client.get(f"/api/notifications?limit=2&cursor={first['nextCursor']}")).json()
-    assert [e["commentId"] for e in second["events"]] == ["2", "3"]
+async def test_first_page_only_asks_jira_for_its_window(client):
+    """Given plenty of recent activity, then page 1 searches only the first window, not all 14 days."""
+    mock = jira([issue(assignee=ALICE, comments=comments_at(*range(1, 20)))])
+    with patch("app.routers.notifications.authed_jira_request", mock):
+        body = (await client.get("/api/notifications?window_hours=24&min_events=5")).json()
+    assert len(mock.side_effect.jqls) == 1
+    assert search_minutes(mock.side_effect.jql) <= 24 * 60 + 2
+    assert [e["commentId"] for e in body["events"]][:2] == ["c1", "c2"]
+    assert body["nextCursor"]
+
+
+@pytest.mark.asyncio
+async def test_pages_walk_back_in_time_without_gaps_or_duplicates(client):
+    """Given activity spread over two weeks, then pages come newest-first, each window older than the last, and end with no cursor."""
+    hours = (1, 30, 100, 200, 300)
+    mock = jira([issue(assignee=ALICE, comments=comments_at(*hours))])
+    pages = await walk(client, mock, "window_hours=24&min_events=1")
+    flat = [cid for page in pages for cid in page]
+    assert flat == [f"c{h}" for h in hours]  # all present, in order, once
+    assert pages[0] == ["c1"] and pages[1] == ["c30"]
+    # later windows asked Jira for more history than the first one
+    assert search_minutes(mock.side_effect.jqls[-1]) > search_minutes(mock.side_effect.jqls[0])
+
+
+@pytest.mark.asyncio
+async def test_sparse_window_is_widened_in_the_same_request(client):
+    """Given nothing in the first window, then the request widens until it finds enough events."""
+    mock = jira([issue(assignee=ALICE, comments=comments_at(100))])
+    with patch("app.routers.notifications.authed_jira_request", mock):
+        body = (await client.get("/api/notifications?window_hours=24&min_events=1")).json()
+    assert [e["commentId"] for e in body["events"]] == ["c100"]
+    assert len(mock.side_effect.jqls) > 1
+
+
+@pytest.mark.asyncio
+async def test_capped_search_does_not_loop(client):
+    """Given Jira caps the issues, then the window stops at the oldest returned issue and paging continues from there."""
+    capped = issue(assignee=ALICE, comments=comments_at(2))
+    capped["fields"]["updated"] = ts(5)
+    mock = jira([capped], capped=True)
+    with patch("app.routers.notifications.authed_jira_request", mock):
+        body = (await client.get("/api/notifications?window_hours=1&min_events=10")).json()
+    assert [e["commentId"] for e in body["events"]] == ["c2"]
+    # widening stopped once it reached the oldest returned issue (1h → 2h → 4h → 8h, capped at 5h)
+    assert len(mock.side_effect.jqls) == 4
+    oldest_ms = int(datetime.strptime(capped["fields"]["updated"], "%Y-%m-%dT%H:%M:%S.%f%z").timestamp() * 1000)
+    assert int(body["nextCursor"]) == oldest_ms
 
 
 @pytest.mark.asyncio
