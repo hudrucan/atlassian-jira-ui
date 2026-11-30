@@ -251,7 +251,8 @@ export function IssueDetailPanel({
             {/* Priority (editable) */}
             <div>
               <label className="block text-xs text-zinc-500 mb-1">Priority</label>
-              <div className="flex items-center gap-1.5">
+              {/* Same height and text size as the Status select so the row lines up. */}
+              <div className="flex h-[34px] items-center gap-2 text-sm leading-5">
                 <PriorityIcon priority={issue.priority?.name} />
                 <InlineEditSelect
                   value={issue.priority?.name}
@@ -265,12 +266,12 @@ export function IssueDetailPanel({
 
           {/* Description (ADF with rich text edit, or editable plain text) */}
           <div>
-            <div className="flex items-center gap-2 mb-1">
-              <label className="block text-xs text-zinc-500">Description</label>
+            <div className="mb-1 flex min-h-6 items-center gap-2">
+              <label className="mr-auto block text-xs text-zinc-500">Description</label>
               {!editingDescription && descriptionEditable && (
                 <button
                   onClick={() => setEditingDescription(true)}
-                  className="text-xs text-zinc-500 hover:text-zinc-300 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-zinc-700 px-2 py-0.5 text-xs text-zinc-400 transition-colors hover:border-zinc-600 hover:bg-zinc-800 hover:text-zinc-200 cursor-pointer"
                   aria-label="Edit description"
                   title="Edit description"
                 >
