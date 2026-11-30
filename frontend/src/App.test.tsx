@@ -678,7 +678,8 @@ describe("Feature: Column sorting", () => {
       render(<App />, { wrapper: createWrapper() });
 
       const updatedHeader = await screen.findByRole("columnheader", { name: /Updated/ });
-      expect(updatedHeader).toHaveTextContent("↓");
+      expect(within(updatedHeader).getByRole("img", { name: "Sorted descending" })).toBeInTheDocument();
+      expect(updatedHeader).toHaveAttribute("aria-sort", "descending");
     });
 
     it("Given the list view loads, then the API should be called with sort_by=updated and sort_order=DESC", async () => {
@@ -695,11 +696,12 @@ describe("Feature: Column sorting", () => {
   });
 
   describe("Scenario: Non-active columns show neutral sort indicator", () => {
-    it("Given the default sort is Updated, then the Key column should show a neutral ↕ indicator", async () => {
+    it("Given the default sort is Updated, then the Key column should show a neutral indicator", async () => {
       render(<App />, { wrapper: createWrapper() });
 
       const keyHeader = await screen.findByRole("columnheader", { name: /Key/ });
-      expect(keyHeader).toHaveTextContent("↕");
+      expect(within(keyHeader).getByRole("img", { name: "Not sorted" })).toBeInTheDocument();
+      expect(keyHeader).toHaveAttribute("aria-sort", "none");
     });
   });
 
@@ -2095,7 +2097,8 @@ describe("Feature: Board view issue cards display key, summary, priority, assign
       const card = await screen.findByRole("article", { name: /Issue PROJ-2/ });
       // No avatar initials element
       const spans = within(card).queryAllByTitle(/.+/);
-      const avatarSpan = spans.find((s) => s.classList.contains("rounded-full"));
+      // The priority dot is also round and titled; only assignee avatars count here.
+      const avatarSpan = spans.find((s) => s.classList.contains("rounded-full") && !s.getAttribute("aria-label")?.startsWith("Priority"));
       expect(avatarSpan).toBeUndefined();
     });
   });

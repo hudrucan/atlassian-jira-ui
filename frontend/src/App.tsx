@@ -219,15 +219,24 @@ function StatusBadge({ status }: { status: string }) {
   );
 }
 
+const PRIORITY_DOT: Record<string, string> = {
+  Highest: "bg-red-500",
+  High: "bg-orange-500",
+  Medium: "bg-yellow-500",
+  Low: "bg-blue-500",
+  Lowest: "bg-zinc-500",
+};
+
+/** Small colour dot (emoji circles rendered oversized and off-palette). */
 function PriorityIcon({ priority }: { priority: string }) {
-  const icons: Record<string, string> = {
-    Highest: "🔴",
-    High: "🟠",
-    Medium: "🟡",
-    Low: "🔵",
-    Lowest: "⚪",
-  };
-  return <span title={priority}>{icons[priority] || "⚪"}</span>;
+  return (
+    <span
+      role="img"
+      aria-label={`Priority: ${priority || "None"}`}
+      title={priority || "No priority"}
+      className={`inline-block h-2 w-2 shrink-0 rounded-full ${PRIORITY_DOT[priority] ?? "bg-zinc-600"}`}
+    />
+  );
 }
 
 type SortField = "key" | "type" | "summary" | "status" | "priority" | "assignee" | "updated";
@@ -244,8 +253,24 @@ const COLUMNS: { label: string; field: SortField }[] = [
 ];
 
 function SortIndicator({ field, sortBy, sortOrder }: { field: SortField; sortBy: SortField; sortOrder: SortOrder }) {
-  if (field !== sortBy) return <span className="ml-1 text-zinc-600">↕</span>;
-  return <span className="ml-1">{sortOrder === "ASC" ? "↑" : "↓"}</span>;
+  const active = field === sortBy;
+  const label = !active ? "Not sorted" : sortOrder === "ASC" ? "Sorted ascending" : "Sorted descending";
+  return (
+    <svg
+      role="img"
+      aria-label={label}
+      viewBox="0 0 12 12"
+      className={`ml-1 inline-block h-3 w-3 align-[-1px] transition-colors ${active ? "text-blue-400" : "text-zinc-600 group-hover:text-zinc-400"}`}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.5}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {(!active || sortOrder === "ASC") && <path d="M3.5 5 6 2.5 8.5 5" />}
+      {(!active || sortOrder === "DESC") && <path d="M3.5 7 6 9.5 8.5 7" />}
+    </svg>
+  );
 }
 
 interface Filters {
@@ -905,28 +930,38 @@ function SavedFiltersDropdown({
 
   return (
     <div className="relative" ref={dropdownRef}>
-      <div className="flex gap-1">
+      <div className="flex gap-2">
+        {/* Menu trigger: styled like the filter dropdowns next to it */}
         <button
           onClick={() => setOpen(!open)}
-          className="rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-400 transition-colors hover:border-zinc-600 hover:text-zinc-200 cursor-pointer"
+          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-sm text-zinc-300 transition-colors hover:border-zinc-600 hover:text-zinc-100 cursor-pointer"
           aria-label="Saved filters"
           aria-expanded={open}
+          title="Saved filters"
         >
-          <span className="hidden sm:inline">Saved Filters</span>
-          <span className="sm:hidden">★</span>
+          <svg className="h-3.5 w-3.5 shrink-0 text-zinc-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M6 3h12v18l-6-4-6 4z" />
+          </svg>
+          <span className="hidden sm:inline">Saved</span>
           {savedFilters.length > 0 && (
-            <span className="ml-1 rounded-full bg-zinc-700 px-1.5 text-[10px]">{savedFilters.length}</span>
+            <span className="rounded-full bg-zinc-700 px-1.5 text-[10px] leading-4 text-zinc-200">{savedFilters.length}</span>
           )}
+          <svg className="h-3.5 w-3.5 shrink-0 text-zinc-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={open ? "M18 15l-6-6-6 6" : "M6 9l6 6 6-6"} />
+          </svg>
         </button>
+        {/* Action: only when there is something to save; visually distinct from the menu */}
         {hasActiveFilters && (
           <button
             onClick={onSave}
-            className="rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-400 transition-colors hover:border-blue-600 hover:text-blue-400 cursor-pointer"
+            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-dashed border-blue-500/60 px-2.5 py-1.5 text-sm text-blue-400 transition-colors hover:border-blue-400 hover:bg-blue-500/10 hover:text-blue-300 cursor-pointer"
             aria-label="Save current filter"
             title="Save current filter combination"
           >
-            <span className="hidden sm:inline">Save Filter</span>
-            <span className="sm:hidden">+★</span>
+            <svg className="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" aria-hidden="true">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+            <span className="hidden sm:inline">Save filter</span>
           </button>
         )}
       </div>
@@ -3369,10 +3404,11 @@ const CATEGORY_LABELS: Record<StatusCategory, string> = {
   done: "Done",
 };
 
+/** Status-category dot shown in board column headers. */
 const CATEGORY_COLORS: Record<StatusCategory, string> = {
-  new: "border-zinc-600",
-  indeterminate: "border-blue-600",
-  done: "border-green-600",
+  new: "bg-zinc-500",
+  indeterminate: "bg-blue-500",
+  done: "bg-green-500",
 };
 
 const CATEGORY_ORDER: StatusCategory[] = ["new", "indeterminate", "done"];
@@ -3556,16 +3592,17 @@ function DroppableColumn({
   return (
     <div
       ref={setNodeRef}
-      className={`flex min-w-[280px] flex-1 flex-col rounded-lg border-t-2 bg-zinc-950/50 ${CATEGORY_COLORS[category]} ${
+      className={`flex min-w-[280px] flex-1 flex-col rounded-lg bg-zinc-950/50 ${
         isOver ? "ring-2 ring-blue-500/30 bg-blue-950/20" : ""
       }`}
       data-testid={`board-column-${category}`}
     >
-      <div className="flex items-center justify-between px-3 py-2">
-        <h3 className="text-sm font-semibold text-zinc-300">
+      <div className="flex items-center gap-2 px-3 py-2.5">
+        <span className={`h-2 w-2 shrink-0 rounded-full ${CATEGORY_COLORS[category]}`} aria-hidden="true" />
+        <h3 className="truncate text-xs font-semibold uppercase tracking-wide text-zinc-400">
           {CATEGORY_LABELS[category]}
         </h3>
-        <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-xs text-zinc-400">
+        <span className="ml-auto text-xs tabular-nums text-zinc-500">
           {issues.length}
         </span>
       </div>
@@ -3939,9 +3976,10 @@ function groupIntoLanes(issues: Issue[], swimlane: JiraSwimlane): Lane[] {
   });
 }
 
+/** Column header dot: first = to do, last = done, others = in progress. */
 function columnTone(index: number, count: number): string {
-  if (index === count - 1) return "border-green-600";
-  return index === 0 ? "border-zinc-600" : "border-blue-600";
+  if (index === count - 1) return CATEGORY_COLORS.done;
+  return index === 0 ? CATEGORY_COLORS.new : CATEGORY_COLORS.indeterminate;
 }
 
 function BoardCell({ id, colIndex, children }: { id: string; colIndex: number; children: React.ReactNode }) {
@@ -4112,9 +4150,10 @@ function JiraBoardView({ project, filters, onIssuesLoaded, onSelectIssue, boards
           <div className="grid gap-3" style={{ ...gridStyle, minWidth: columns.length * 252 }}>
             {/* Column headers */}
             {columns.map((c, i) => (
-              <div key={c.name} className={`flex items-center justify-between rounded-t-lg border-t-2 bg-zinc-950/50 px-3 py-2 ${columnTone(i, columns.length)}`} data-testid="board-column-header">
-                <h3 className="truncate text-sm font-semibold text-zinc-300" title={c.name}>{c.name}</h3>
-                <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-xs text-zinc-400">{placed.filter((x) => columnOf(x) === i).length}</span>
+              <div key={c.name} className="flex items-center gap-2 rounded-lg bg-zinc-900/70 px-3 py-2.5" data-testid="board-column-header">
+                <span className={`h-2 w-2 shrink-0 rounded-full ${columnTone(i, columns.length)}`} aria-hidden="true" />
+                <h3 className="truncate text-xs font-semibold uppercase tracking-wide text-zinc-400" title={c.name}>{c.name}</h3>
+                <span className="ml-auto text-xs tabular-nums text-zinc-500">{placed.filter((x) => columnOf(x) === i).length}</span>
               </div>
             ))}
 
@@ -4261,8 +4300,9 @@ function ListView({ project, filters, onIssuesLoaded, onSelectIssue, highlighted
             {COLUMNS.map((col) => (
               <th
                 key={col.field}
-                className="cursor-pointer select-none px-4 py-3 font-medium transition-colors hover:text-zinc-200"
+                className="group cursor-pointer select-none whitespace-nowrap px-4 py-3 font-medium transition-colors hover:text-zinc-200"
                 onClick={() => handleSort(col.field)}
+                aria-sort={sortBy === col.field ? (sortOrder === "ASC" ? "ascending" : "descending") : "none"}
               >
                 {col.label}
                 <SortIndicator field={col.field} sortBy={sortBy} sortOrder={sortOrder} />
