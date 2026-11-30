@@ -1,13 +1,14 @@
+import { useMyself } from "../../lib/users";
 import { Icon } from "../../components/ui/Icon";
-import { useQuery, useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { AdfRenderer } from "../../components/editor/AdfRenderer";
 import { RichTextEditor } from "../../components/editor/RichTextEditor";
 import { adfIsBlank, adfIsEditable } from "../../components/editor/adf";
 import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
-import { API, CACHE_DETAIL, CACHE_STATIC, sendJson } from "../../lib/api";
+import { API, CACHE_DETAIL, sendJson } from "../../lib/api";
 import { useJiraHost } from "../../lib/jira";
-import type { AdfNode, CommentPage, IssueComment, JiraUser } from "../../types";
+import type { AdfNode, CommentPage, IssueComment } from "../../types";
 
 /* ── Comments ── */
 
@@ -108,15 +109,7 @@ export function CommentsSection({ issueKey, commentCount, focusComment }: { issu
   const [replyTo, setReplyTo] = useState<{ threadId: string; parentId: string; initial: AdfNode | null } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const { data: me } = useQuery({
-    queryKey: ["myself"],
-    queryFn: async () => {
-      const res = await fetch(`${API}/api/myself`);
-      if (!res.ok) throw new Error(`${res.status}`);
-      return res.json() as Promise<JiraUser>;
-    },
-    staleTime: CACHE_STATIC,
-  });
+  const me = useMyself();
 
   const commentsQuery = useInfiniteQuery({
     queryKey: ["comments", issueKey],

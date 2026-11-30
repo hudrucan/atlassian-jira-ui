@@ -330,7 +330,7 @@ export function IssueDetailPanel({
                 <InlineEditSelect
                   value={issue.assignee?.accountId || ""}
                   displayValue={issue.assignee?.displayName || ""}
-                  options={assignable.users.map((m) => ({ value: m.accountId, label: m.displayName }))}
+                  options={assignable.options}
                   onSave={(v) => updateMutation.mutate({ assignee: v })}
                   label="assignee"
                   placeholder="Unassigned"

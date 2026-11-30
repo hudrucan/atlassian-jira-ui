@@ -151,6 +151,8 @@ export function InlineEditSelect({
         autoOpen
         onSearch={onSearch}
         loading={loading}
+        // The current value may not be among the (searched) options: keep showing its name.
+        displayLabel={displayValue || undefined}
       />
     </div>
   );

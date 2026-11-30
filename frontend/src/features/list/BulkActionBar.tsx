@@ -148,7 +148,7 @@ export function BulkActionBar({
               onChange={(v) => { if (v !== "") handleBulkAssign(v); }}
               options={[
                 { value: "__unassign__", label: "Unassigned" },
-                ...assignable.users.map((m) => ({ value: m.accountId, label: m.displayName })),
+                ...assignable.options,
               ]}
               placeholder="Assign..."
               disabled={busy || !project}

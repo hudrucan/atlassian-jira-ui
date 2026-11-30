@@ -233,7 +233,8 @@ export function CreateIssueModal({
               id="create-assignee"
               value={assignee}
               onChange={setAssignee}
-              options={members.map((m) => ({ value: m.accountId, label: m.displayName }))}
+              options={assignable.options}
+              displayLabel={assignee ? assignable.labelFor(assignee) : undefined}
               onSearch={assignable.setQuery}
               loading={assignable.loading}
               placeholder="Unassigned"

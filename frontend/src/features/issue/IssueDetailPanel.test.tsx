@@ -1188,9 +1188,38 @@ describe("Feature: Assignee search", () => {
     });
     const { user, panel } = await openIssuePanel();
     await user.click(await within(panel).findByLabelText("Edit assignee"));
+    // the open picker still names the current assignee even though it isn't among the results
+    expect(within(panel).getByRole("button", { name: "assignee" })).toHaveTextContent("Alice Martin");
     await user.type(within(panel).getByLabelText("Search options"), "Huy");
     const listbox = within(panel).getByRole("listbox");
     expect(await within(listbox).findByRole("option", { name: "Huy Nguyen Minh" })).toBeInTheDocument();
     expect(fetchCalls().some(([u]) => u.includes("/api/projects/PROJ/members?") && u.includes("query=Huy"))).toBe(true);
+  });
+});
+
+describe("Feature: Assign to me", () => {
+  it("Given the assignee picker opens, then 'Assign to me' leads the list and picks the current user", async () => {
+    const { user, panel } = await openIssuePanel();
+    await user.click(await within(panel).findByLabelText("Edit assignee"));
+    const listbox = within(panel).getByRole("listbox");
+    const options = await within(listbox).findAllByRole("option");
+    await waitFor(() => expect(within(listbox).getAllByRole("option")[1]).toHaveTextContent("Assign to me"));
+    expect(options[0]).toHaveTextContent("Unassigned");
+    // not listed twice
+    expect(within(listbox).queryByRole("option", { name: "Dana Lee" })).not.toBeInTheDocument();
+
+    await user.click(within(listbox).getByRole("option", { name: "Assign to me" }));
+    await waitFor(() => {
+      const patch = fetchCalls().find(([u, init]) => u.endsWith("/api/issues/PROJ-1") && init?.method === "PATCH");
+      expect(JSON.parse(patch![1]!.body as string).assignee).toBe("me-1");
+    });
+  });
+
+  it("Given a search is typed, then 'Assign to me' gives way to the results", async () => {
+    const { user, panel } = await openIssuePanel();
+    await user.click(await within(panel).findByLabelText("Edit assignee"));
+    await within(within(panel).getByRole("listbox")).findByRole("option", { name: "Assign to me" });
+    await user.type(within(panel).getByLabelText("Search options"), "a");
+    expect(within(within(panel).getByRole("listbox")).queryByRole("option", { name: "Assign to me" })).not.toBeInTheDocument();
   });
 });

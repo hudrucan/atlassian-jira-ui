@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import App from "../../App";
 import { setupFetchMock } from "../../test/fetchMock";
-import { createWrapper, fetchCalls } from "../../test/utils";
+import { chooseOption, createWrapper, fetchCalls } from "../../test/utils";
 
 describe("Feature: Quick create modal — 'c' key opens create issue modal (6.1)", () => {
   describe("Scenario: Pressing 'c' opens the create issue modal", () => {
@@ -268,5 +268,21 @@ describe("Feature: Quick create modal — optimistic UI update (6.4)", () => {
       // SearchableSelect shows the selected label as button text
       expect(within(dialog).getByText(/PROJ — My Project/)).toBeInTheDocument();
     });
+  });
+});
+
+describe("Feature: Quick create — Assign to me", () => {
+  it("Given a project is picked, when 'Assign to me' is chosen, then the field shows my name", async () => {
+    const user = userEvent.setup();
+    render(<App />, { wrapper: createWrapper() });
+    await screen.findByText("PROJ-1");
+    await user.keyboard("c");
+    const dialog = screen.getByRole("dialog", { name: /create issue/i });
+    await chooseOption(user, within(dialog).getByLabelText(/^Project/), "PROJ — My Project");
+
+    const assignee = within(dialog).getByLabelText("Assignee");
+    await user.click(assignee);
+    await user.click(await within(screen.getByRole("listbox")).findByRole("option", { name: "Assign to me" }));
+    expect(assignee).toHaveTextContent("Dana Lee");
   });
 });
