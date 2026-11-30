@@ -5,7 +5,7 @@ import App from "../../App";
 import { localStorageMock } from "../../test/localStorage";
 import { createWrapper } from "../../test/utils";
 
-describe("Feature: Keyboard shortcuts — Escape closes detail/modal", () => {
+describe("Feature: Escape closes the issue panel", () => {
   describe("Scenario: Escape closes the issue detail panel", () => {
     it("Given the detail panel is open, when pressing Escape, then the panel should close", async () => {
       const user = userEvent.setup();
@@ -25,115 +25,20 @@ describe("Feature: Keyboard shortcuts — Escape closes detail/modal", () => {
       });
     });
   });
-
-  describe("Scenario: Escape closes the shortcut help overlay", () => {
-    it("Given the shortcut help overlay is open, when pressing Escape, then it should close", async () => {
-      render(<App />, { wrapper: createWrapper() });
-      await screen.findByText("PROJ-1");
-
-      await userEvent.keyboard("?");
-      expect(screen.getByRole("dialog", { name: /keyboard shortcuts/i })).toBeInTheDocument();
-
-      await userEvent.keyboard("{Escape}");
-
-      await waitFor(() => {
-        expect(screen.queryByRole("dialog", { name: /keyboard shortcuts/i })).not.toBeInTheDocument();
-      });
-    });
-  });
 });
 
-describe("Feature: Keyboard shortcuts — b/l switch views", () => {
-  describe("Scenario: Pressing b switches to board view", () => {
-    it("Given the list view is displayed, when pressing b, then the board view should be shown", async () => {
-      render(<App />, { wrapper: createWrapper() });
-      await screen.findByText("PROJ-1");
+describe("Feature: No keyboard shortcuts", () => {
+  it("Given the list view, when pressing former shortcut keys (b, c, j, ?, Enter, ⌘K), then nothing happens", async () => {
+    const user = userEvent.setup();
+    render(<App />, { wrapper: createWrapper() });
+    await screen.findByText("PROJ-1");
 
-      await userEvent.keyboard("b");
+    await user.keyboard("bcj?{Enter}");
+    await user.keyboard("{Meta>}k{/Meta}");
 
-      expect(await screen.findByRole("region", { name: /kanban board/i })).toBeInTheDocument();
-    });
-  });
-
-  describe("Scenario: Pressing l switches to list view", () => {
-    it("Given the board view is displayed, when pressing i, then the list view should be shown", async () => {
-      render(<App />, { wrapper: createWrapper() });
-      await screen.findByText("PROJ-1");
-
-      await userEvent.keyboard("b");
-      expect(await screen.findByRole("region", { name: /kanban board/i })).toBeInTheDocument();
-
-      await userEvent.keyboard("i");
-
-      await waitFor(() => {
-        expect(screen.queryByRole("region", { name: /kanban board/i })).not.toBeInTheDocument();
-      });
-      expect(screen.getAllByRole("rowgroup").length).toBeGreaterThan(0);
-    });
-  });
-});
-
-describe("Feature: Keyboard shortcuts — ? shows shortcut help overlay", () => {
-  describe("Scenario: Pressing ? opens the shortcut help overlay", () => {
-    it("Given the list view is displayed, when pressing ?, then a help overlay listing all shortcuts should appear", async () => {
-      render(<App />, { wrapper: createWrapper() });
-      await screen.findByText("PROJ-1");
-
-      await userEvent.keyboard("?");
-
-      const dialog = screen.getByRole("dialog", { name: /keyboard shortcuts/i });
-      expect(dialog).toBeInTheDocument();
-      expect(within(dialog).getByText("Keyboard Shortcuts")).toBeInTheDocument();
-      expect(within(dialog).getByText("Move down in list view")).toBeInTheDocument();
-      expect(within(dialog).getByText("Move up in list view")).toBeInTheDocument();
-      expect(within(dialog).getByText("Open highlighted issue")).toBeInTheDocument();
-      expect(within(dialog).getByText("Close detail panel / modal")).toBeInTheDocument();
-      expect(within(dialog).getByText("Switch to board view")).toBeInTheDocument();
-      expect(within(dialog).getByText("Switch to list view")).toBeInTheDocument();
-      expect(within(dialog).getByText("Show this help")).toBeInTheDocument();
-      expect(within(dialog).getByText("Open command palette")).toBeInTheDocument();
-    });
-  });
-
-  describe("Scenario: Help overlay can be closed via the close button", () => {
-    it("Given the shortcut help is open, when clicking the close button, then it should close", async () => {
-      const user = userEvent.setup();
-      render(<App />, { wrapper: createWrapper() });
-      await screen.findByText("PROJ-1");
-
-      await userEvent.keyboard("?");
-      expect(screen.getByRole("dialog", { name: /keyboard shortcuts/i })).toBeInTheDocument();
-
-      await user.click(screen.getByRole("button", { name: /close shortcuts help/i }));
-
-      await waitFor(() => {
-        expect(screen.queryByRole("dialog", { name: /keyboard shortcuts/i })).not.toBeInTheDocument();
-      });
-    });
-  });
-
-  describe("Scenario: Help overlay can be opened via the header button", () => {
-    it("Given the app is loaded, when clicking the ? button in the header, then the help overlay should open", async () => {
-      const user = userEvent.setup();
-      render(<App />, { wrapper: createWrapper() });
-      await screen.findByText("PROJ-1");
-
-      await user.click(screen.getByRole("button", { name: /show shortcuts/i }));
-
-      expect(screen.getByRole("dialog", { name: /keyboard shortcuts/i })).toBeInTheDocument();
-    });
-  });
-
-  describe("Scenario: Help overlay lists the create issue shortcut", () => {
-    it("Given the shortcut help is open, then it should list the 'c' shortcut for creating issues", async () => {
-      render(<App />, { wrapper: createWrapper() });
-      await screen.findByText("PROJ-1");
-
-      await userEvent.keyboard("?");
-
-      const dialog = screen.getByRole("dialog", { name: /keyboard shortcuts/i });
-      expect(within(dialog).getByText("Create new issue")).toBeInTheDocument();
-    });
+    expect(screen.queryByRole("region", { name: /kanban board/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /show shortcuts/i })).not.toBeInTheDocument();
   });
 });
 

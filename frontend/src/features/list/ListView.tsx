@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { EmptyState, ErrorDisplay, LoadingSpinner } from "../../components/ui/Feedback";
 import { OpenInJira } from "../../components/ui/OpenInJira";
 import { PriorityIcon, StatusBadge } from "../../components/ui/StatusBadge";
@@ -40,12 +40,11 @@ export function SortIndicator({ field, sortBy, sortOrder }: { field: SortField; 
 
 export const PAGE_SIZE = 50;
 
-export function ListView({ project, filters, onIssuesLoaded, onSelectIssue, highlightedIndex, onHighlightChange, selectedIssueIds, onSelectionChange }: { project: string; filters: Filters; onIssuesLoaded?: (issues: Issue[]) => void; onSelectIssue?: (key: string) => void; highlightedIndex: number; onHighlightChange: (i: number) => void; selectedIssueIds: Set<string>; onSelectionChange: (ids: Set<string>) => void }) {
+export function ListView({ project, filters, onIssuesLoaded, onSelectIssue,  selectedIssueIds, onSelectionChange }: { project: string; filters: Filters; onIssuesLoaded?: (issues: Issue[]) => void; onSelectIssue?: (key: string) => void; selectedIssueIds: Set<string>; onSelectionChange: (ids: Set<string>) => void }) {
   const [sortBy, setSortBy] = usePersistentState<SortField>("jira-ui-list-sort-by", "updated", (v) =>
     COLUMNS.some((c) => c.field === v));
   const [sortOrder, setSortOrder] = usePersistentState<SortOrder>("jira-ui-list-sort-order", "DESC", (v) => v === "ASC" || v === "DESC");
   const [page, setPage] = useState(0);
-  const rowRefs = useRef<(HTMLTableRowElement | null)[]>([]);
 
   const handleSort = (field: SortField) => {
     if (field === sortBy) {
@@ -82,17 +81,6 @@ export function ListView({ project, filters, onIssuesLoaded, onSelectIssue, high
     if (data?.issues) onIssuesLoaded?.(data.issues);
   }, [data?.issues, onIssuesLoaded]);
 
-  // Scroll highlighted row into view
-  useEffect(() => {
-    if (highlightedIndex >= 0 && rowRefs.current[highlightedIndex]) {
-      rowRefs.current[highlightedIndex]?.scrollIntoView?.({ block: "nearest" });
-    }
-  }, [highlightedIndex]);
-
-  // Reset highlight when data changes
-  useEffect(() => {
-    onHighlightChange(-1);
-  }, [page, sortBy, sortOrder, filters.status, filters.type, filters.assignee]);
 
   if (isLoading)
     return <LoadingSpinner message="Loading issues…" />;
@@ -149,11 +137,10 @@ export function ListView({ project, filters, onIssuesLoaded, onSelectIssue, high
           </tr>
         </thead>
         <tbody className="block sm:table-row-group">
-          {data?.issues.map((issue, idx) => (
+          {data?.issues.map((issue) => (
             <tr
               key={issue.id}
-              ref={(el) => { rowRefs.current[idx] = el; }}
-              className={`flex flex-wrap sm:table-row items-center gap-x-3 gap-y-0.5 sm:gap-0 border-b border-zinc-800 sm:border-zinc-900 px-4 sm:px-0 py-3 sm:py-0 transition-colors cursor-pointer ${selectedIssueIds.has(issue.key) ? "bg-blue-900/20" : ""} ${idx === highlightedIndex ? "bg-blue-900/30 ring-1 ring-blue-500/40" : "hover:bg-zinc-900/50"}`}
+              className={`flex flex-wrap sm:table-row items-center gap-x-3 gap-y-0.5 sm:gap-0 border-b border-zinc-800 sm:border-zinc-900 px-4 sm:px-0 py-3 sm:py-0 transition-colors cursor-pointer ${selectedIssueIds.has(issue.key) ? "bg-blue-900/20" : ""} hover:bg-zinc-900/50`}
               onClick={() => onSelectIssue?.(issue.key)}
             >
               <td className="sm:table-cell sm:py-3 sm:pl-6 sm:pr-2 order-first sm:order-none">

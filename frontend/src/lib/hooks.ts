@@ -10,13 +10,6 @@ export function useEscapeKey(onClose: (() => void) | undefined) {
   }, [onClose]);
 }
 
-export function isInputFocused(): boolean {
-  const tag = document.activeElement?.tagName;
-  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
-  if (document.activeElement?.getAttribute("contenteditable") === "true") return true;
-  return false;
-}
-
 /* ── Theme ── */
 
 export const THEME_KEY = "jira-ui-theme";

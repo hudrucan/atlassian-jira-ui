@@ -86,8 +86,7 @@ export function SearchableSelect({
   const muted = !value && !displayLabel;
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    // While the list is open it owns the keyboard: keys must not reach the app's single-key
-    // shortcuts (j/k, c, b…) — the search box may be hidden, so focus can sit on the button.
+    // While the list is open it owns the keyboard: Escape closes the list, not the issue panel.
     if (open) e.stopPropagation();
     if (!open) {
       if (e.key === "ArrowDown" || e.key === "Enter" || e.key === " ") {

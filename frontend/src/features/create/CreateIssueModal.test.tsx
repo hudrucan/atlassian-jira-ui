@@ -5,19 +5,13 @@ import App from "../../App";
 import { setupFetchMock } from "../../test/fetchMock";
 import { chooseOption, createWrapper, fetchCalls } from "../../test/utils";
 
-describe("Feature: Quick create modal — 'c' key opens create issue modal (6.1)", () => {
-  describe("Scenario: Pressing 'c' opens the create issue modal", () => {
-    it("Given the list view is displayed, when pressing 'c', then a create issue modal should appear", async () => {
-      render(<App />, { wrapper: createWrapper() });
-      await screen.findByText("PROJ-1");
+/** Create ▸ Issue in the header. */
+async function openCreateModal() {
+  await userEvent.click(screen.getByRole("button", { name: "Create" }));
+  await userEvent.click(screen.getByRole("button", { name: /create issue/i }));
+}
 
-      await userEvent.keyboard("c");
-
-      expect(screen.getByRole("dialog", { name: /create issue/i })).toBeInTheDocument();
-      expect(screen.getByText("Create Issue")).toBeInTheDocument();
-    });
-  });
-
+describe("Feature: Quick create modal — opening and closing (6.1)", () => {
   describe("Scenario: Create button in header opens the modal", () => {
     it("Given the app is loaded, when clicking the Create button, then the create modal should open", async () => {
       const user = userEvent.setup();
@@ -32,26 +26,12 @@ describe("Feature: Quick create modal — 'c' key opens create issue modal (6.1)
     });
   });
 
-  describe("Scenario: 'c' shortcut is disabled when typing in an input", () => {
-    it("Given focus is on a select input, when pressing 'c', then the create modal should not open", async () => {
-      const user = userEvent.setup();
-      render(<App />, { wrapper: createWrapper() });
-      await screen.findByText("PROJ-1");
-
-      await user.click(screen.getByLabelText("Filter by type"));
-      await screen.findByRole("listbox");
-      await user.keyboard("c");
-
-      expect(screen.queryByRole("dialog", { name: /create issue/i })).not.toBeInTheDocument();
-    });
-  });
-
   describe("Scenario: Escape closes the create modal", () => {
     it("Given the create modal is open, when pressing Escape, then it should close", async () => {
       render(<App />, { wrapper: createWrapper() });
       await screen.findByText("PROJ-1");
 
-      await userEvent.keyboard("c");
+      await openCreateModal();
       expect(screen.getByRole("dialog", { name: /create issue/i })).toBeInTheDocument();
 
       await userEvent.keyboard("{Escape}");
@@ -69,7 +49,7 @@ describe("Feature: Quick create modal — form fields (6.2)", () => {
       render(<App />, { wrapper: createWrapper() });
       await screen.findByText("PROJ-1");
 
-      await userEvent.keyboard("c");
+      await openCreateModal();
 
       const dialog = screen.getByRole("dialog", { name: /create issue/i });
       expect(within(dialog).getByLabelText(/project/i)).toBeInTheDocument();
@@ -87,7 +67,7 @@ describe("Feature: Quick create modal — form fields (6.2)", () => {
       render(<App />, { wrapper: createWrapper() });
       await screen.findByText("PROJ-1");
 
-      await userEvent.keyboard("c");
+      await openCreateModal();
 
       const dialog = screen.getByRole("dialog", { name: /create issue/i });
       // Click the project SearchableSelect to open the dropdown
@@ -104,7 +84,7 @@ describe("Feature: Quick create modal — form fields (6.2)", () => {
       render(<App />, { wrapper: createWrapper() });
       await screen.findByText("PROJ-1");
 
-      await userEvent.keyboard("c");
+      await openCreateModal();
 
       const dialog = screen.getByRole("dialog", { name: /create issue/i });
       const typeSelect = within(dialog).getByLabelText(/type/i);
@@ -120,7 +100,7 @@ describe("Feature: Quick create modal — form fields (6.2)", () => {
       render(<App />, { wrapper: createWrapper() });
       await screen.findByText("PROJ-1");
 
-      await userEvent.keyboard("c");
+      await openCreateModal();
 
       const dialog = screen.getByRole("dialog", { name: /create issue/i });
       const prioritySelect = within(dialog).getByLabelText(/priority/i);
@@ -142,7 +122,7 @@ describe("Feature: Quick create modal — form validation (6.3)", () => {
       render(<App />, { wrapper: createWrapper() });
       await screen.findByText("PROJ-1");
 
-      await userEvent.keyboard("c");
+      await openCreateModal();
 
       const dialog = screen.getByRole("dialog", { name: /create issue/i });
       await user.click(within(dialog).getByRole("button", { name: /^create$/i }));
@@ -157,7 +137,7 @@ describe("Feature: Quick create modal — form validation (6.3)", () => {
       render(<App />, { wrapper: createWrapper() });
       await screen.findByText("PROJ-1");
 
-      await userEvent.keyboard("c");
+      await openCreateModal();
 
       const dialog = screen.getByRole("dialog", { name: /create issue/i });
       // Select project via SearchableSelect
@@ -178,7 +158,7 @@ describe("Feature: Quick create modal — form validation (6.3)", () => {
       render(<App />, { wrapper: createWrapper() });
       await screen.findByText("PROJ-1");
 
-      await userEvent.keyboard("c");
+      await openCreateModal();
 
       const dialog = screen.getByRole("dialog", { name: /create issue/i });
       await user.click(within(dialog).getByRole("button", { name: /^create$/i }));
@@ -198,7 +178,7 @@ describe("Feature: Quick create modal — optimistic UI update (6.4)", () => {
       render(<App />, { wrapper: createWrapper() });
       await screen.findByText("PROJ-1");
 
-      await userEvent.keyboard("c");
+      await openCreateModal();
 
       const dialog = screen.getByRole("dialog", { name: /create issue/i });
       // Select project via SearchableSelect
@@ -232,7 +212,7 @@ describe("Feature: Quick create modal — optimistic UI update (6.4)", () => {
       render(<App />, { wrapper: createWrapper() });
       await screen.findByText("PROJ-1");
 
-      await userEvent.keyboard("c");
+      await openCreateModal();
 
       const dialog = screen.getByRole("dialog", { name: /create issue/i });
       await user.click(within(dialog).getByText("Select project..."));
@@ -276,7 +256,7 @@ describe("Feature: Quick create — Assign to me", () => {
     const user = userEvent.setup();
     render(<App />, { wrapper: createWrapper() });
     await screen.findByText("PROJ-1");
-    await user.keyboard("c");
+    await openCreateModal();
     const dialog = screen.getByRole("dialog", { name: /create issue/i });
     await chooseOption(user, within(dialog).getByLabelText(/^Project/), "PROJ — My Project");
 

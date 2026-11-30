@@ -4,18 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 import App from "../../App";
 import { createWrapper, fetchCalls, fetchMock } from "../../test/utils";
 
-describe("Feature: Command palette (Ctrl+K)", () => {
-  describe("Scenario: Ctrl+K opens command palette overlay", () => {
-    it("Given the app is loaded, when pressing Ctrl+K, then the command palette dialog should appear", async () => {
-      render(<App />, { wrapper: createWrapper() });
-      await screen.findByText("PROJ-1");
-
-      await userEvent.keyboard("{Control>}k{/Control}");
-
-      expect(screen.getByRole("dialog", { name: /command palette/i })).toBeInTheDocument();
-      expect(screen.getByLabelText("Search issues and Confluence")).toBeInTheDocument();
-    });
-
+describe("Feature: Command palette (header Search)", () => {
+  describe("Scenario: the Search button opens the command palette", () => {
     it("Given the app is loaded, then a search button should be visible in the header", async () => {
       render(<App />, { wrapper: createWrapper() });
       await screen.findByText("PROJ-1");

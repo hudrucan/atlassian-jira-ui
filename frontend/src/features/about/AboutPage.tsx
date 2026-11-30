@@ -12,7 +12,7 @@ export const FEATURE_GROUPS: { icon: IconName; title: string; description: strin
   { icon: "file-text", title: "Issue panel", description: "Lossless rich-text editing, comments with threaded replies and @mentions, attachments, parent/children and links." },
   { icon: "home", title: "Home", description: "Your recent issues and Confluence pages, active sprints of the selected project and recent projects with search." },
   { icon: "file-text", title: "Confluence", description: "Read-only: recently viewed pages, search and a page reader; Jira ↔ Confluence links open in-app." },
-  { icon: "bell", title: "Notifications & navigation", description: "A bell for mentions, replies and changes on your issues; ⌘K palette, shortcuts (press ?) and URLs that work with Back/Forward." },
+  { icon: "bell", title: "Notifications & navigation", description: "A bell for mentions, replies and changes on your issues; a search palette and URLs that work with Back/Forward." },
 ];
 
 const STACK = ["React 19", "TanStack Query", "TipTap", "Tailwind CSS", "FastAPI", "Vite"];

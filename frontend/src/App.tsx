@@ -15,7 +15,6 @@ import { SavedFiltersDropdown, loadSavedFilters, persistSavedFilters } from "./f
 import { IssueDetailPanel } from "./features/issue/IssueDetailPanel";
 import { Breadcrumbs } from "./features/layout/Breadcrumbs";
 import { OfflineIndicator } from "./features/layout/OfflineIndicator";
-import { ShortcutHelpOverlay } from "./features/layout/ShortcutHelpOverlay";
 import { Sidebar } from "./features/layout/Sidebar";
 import { BulkActionBar } from "./features/list/BulkActionBar";
 import { ListView } from "./features/list/ListView";
@@ -24,7 +23,7 @@ import { rememberRecentProject } from "./features/projects/ProjectPicker";
 import { CommandPalette } from "./features/search/CommandPalette";
 import { SettingsPage } from "./features/settings/SettingsPage";
 import { API, APP_VERSION, CACHE_STATIC } from "./lib/api";
-import { isInputFocused, useTheme } from "./lib/hooks";
+import { useTheme } from "./lib/hooks";
 import { JiraHostContext } from "./lib/jira";
 import { useOfflineQueue } from "./lib/offline";
 import { isFilters, isString, usePersistentState } from "./lib/storage";
@@ -33,7 +32,7 @@ import { LinkRouterContext, type InternalTarget } from "./lib/links";
 import { ConfluenceView } from "./features/confluence/ConfluenceView";
 import type { Filters, Issue, SavedFilter, View } from "./types";
 
-/** Header controls share one height so the row lines up (the ⌘K badge used to make Search taller). */
+/** Header controls share one height so the row lines up. */
 const HEADER_BTN = "flex h-[30px] shrink-0 items-center rounded-md transition-colors cursor-pointer";
 
 export default function App() {
@@ -69,11 +68,9 @@ export default function App() {
   // Comment to scroll to when an issue is opened from a notification (nonce re-triggers for the same id).
   const [focusComment, setFocusComment] = useState<{ id: string; nonce: number } | null>(null);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
-  const [showShortcutHelp, setShowShortcutHelp] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showCreateProjectModal, setShowCreateProjectModal] = useState(false);
   const [showCreateMenu, setShowCreateMenu] = useState(false);
-  const [highlightedIndex, setHighlightedIndex] = useState(-1);
   const [selectedIssueIds, setSelectedIssueIds] = useState<Set<string>>(new Set());
   const [savedFilters, setSavedFilters] = useState<SavedFilter[]>(loadSavedFilters);
   const createMenuRef = useRef<HTMLDivElement>(null);
@@ -105,7 +102,6 @@ export default function App() {
     setSelectedIssueKey(key);
     setFocusComment(commentId ? { id: commentId, nonce: Date.now() } : null);
   }, []);
-  const handleCloseShortcutHelp = useCallback(() => setShowShortcutHelp(false), []);
   const handleCloseCreateModal = useCallback(() => setShowCreateModal(false), []);
   const handleCloseCreateProjectModal = useCallback(() => setShowCreateProjectModal(false), []);
 
@@ -159,89 +155,6 @@ export default function App() {
       return updated;
     });
   }, []);
-
-  // Global keyboard shortcuts
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      // Ctrl+K / Cmd+K always works
-      if ((e.metaKey || e.ctrlKey) && e.key === "k") {
-        e.preventDefault();
-        setCommandPaletteOpen((prev) => !prev);
-        return;
-      }
-
-      // Skip single-key shortcuts when typing in inputs or when modals are open
-      if (isInputFocused()) return;
-      if (commandPaletteOpen) return;
-      if (showShortcutHelp) return; // handled by ShortcutHelpOverlay itself
-      if (showCreateModal) return;
-
-      // Escape: close detail panel
-      if (e.key === "Escape") {
-        if (selectedIssueKey) {
-          setSelectedIssueKey(null);
-          e.preventDefault();
-        }
-        return;
-      }
-
-      // ? — show shortcut help
-      if (e.key === "?") {
-        e.preventDefault();
-        setShowShortcutHelp(true);
-        return;
-      }
-
-      // c — create new issue
-      if (e.key === "c") {
-        e.preventDefault();
-        setShowCreateModal(true);
-        return;
-      }
-
-      // b / l / d — switch views (only when detail panel is not open)
-      if (!selectedIssueKey) {
-        if (e.key === "b") {
-          e.preventDefault();
-          setView("board");
-          return;
-        }
-        if (e.key === "i") {
-          e.preventDefault();
-          setView("list");
-          return;
-        }
-        if (e.key === "d") {
-          e.preventDefault();
-          setView("dashboard");
-          return;
-        }
-      }
-
-      // j / k — navigate list view
-      if (view === "list" && !selectedIssueKey) {
-        const issueCount = issuesForFilters.length;
-        if (e.key === "j") {
-          e.preventDefault();
-          setHighlightedIndex((prev) => Math.min(prev + 1, issueCount - 1));
-          return;
-        }
-        if (e.key === "k") {
-          e.preventDefault();
-          setHighlightedIndex((prev) => Math.max(prev - 1, 0));
-          return;
-        }
-        // Enter — open highlighted issue
-        if (e.key === "Enter" && highlightedIndex >= 0 && highlightedIndex < issueCount) {
-          e.preventDefault();
-          setSelectedIssueKey(issuesForFilters[highlightedIndex].key);
-          return;
-        }
-      }
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [commandPaletteOpen, showShortcutHelp, showCreateModal, selectedIssueKey, view, highlightedIndex, issuesForFilters]);
 
   // Jira connection (host for "open in Jira" links; whether the API token is configured)
   // A failed request means the backend isn't up (yet) — not that Jira is unconfigured.
@@ -403,19 +316,10 @@ export default function App() {
               onClick={() => setCommandPaletteOpen(true)}
               className={`${HEADER_BTN} gap-1.5 border border-zinc-700 bg-zinc-900 px-2.5 text-xs text-zinc-500 hover:border-zinc-600 hover:text-zinc-400`}
               aria-label="Open command palette"
-              title="Search (Ctrl+K)"
+              title="Search"
             >
               <Icon name="search" className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Search</span>
-              <kbd className="hidden rounded border border-zinc-700 bg-zinc-800 px-1 text-[10px] leading-4 sm:inline">⌘K</kbd>
-            </button>
-            <button
-              onClick={() => setShowShortcutHelp(true)}
-              className={`${HEADER_BTN} hidden border border-zinc-700 bg-zinc-900 px-2.5 text-xs text-zinc-500 hover:border-zinc-600 hover:text-zinc-400 md:flex`}
-              aria-label="Show shortcuts"
-              title="Shortcuts (?)"
-            >
-              ?
             </button>
             <button
               onClick={toggleTheme}
@@ -502,7 +406,7 @@ export default function App() {
               onSelectIssue={setSelectedIssueKey}
             />
           )}
-          {view === "list" && <ListView project={project} filters={filters} onIssuesLoaded={setIssuesForFilters} onSelectIssue={setSelectedIssueKey} highlightedIndex={highlightedIndex} onHighlightChange={setHighlightedIndex} selectedIssueIds={selectedIssueIds} onSelectionChange={setSelectedIssueIds} />}
+          {view === "list" && <ListView project={project} filters={filters} onIssuesLoaded={setIssuesForFilters} onSelectIssue={setSelectedIssueKey} selectedIssueIds={selectedIssueIds} onSelectionChange={setSelectedIssueIds} />}
           {view === "board" && (
             <BoardView project={project} filters={filters} onIssuesLoaded={setIssuesForFilters} onSelectIssue={setSelectedIssueKey} isOnline={isOnline} queueMutation={queueMutation} />
           )}
@@ -535,8 +439,6 @@ export default function App() {
         project={project}
       />
 
-      {/* Shortcut Help Overlay */}
-      {showShortcutHelp && <ShortcutHelpOverlay onClose={handleCloseShortcutHelp} />}
 
       {/* Create Issue Modal */}
       {showCreateModal && <CreateIssueModal onClose={handleCloseCreateModal} defaultProject={project} isOnline={isOnline} queueMutation={queueMutation} />}

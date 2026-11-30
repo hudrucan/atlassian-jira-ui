@@ -23,7 +23,7 @@ One `uvicorn` process serves the FastAPI backend and the built React frontend on
   attachments; parent, child issues with progress, and issue links.
 - **Home** — my recent issues, the last five Confluence pages I viewed, active sprints of the
   selected project, recent projects with server-side search. Time tracking, bulk actions,
-  command palette (`⌘K`).
+  a search palette (header Search button).
 - **Notifications** — a bell with your unread count, built from Jira activity on issues you're
   assigned to, reported or watch (last 14 days): @mentions, replies, comments, assignments,
   status changes and other updates by others. *Direct* vs *All*, unread-only, mark all read,
