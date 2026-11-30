@@ -1,6 +1,7 @@
 # CLAUDE.md
 
-Personal, local-only fork of Taskara (Jira Cloud UI). Single user, Jira API token, no Docker.
+Personal fork of Taskara (Jira Cloud UI), run natively on one Mac. Single user, Jira API token,
+no Docker. Remotes: `origin` = github.com/hudrucan/atlassian-jira-ui (public), `upstream` = ALT-F1-OpenClaw.
 See README.md for setup and day-to-day commands.
 
 ## Layout
@@ -26,8 +27,9 @@ launchctl kickstart -k gui/$(id -u)/local.taskara         # restart backend afte
 
 ## Conventions
 
-- Conventional commits (`feat:`, `fix:`, `chore:`, `style:`). Commit locally after each finished
-  part; this fork is never pushed.
+- Conventional commits (`feat:`, `fix:`, `chore:`, `style:`). Commit after each finished part on
+  `feature/native-local-fork`, fast-forward `main` to it, push `main` to `origin` when asked.
+  The repo is public: never commit `backend/.env`, CA bundles or anything account-specific.
 - Tests: BDD-style names ("Given … then …"). Backend mocks Jira by patching
   `app.routers.<module>.authed_jira_request`; frontend mocks `globalThis.fetch` (`setupFetchMock`),
   read calls with `fetchCalls()` / `fetchMock()` from `src/test/utils`.
