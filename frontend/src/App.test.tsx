@@ -5071,15 +5071,46 @@ describe("Feature: Issue comments", () => {
 });
 
 describe("Feature: Lossy edits are prevented", () => {
-  describe("Scenario: Description with mentions is edited in Jira instead", () => {
-    it("Given the description contains a mention, then there is no inline Edit button and an Edit in Jira hint is shown", async () => {
+  describe("Scenario: Description with coloured text is edited in Jira instead", () => {
+    it("Given the description uses a text colour mark, then there is no inline Edit button and an Edit in Jira hint is shown", async () => {
       const { panel } = await openIssuePanel({
         ...mockIssueDetail,
-        descriptionAdf: { type: "doc", version: 1, content: [{ type: "paragraph", content: [{ type: "mention", attrs: { id: "x", text: "@Someone" } }] }] },
+        descriptionAdf: { type: "doc", version: 1, content: [{ type: "paragraph", content: [{ type: "text", text: "red text", marks: [{ type: "textColor", attrs: { color: "#ff0000" } }] }] }] },
       });
-      await within(panel).findByText("@Someone");
+      await within(panel).findByText("red text");
       expect(within(panel).queryByLabelText("Edit description")).not.toBeInTheDocument();
       expect(within(panel).getByText(/Edit in Jira/)).toBeInTheDocument();
+    });
+  });
+
+  describe("Scenario: Mentions, images and lists survive an edit round-trip", () => {
+    it("Given the description has a mention, an embedded image, a rule and a numbered list, when saved unchanged, then the PATCH body keeps them all", async () => {
+      const original = {
+        type: "doc",
+        version: 1,
+        content: [
+          { type: "paragraph", content: [{ type: "text", text: "Hi " }, { type: "mention", attrs: { id: "acc-1", text: "@Someone" } }] },
+          { type: "mediaSingle", attrs: { layout: "center" }, content: [{ type: "media", attrs: { type: "file", id: "uuid-1", alt: "screenshot.png", collection: "" } }] },
+          { type: "rule" },
+          { type: "orderedList", attrs: { order: 3 }, content: [{ type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text: "third" }] }] }] },
+        ],
+      };
+      const { user, panel } = await openIssuePanel({ ...detailWithAttachments, descriptionAdf: original });
+
+      await user.click(await within(panel).findByLabelText("Edit description"));
+      expect(within(panel).getAllByTestId("preserved-adf").length).toBeGreaterThan(0);
+      await user.click(within(panel).getByText("Save"));
+
+      await waitFor(() => {
+        const patch = fetchCalls().find(([url, init]) => url.match(/\/api\/issues\/PROJ-1$/) && init?.method === "PATCH");
+        expect(patch).toBeDefined();
+        const adf = JSON.parse(patch![1]!.body as string).description_adf;
+        expect(adf.content[0].content[1]).toEqual({ type: "mention", attrs: { id: "acc-1", text: "@Someone" } });
+        expect(adf.content[1]).toEqual(original.content[1]);
+        expect(adf.content[2]).toEqual({ type: "rule" });
+        expect(adf.content[3].attrs).toEqual({ order: 3 });
+        expect(adf.content[3].content[0].content[0].content[0].text).toBe("third");
+      });
     });
   });
 

@@ -1,10 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useQuery, useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEditor, EditorContent } from "@tiptap/react";
+import { useEditor, EditorContent, Node as TiptapNode, mergeAttributes, NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
+import type { NodeViewProps } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Link from "@tiptap/extension-link";
 import { ResponsiveContainer, BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, PieChart, Pie, Cell } from "recharts";
 import Placeholder from "@tiptap/extension-placeholder";
+import Mention from "@tiptap/extension-mention";
 import {
   DndContext,
   DragOverlay,
@@ -1120,17 +1122,77 @@ function AdfMedia({ node }: { node: AdfNode }) {
 
 /* ── ADF ↔ TipTap Conversion ── */
 
-// What the TipTap editor below can round-trip. Anything else (mentions, images, tables, panels…)
-// would be silently dropped on save, so such content is edited in Jira instead.
-const EDITOR_NODE_TYPES = new Set(["doc", "paragraph", "text", "heading", "bulletList", "orderedList", "listItem", "codeBlock", "blockquote", "hardBreak"]);
-const EDITOR_MARK_TYPES = new Set(["strong", "em", "strike", "code", "link"]);
+// ADF nodes the TipTap editor edits natively. Every other node (images, tables, panels, emoji,
+// smart links, …) travels through the editor untouched as an atomic "preserved" node, so editing a
+// comment or description never drops content.
+const EDITOR_NATIVE_NODES = new Set(["doc", "paragraph", "text", "heading", "bulletList", "orderedList", "listItem", "codeBlock", "blockquote", "hardBreak", "rule", "mention"]);
+const ADF_INLINE_NODES = new Set(["mention", "emoji", "inlineCard", "status", "date", "mediaInline", "placeholder", "inlineExtension"]);
+// Marks the editor can carry. Text inside native nodes using anything else (text colour,
+// sub/superscript, …) would lose that formatting, so such content is still edited in Jira.
+const EDITOR_MARK_TYPES = new Set(["strong", "em", "strike", "code", "link", "underline"]);
 
 function adfIsEditable(node: AdfNode | null | undefined): boolean {
   if (!node) return true;
-  if (!EDITOR_NODE_TYPES.has(node.type)) return false;
+  if (!EDITOR_NATIVE_NODES.has(node.type)) return true; // preserved verbatim
   if (node.marks?.some((m) => !EDITOR_MARK_TYPES.has(m.type))) return false;
   return (node.content || []).every(adfIsEditable);
 }
+
+/** Renders a preserved (non-editable) ADF node inside the editor exactly as it shows in read mode. */
+function PreservedAdfView({ node }: NodeViewProps) {
+  const adf = node.attrs.adf as AdfNode | null;
+  const inline = node.type.name === "adfInline";
+  return (
+    <NodeViewWrapper
+      as={inline ? "span" : "div"}
+      contentEditable={false}
+      className={inline ? "" : "my-2 rounded border border-dashed border-zinc-700 p-2"}
+      title="Kept as-is (edit this part in Jira)"
+      data-testid="preserved-adf"
+    >
+      {adf && <AdfRenderer node={adf} />}
+    </NodeViewWrapper>
+  );
+}
+
+const AdfInlineNode = TiptapNode.create({
+  name: "adfInline",
+  group: "inline",
+  inline: true,
+  atom: true,
+  selectable: true,
+  addAttributes() {
+    return { adf: { default: null, rendered: false } };
+  },
+  parseHTML() {
+    return [];
+  },
+  renderHTML({ HTMLAttributes }) {
+    return ["span", mergeAttributes(HTMLAttributes, { "data-adf-inline": "" })];
+  },
+  addNodeView() {
+    return ReactNodeViewRenderer(PreservedAdfView, { as: "span" });
+  },
+});
+
+const AdfBlockNode = TiptapNode.create({
+  name: "adfBlock",
+  group: "block",
+  atom: true,
+  selectable: true,
+  addAttributes() {
+    return { adf: { default: null, rendered: false } };
+  },
+  parseHTML() {
+    return [];
+  },
+  renderHTML({ HTMLAttributes }) {
+    return ["div", mergeAttributes(HTMLAttributes, { "data-adf-block": "" })];
+  },
+  addNodeView() {
+    return ReactNodeViewRenderer(PreservedAdfView);
+  },
+});
 
 function adfIsBlank(node: AdfNode): boolean {
   if (node.type === "text") return !(node.text || "").trim();
@@ -1146,6 +1208,7 @@ const ADF_TO_TIPTAP_MARKS: Record<string, string> = {
   strike: "strike",
   code: "code",
   link: "link",
+  underline: "underline",
 };
 
 const TIPTAP_TO_ADF_MARKS: Record<string, string> = {
@@ -1154,6 +1217,7 @@ const TIPTAP_TO_ADF_MARKS: Record<string, string> = {
   strike: "strike",
   code: "code",
   link: "link",
+  underline: "underline",
 };
 
 function adfToTiptap(node: AdfNode): Record<string, unknown> {
@@ -1166,6 +1230,19 @@ function adfToTiptap(node: AdfNode): Record<string, unknown> {
       }));
     }
     return result;
+  }
+
+  if (node.type === "rule") return { type: "horizontalRule" };
+  if (node.type === "mention") {
+    const text = (node.attrs?.text as string) || "";
+    return { type: "mention", attrs: { id: node.attrs?.id ?? null, label: text.replace(/^@/, "") || null } };
+  }
+  if (!EDITOR_NATIVE_NODES.has(node.type)) {
+    return { type: ADF_INLINE_NODES.has(node.type) ? "adfInline" : "adfBlock", attrs: { adf: node } };
+  }
+  if (node.type === "orderedList") {
+    // ADF numbers lists with `order`; TipTap calls it `start`.
+    return { type: "orderedList", attrs: { start: (node.attrs?.order as number) ?? 1 }, content: (node.content || []).map(adfToTiptap) };
   }
 
   const result: Record<string, unknown> = { type: node.type };
@@ -1194,6 +1271,23 @@ function tiptapToAdf(node: Record<string, unknown>): AdfNode {
       });
     }
     return result;
+  }
+
+  if (node.type === "adfInline" || node.type === "adfBlock") {
+    return (node.attrs as { adf: AdfNode }).adf;
+  }
+  if (node.type === "horizontalRule") return { type: "rule" };
+  if (node.type === "mention") {
+    const attrs = (node.attrs || {}) as { id?: string | null; label?: string | null };
+    return { type: "mention", attrs: { id: attrs.id ?? "", text: `@${attrs.label ?? ""}` } };
+  }
+  if (node.type === "orderedList") {
+    const start = Number((node.attrs as { start?: number } | undefined)?.start ?? 1);
+    return {
+      type: "orderedList",
+      attrs: { order: Number.isFinite(start) ? start : 1 },
+      content: ((node.content as Record<string, unknown>[] | undefined) || []).map(tiptapToAdf),
+    };
   }
 
   const result: AdfNode = { type: node.type as string };
@@ -1250,12 +1344,18 @@ function RichTextEditor({
     extensions: [
       StarterKit.configure({
         heading: { levels: [1, 2, 3] },
+        link: false, // configured below
       }),
       Link.configure({
         openOnClick: false,
         HTMLAttributes: { class: "text-blue-400 underline" },
       }),
       Placeholder.configure({ placeholder }),
+      Mention.configure({
+        HTMLAttributes: { class: "rounded bg-blue-500/15 px-1 text-blue-300" },
+      }),
+      AdfInlineNode,
+      AdfBlockNode,
     ],
     content: initialAdf ? adfToTiptap(initialAdf) : undefined,
     editorProps: {
@@ -1276,6 +1376,7 @@ function RichTextEditor({
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Escape") {
       e.stopPropagation();
+      if (e.defaultPrevented) return; // consumed inside the editor (e.g. closing the @mention popup)
       onCancel();
     }
   };
@@ -2331,7 +2432,7 @@ function CommentsSection({ issueKey, commentCount }: { issueKey: string; comment
                         target="_blank"
                         rel="noopener noreferrer"
                         className="text-zinc-500 hover:text-blue-400"
-                        title="Contains mentions, images or other content this editor can't preserve"
+                        title="Uses text colour or sub/superscript formatting this editor can't preserve"
                       >
                         Edit in Jira ↗
                       </a>
@@ -2519,7 +2620,7 @@ function IssueDetailPanel({
     }
   };
 
-  // Descriptions with mentions/images/tables can't round-trip through the editor without loss.
+  // Only rare text formatting (colour, sub/superscript) can't round-trip through the editor.
   const descriptionEditable = adfIsEditable(issue.descriptionAdf);
 
   return (
@@ -2624,7 +2725,7 @@ function IssueDetailPanel({
                 </button>
               )}
               {!descriptionEditable && (
-                <span className="text-xs text-zinc-500" title="Contains mentions, images or other content this editor can't preserve">
+                <span className="text-xs text-zinc-500" title="Uses text colour or sub/superscript formatting this editor can't preserve">
                   Edit in Jira <OpenInJira path={`/browse/${issue.key}`} />
                 </span>
               )}
