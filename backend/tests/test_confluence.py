@@ -77,7 +77,8 @@ async def test_page_has_adf_space_author_and_attachments(client):
             "body": {"atlas_doc_format": {"value": json.dumps(adf)}},
             "_links": {"base": "https://test.atlassian.net/wiki", "webui": "/spaces/ENG/pages/42/Design"},
         },
-        "/wiki/api/v2/spaces/7": {"key": "ENG", "name": "Engineering"},
+        "/wiki/api/v2/spaces/7": {"key": "ENG", "name": "Engineering", "homepageId": 1},
+        "/wiki/api/v2/pages/42/ancestors": {"results": [{"id": 1, "type": "page"}, {"id": 9, "type": "folder"}]},
         "/wiki/api/v2/pages/42/attachments": {"results": [
             {"id": "att9", "title": "diagram.png", "mediaType": "image/png", "fileSize": 1234, "fileId": "uuid-9", "createdAt": "2026-11-02T00:00:00Z"},
         ]},
@@ -87,6 +88,8 @@ async def test_page_has_adf_space_author_and_attachments(client):
         page = (await client.get("/api/confluence/pages/42")).json()
     assert page["adf"] == adf
     assert page["space"] == {"key": "ENG", "name": "Engineering"}
+    assert page["spaceId"] == "7" and page["homepageId"] == "1"
+    assert page["ancestors"] == [{"id": "1", "type": "page"}, {"id": "9", "type": "folder"}]
     assert page["version"]["number"] == 3 and page["version"]["author"]["displayName"] == "Alice"
     assert page["url"] == "https://test.atlassian.net/wiki/spaces/ENG/pages/42/Design"
     assert page["attachments"] == [{
@@ -188,3 +191,37 @@ async def test_page_comments_tolerate_failures(client):
     with patch("app.routers.confluence.authed_jira_request", fake_confluence(routes)):
         body = (await client.get("/api/confluence/pages/42/comments")).json()
     assert body == {"footer": [], "inline": []}
+
+
+@pytest.mark.asyncio
+async def test_tree_children_of_a_page_or_folder(client):
+    """Given a page's direct children, then pages and folders come in order (others dropped) with a next cursor."""
+    routes = {
+        "/wiki/api/v2/pages/1/direct-children": {
+            "results": [
+                {"id": 5, "type": "folder", "title": "Sprint Planning", "status": "current"},
+                {"id": 6, "type": "page", "title": "Decision log", "status": "current"},
+                {"id": 7, "type": "whiteboard", "title": "Board", "status": "current"},
+                {"id": 8, "type": "page", "title": "Old", "status": "archived"},
+            ],
+            "_links": {"next": "/wiki/api/v2/pages/1/direct-children?limit=100&cursor=abc%3D%3D"},
+        },
+        "/wiki/api/v2/folders/5/direct-children": {"results": [{"id": 50, "type": "page", "title": "Retro"}]},
+    }
+    mock = fake_confluence(routes)
+    with patch("app.routers.confluence.authed_jira_request", mock):
+        page_kids = (await client.get("/api/confluence/tree/page/1")).json()
+        folder_kids = (await client.get("/api/confluence/tree/folder/5?cursor=abc==")).json()
+    assert page_kids == {
+        "items": [{"id": "5", "type": "folder", "title": "Sprint Planning"}, {"id": "6", "type": "page", "title": "Decision log"}],
+        "nextCursor": "abc==",
+    }
+    assert folder_kids == {"items": [{"id": "50", "type": "page", "title": "Retro"}], "nextCursor": None}
+    assert mock.side_effect.calls[1][2]["cursor"] == "abc=="
+
+
+@pytest.mark.asyncio
+async def test_tree_rejects_other_kinds(client):
+    """Given an unknown node kind or id, then 422 before reaching Confluence."""
+    assert (await client.get("/api/confluence/tree/space/1")).status_code == 422
+    assert (await client.get("/api/confluence/tree/page/abc")).status_code == 422

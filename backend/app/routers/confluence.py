@@ -8,6 +8,7 @@ import asyncio
 import json
 import logging
 import re
+from urllib.parse import unquote
 
 import httpx
 from fastapi import APIRouter, HTTPException, Path, Query, Request
@@ -140,7 +141,16 @@ async def get_page(request: Request, page_id: str = PAGE_ID):
             return []
         return (data or {}).get("results", [])
 
-    space_data, atts, author = await asyncio.gather(space(), attachments(), _author(request, version.get("authorId")))
+    async def ancestors():
+        try:
+            data = await _call(request, f"/wiki/api/v2/pages/{page_id}/ancestors")
+        except HTTPException:
+            return []
+        return [{"id": str(a.get("id")), "type": a.get("type", "page")} for a in (data or {}).get("results", []) if a.get("id")]
+
+    space_data, atts, author, path = await asyncio.gather(
+        space(), attachments(), _author(request, version.get("authorId")), ancestors()
+    )
 
     raw = ((page.get("body") or {}).get("atlas_doc_format") or {}).get("value")
     try:
@@ -152,6 +162,10 @@ async def get_page(request: Request, page_id: str = PAGE_ID):
         "id": str(page.get("id", page_id)),
         "title": page.get("title", ""),
         "space": {"key": space_data.get("key", ""), "name": space_data.get("name", "")},
+        # Content tree: the space's home page is its root; ancestors run top-down (home first).
+        "spaceId": str(page.get("spaceId") or "") or None,
+        "homepageId": str(space_data.get("homepageId") or "") or None,
+        "ancestors": path,
         "createdAt": page.get("createdAt"),
         "version": {"number": version.get("number"), "createdAt": version.get("createdAt"), "author": author},
         "url": f"{links['base']}{links['webui']}" if links.get("base") and links.get("webui") else None,
@@ -253,3 +267,31 @@ async def get_page_comments(request: Request, page_id: str = PAGE_ID):
             for c in by_time(inline)
         ],
     }
+
+
+# ── Content tree (read-only) ─────────────────────────────────────────
+
+TREE_KINDS = {"page": "pages", "folder": "folders"}
+TREE_TYPES = {"page", "folder"}
+
+
+@router.get("/tree/{kind}/{node_id}")
+async def get_tree_children(
+    request: Request,
+    kind: str = Path(pattern=r"^(page|folder)$"),
+    node_id: str = Path(pattern=r"^\d+$"),
+    cursor: str | None = Query(default=None, max_length=500),
+):
+    """Direct children (pages and folders, in Confluence's order) of a page or folder."""
+    params: dict = {"limit": 100}
+    if cursor:
+        params["cursor"] = cursor
+    data = await _call(request, f"/wiki/api/v2/{TREE_KINDS[kind]}/{node_id}/direct-children", params)
+    items = [
+        {"id": str(c.get("id")), "type": c.get("type"), "title": c.get("title") or "Untitled"}
+        for c in (data or {}).get("results", [])
+        if c.get("type") in TREE_TYPES and c.get("id") and c.get("status", "current") == "current"
+    ]
+    nxt = ((data or {}).get("_links") or {}).get("next") or ""
+    m = re.search(r"[?&]cursor=([^&]+)", nxt)
+    return {"items": items, "nextCursor": unquote(m.group(1)) if m else None}
