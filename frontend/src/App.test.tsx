@@ -5211,3 +5211,63 @@ describe("Feature: Threaded comment replies", () => {
     expect(await within(panel).findByText(/saved your reply as a regular comment/)).toBeInTheDocument();
   });
 });
+
+describe("Feature: View and filters survive a refresh", () => {
+  it("Given a saved view, project, filters and list sort, when the app loads, then they are restored and used for the API call", async () => {
+    localStorage.setItem("jira-ui-view", JSON.stringify("list"));
+    localStorage.setItem("jira-ui-project", JSON.stringify("PROJ"));
+    localStorage.setItem("jira-ui-filters", JSON.stringify({ status: "In Progress", type: "Bug", assignee: "" }));
+    localStorage.setItem("jira-ui-list-sort-by", JSON.stringify("priority"));
+    localStorage.setItem("jira-ui-list-sort-order", JSON.stringify("ASC"));
+
+    render(<App />, { wrapper: createWrapper() });
+
+    await waitFor(() => {
+      const listCall = fetchCalls().find(([url]) => url.includes("/api/issues?"));
+      expect(listCall).toBeDefined();
+      const params = new URL(listCall![0], "http://x").searchParams;
+      expect(params.get("project")).toBe("PROJ");
+      expect(params.get("status")).toBe("In Progress");
+      expect(params.get("type")).toBe("Bug");
+      expect(params.get("sort_by")).toBe("priority");
+      expect(params.get("sort_order")).toBe("ASC");
+    });
+  });
+
+  it("Given I switch to the Board tab and change swimlanes, then both are written to localStorage", async () => {
+    const user = userEvent.setup();
+    render(<App />, { wrapper: createWrapper() });
+
+    await user.click(await screen.findByRole("tab", { name: /Board/ }));
+    const swimlane = await screen.findByLabelText("Swimlane grouping");
+    await user.selectOptions(swimlane, "assignee");
+
+    await waitFor(() => {
+      expect(JSON.parse(localStorage.getItem("jira-ui-view")!)).toBe("board");
+      expect(JSON.parse(localStorage.getItem("jira-ui-board-swimlane")!)).toBe("assignee");
+    });
+  });
+
+  it("Given a saved Board view, when the app loads, then the board opens instead of the list", async () => {
+    localStorage.setItem("jira-ui-view", JSON.stringify("board"));
+    render(<App />, { wrapper: createWrapper() });
+    expect(await screen.findByLabelText("Swimlane grouping")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Board/ })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("Given corrupt or unknown saved values, then defaults are used instead", async () => {
+    localStorage.setItem("jira-ui-view", JSON.stringify("terms"));
+    localStorage.setItem("jira-ui-filters", "{not json");
+    localStorage.setItem("jira-ui-list-sort-by", JSON.stringify("hacked"));
+
+    render(<App />, { wrapper: createWrapper() });
+
+    expect(await screen.findByRole("tab", { name: /List/ })).toHaveAttribute("aria-selected", "true");
+    await waitFor(() => {
+      const listCall = fetchCalls().find(([url]) => url.includes("/api/issues?"));
+      const params = new URL(listCall![0], "http://x").searchParams;
+      expect(params.get("status")).toBeNull();
+      expect(params.get("sort_by")).toBe("updated");
+    });
+  });
+});

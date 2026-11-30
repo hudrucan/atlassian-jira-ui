@@ -244,6 +244,37 @@ interface Filters {
   assignee: string;
 }
 
+/**
+ * useState that survives a page refresh (this browser only). Values that fail `isValid` — corrupt,
+ * or written by an older version — are ignored, and blocked storage just means no persistence.
+ */
+function usePersistentState<T>(key: string, initial: T, isValid: (v: unknown) => boolean): [T, React.Dispatch<React.SetStateAction<T>>] {
+  const [value, setValue] = useState<T>(() => {
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw !== null) {
+        const parsed: unknown = JSON.parse(raw);
+        if (isValid(parsed)) return parsed as T;
+      }
+    } catch {
+      /* private mode, quota or bad JSON — fall back to the default */
+    }
+    return initial;
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch {
+      /* ignore */
+    }
+  }, [key, value]);
+  return [value, setValue];
+}
+
+const isString = (v: unknown): v is string => typeof v === "string";
+const isFilters = (v: unknown): v is Filters =>
+  !!v && typeof v === "object" && ["status", "type", "assignee"].every((k) => isString((v as Record<string, unknown>)[k]));
+
 interface SavedFilter {
   id: string;
   name: string;
@@ -3338,7 +3369,8 @@ function BoardView({
   queueMutation?: (url: string, method: string, body: unknown, desc: string) => Promise<void>;
 }) {
   const queryClient = useQueryClient();
-  const [swimlane, setSwimlane] = useState<SwimlaneSetting>("none");
+  const [swimlane, setSwimlane] = usePersistentState<SwimlaneSetting>("jira-ui-board-swimlane", "none", (v) =>
+    ["none", "assignee", "priority"].includes(v as string));
   const [activeIssue, setActiveIssue] = useState<Issue | null>(null);
 
   const sensors = useSensors(
@@ -3580,8 +3612,9 @@ function BoardView({
 const PAGE_SIZE = 50;
 
 function ListView({ project, filters, onIssuesLoaded, onSelectIssue, highlightedIndex, onHighlightChange, selectedIssueIds, onSelectionChange }: { project: string; filters: Filters; onIssuesLoaded?: (issues: Issue[]) => void; onSelectIssue?: (key: string) => void; highlightedIndex: number; onHighlightChange: (i: number) => void; selectedIssueIds: Set<string>; onSelectionChange: (ids: Set<string>) => void }) {
-  const [sortBy, setSortBy] = useState<SortField>("updated");
-  const [sortOrder, setSortOrder] = useState<SortOrder>("DESC");
+  const [sortBy, setSortBy] = usePersistentState<SortField>("jira-ui-list-sort-by", "updated", (v) =>
+    COLUMNS.some((c) => c.field === v));
+  const [sortOrder, setSortOrder] = usePersistentState<SortOrder>("jira-ui-list-sort-order", "DESC", (v) => v === "ASC" || v === "DESC");
   const [page, setPage] = useState(0);
   const rowRefs = useRef<(HTMLTableRowElement | null)[]>([]);
 
@@ -5391,7 +5424,7 @@ function ManageSprintScopeModal({ sprintId, currentIssues, onClose, onSelectIssu
 function SprintDashboard({ project, onSelectIssue }: { project: string; onSelectIssue?: (key: string) => void }) {
   const queryClient = useQueryClient();
   const [selectedSprintId, setSelectedSprintId] = useState<number | null>(null);
-  const [sprintStateFilter, setSprintStateFilter] = useState("active,future");
+  const [sprintStateFilter, setSprintStateFilter] = usePersistentState("jira-ui-sprint-state", "active,future", isString);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [showScopeModal, setShowScopeModal] = useState(false);
@@ -6622,7 +6655,8 @@ export default function App() {
   const isAuthenticated = authData?.authenticated || false;
   const authUser = authData?.user;
   const { isOnline, queueCount, syncing, syncQueue, queueMutation, lastSyncResult, dismissSyncResult } = useOfflineQueue();
-  const [view, setView] = useState<View>("list");
+  const [view, setView] = usePersistentState<View>("jira-ui-view", "list", (v) =>
+    ["dashboard", "list", "board", "sprint", "about", "settings"].includes(v as string));
   const [authError, setAuthError] = useState("");
   const [siteConfirmed, setSiteConfirmed] = useState(false);
 
@@ -6660,8 +6694,8 @@ export default function App() {
     }
   }, []);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [project, setProject] = useState("");
-  const [filters, setFilters] = useState<Filters>({ status: "", type: "", assignee: "" });
+  const [project, setProject] = usePersistentState("jira-ui-project", "", isString);
+  const [filters, setFilters] = usePersistentState<Filters>("jira-ui-filters", { status: "", type: "", assignee: "" }, isFilters);
   const [issuesForFilters, setIssuesForFilters] = useState<Issue[]>([]);
   const [selectedIssueKey, setSelectedIssueKey] = useState<string | null>(null);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
