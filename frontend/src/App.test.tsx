@@ -5634,3 +5634,31 @@ describe("Feature: Unassigned and Me in the assignee filter", () => {
     });
   });
 });
+
+describe("Feature: Phone filters popover", () => {
+  it("Given the Filters button, when opened, then type/status/assignee live in a popover and apply like the inline ones", async () => {
+    const user = userEvent.setup();
+    render(<App />, { wrapper: createWrapper() });
+    await screen.findByText("PROJ-1");
+
+    const filtersBtn = screen.getByLabelText("Filters");
+    expect(screen.queryByTestId("filters-popover")).not.toBeInTheDocument();
+    await user.click(filtersBtn);
+
+    const popover = screen.getByTestId("filters-popover");
+    expect(within(popover).getByLabelText("Filter by type")).toBeInTheDocument();
+    expect(within(popover).getByLabelText("Filter by status")).toBeInTheDocument();
+    expect(within(popover).getByLabelText("Filter by assignee")).toBeInTheDocument();
+    // The project picker is not part of it
+    expect(within(popover).queryByText("All Projects")).not.toBeInTheDocument();
+
+    await user.click(within(popover).getByLabelText("Filter by type"));
+    await user.click(within(within(popover).getByRole("listbox")).getByText("Bug"));
+
+    await waitFor(() => {
+      const call = fetchCalls().find(([url]) => url.includes("/api/issues?") && url.includes("type=Bug"));
+      expect(call).toBeDefined();
+    });
+    expect(screen.getByLabelText("Filters")).toHaveTextContent("1");
+  });
+});
