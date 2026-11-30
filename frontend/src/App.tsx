@@ -28,6 +28,7 @@ import { isInputFocused, useTheme } from "./lib/hooks";
 import { JiraHostContext } from "./lib/jira";
 import { useOfflineQueue } from "./lib/offline";
 import { isFilters, isString, usePersistentState } from "./lib/storage";
+import { useRouteSync } from "./lib/router";
 import type { Filters, Issue, SavedFilter, View } from "./types";
 
 export default function App() {
@@ -103,6 +104,13 @@ export default function App() {
   const [selectedIssueIds, setSelectedIssueIds] = useState<Set<string>>(new Set());
   const [savedFilters, setSavedFilters] = useState<SavedFilter[]>(loadSavedFilters);
   const createMenuRef = useRef<HTMLDivElement>(null);
+
+  // Browser Back/Forward: mirror view, project and open issue in the URL.
+  useRouteSync({ view, project, issue: selectedIssueKey }, (r) => {
+    if (r.view !== undefined) setView(r.view);
+    if (r.project !== undefined) setProject(r.project);
+    if (r.issue !== undefined) setSelectedIssueKey(r.issue);
+  });
 
   const handleCloseDetail = useCallback(() => setSelectedIssueKey(null), []);
   const handleCloseShortcutHelp = useCallback(() => setShowShortcutHelp(false), []);

@@ -45,5 +45,6 @@ Object.defineProperty(window, "localStorage", { value: localStorageMock, writabl
 beforeEach(() => {
   vi.restoreAllMocks();
   localStorageMock.clear();
+  window.history.replaceState(null, "", "/"); // the app mirrors its route in the URL
   setupFetchMock();
 });
