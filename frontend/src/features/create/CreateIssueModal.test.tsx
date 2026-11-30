@@ -79,8 +79,9 @@ describe("Feature: Quick create modal — form fields (6.2)", () => {
     });
   });
 
-  describe("Scenario: Type dropdown has Task, Bug, Story, Epic options", () => {
-    it("Given the create modal is open, then the type dropdown should have all 4 issue types", async () => {
+  describe("Scenario: Type dropdown lists the chosen project's issue types", () => {
+    it("Given no project is picked, then Type is disabled; once PROJ is picked, its own types are listed and Task is preselected", async () => {
+      const user = userEvent.setup();
       render(<App />, { wrapper: createWrapper() });
       await screen.findByText("PROJ-1");
 
@@ -88,10 +89,34 @@ describe("Feature: Quick create modal — form fields (6.2)", () => {
 
       const dialog = screen.getByRole("dialog", { name: /create issue/i });
       const typeSelect = within(dialog).getByLabelText(/type/i);
-      expect(typeSelect).toHaveTextContent("Task");
-      await userEvent.click(typeSelect);
+      expect(typeSelect).toBeDisabled();
+      expect(typeSelect).toHaveTextContent("Pick a project");
+
+      await chooseOption(user, within(dialog).getByLabelText(/^Project/), "PROJ — My Project");
+      await waitFor(() => expect(typeSelect).toHaveTextContent("Task"));
+      await user.click(typeSelect);
       const options = within(screen.getByRole("listbox")).getAllByRole("option").map((o) => o.textContent);
-      expect(options).toEqual(["Task", "Bug", "Story", "Epic"]);
+      expect(options).toEqual(["Epic", "Story", "Task", "Bug", "Initiative"]);
+      expect(fetchCalls().some(([u]) => String(u).includes("/api/projects/PROJ/issue-types"))).toBe(true);
+    });
+
+    it("Given the project has no Task type, then its first type is preselected and sent on create", async () => {
+      setupFetchMock({ issueTypes: ["Story", "Bug"] });
+      const user = userEvent.setup();
+      render(<App />, { wrapper: createWrapper() });
+      await screen.findByText("PROJ-1");
+
+      await openCreateModal();
+      const dialog = screen.getByRole("dialog", { name: /create issue/i });
+      await chooseOption(user, within(dialog).getByLabelText(/^Project/), "PROJ — My Project");
+      await waitFor(() => expect(within(dialog).getByLabelText(/type/i)).toHaveTextContent("Story"));
+      await user.type(within(dialog).getByLabelText(/summary/i), "No task here");
+      await user.click(within(dialog).getByRole("button", { name: /^create$/i }));
+
+      await waitFor(() => {
+        const post = fetchCalls().find(([u, init]) => String(u).match(/\/api\/issues$/) && init?.method === "POST");
+        expect(JSON.parse(post![1]!.body as string).issue_type).toBe("Story");
+      });
     });
   });
 

@@ -11,7 +11,7 @@ export function _handleSettingsUrl(urlStr: string): Response | null {
   return null;
 }
 
-export function setupFetchMock(overrides?: { issueDetail?: object; patchResponse?: object; transitionResponse?: object; createResponse?: object; createError?: boolean; bulkTransitions?: object }) {
+export function setupFetchMock(overrides?: { issueDetail?: object; patchResponse?: object; transitionResponse?: object; createResponse?: object; createError?: boolean; bulkTransitions?: object; issueTypes?: string[] }) {
   const detail = overrides?.issueDetail || mockIssueDetail;
   const patchRes = overrides?.patchResponse || { status: "ok", key: "PROJ-1" };
   const transitionRes = overrides?.transitionResponse || { status: "ok", key: "PROJ-1" };
@@ -26,6 +26,13 @@ export function setupFetchMock(overrides?: { issueDetail?: object; patchResponse
       return Promise.resolve({
         ok: true,
         json: () => Promise.resolve(mockMembers),
+      } as Response);
+    }
+    if (urlStr.match(/\/api\/projects\/[A-Z]+\/issue-types/)) {
+      const names = overrides?.issueTypes ?? ["Epic", "Story", "Task", "Bug", "Initiative"];
+      return Promise.resolve({
+        ok: true,
+        json: () => Promise.resolve(names.map((name, i) => ({ id: String(10000 + i), name, iconUrl: "" }))),
       } as Response);
     }
     if (urlStr.includes("/api/projects")) {

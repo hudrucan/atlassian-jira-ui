@@ -1,6 +1,6 @@
 """Project endpoints."""
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Path, Query, Request
 from pydantic import BaseModel
 from slowapi import Limiter
 from slowapi.util import get_remote_address
@@ -118,4 +118,17 @@ async def list_project_members(
         }
         for u in (data or [])
         if u.get("accountType") == "atlassian"
+    ]
+
+
+@router.get("/{key}/issue-types")
+async def list_issue_types(request: Request, key: str = Path(pattern=r"^[A-Z][A-Z0-9_]*$")):
+    """Issue types you can create in this project (its own scheme; sub-tasks need a parent, so left out)."""
+    data = await authed_jira_request(
+        request, "GET", f"/issue/createmeta/{key}/issuetypes", params={"maxResults": 100}
+    )
+    return [
+        {"id": str(t.get("id", "")), "name": t.get("name", ""), "iconUrl": t.get("iconUrl", "")}
+        for t in (data or {}).get("issueTypes", [])
+        if t.get("name") and not t.get("subtask")
     ]

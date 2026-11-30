@@ -9,7 +9,8 @@ import type { Issue, JiraPriority } from "../../types";
 
 /* ── Create Issue Modal ── */
 
-export const ISSUE_TYPES = ["Task", "Bug", "Story", "Epic"];
+/** Preferred default type when the project has it; otherwise its first type. */
+const DEFAULT_TYPE = "Task";
 
 export const CREATE_FIELD_CLASS =
   "w-full rounded-md border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-zinc-200 focus:border-blue-500 focus:outline-none";
@@ -57,6 +58,22 @@ export function CreateIssueModal({
     },
     staleTime: CACHE_STATIC,
   });
+
+  // Types come from the chosen project's own scheme (e.g. some projects add Initiative).
+  const { data: issueTypes, isFetching: loadingTypes } = useQuery({
+    queryKey: ["issue-types", formProject],
+    queryFn: async () => {
+      const res = await fetch(`${API}/api/projects/${encodeURIComponent(formProject)}/issue-types`);
+      if (!res.ok) throw new Error(`${res.status}`);
+      return res.json() as Promise<{ id: string; name: string; iconUrl: string }[]>;
+    },
+    enabled: !!formProject,
+    staleTime: CACHE_STATIC,
+  });
+  useEffect(() => {
+    if (!issueTypes?.length || issueTypes.some((t) => t.name === issueType)) return;
+    setIssueType(issueTypes.find((t) => t.name === DEFAULT_TYPE)?.name ?? issueTypes[0].name);
+  }, [issueTypes, issueType]);
 
   const assignable = useAssignableUsers(formProject || undefined);
   const members = assignable.users;
@@ -208,7 +225,11 @@ export function CreateIssueModal({
                 id="create-type"
                 value={issueType}
                 onChange={setIssueType}
-                options={ISSUE_TYPES.map((t) => ({ value: t, label: t }))}
+                options={(issueTypes ?? []).map((t) => ({ value: t.name, label: t.name }))}
+                placeholder={!formProject ? "Pick a project" : loadingTypes ? "Loading…" : "No types"}
+                displayLabel={!formProject ? "Pick a project" : issueTypes?.some((t) => t.name === issueType) ? undefined : loadingTypes ? "Loading…" : undefined}
+                disabled={!formProject}
+                loading={loadingTypes}
                 clearable={false}
                 className="w-full"
               />

@@ -128,3 +128,21 @@ async def test_members_search_by_name_is_server_side(client):
     params = jira.call_args.kwargs["params"]
     assert params == {"project": "BAH", "maxResults": 20, "query": "Huy"}
     assert body[0]["displayName"] == "Huy Nguyen"
+
+
+@pytest.mark.asyncio
+async def test_issue_types_come_from_the_project_scheme(client):
+    """Given a project's create metadata, then its issue types are listed and sub-task types left out."""
+    with patch("app.routers.projects.authed_jira_request", new_callable=AsyncMock) as mock:
+        mock.return_value = {"issueTypes": [
+            {"id": "1", "name": "Epic", "subtask": False, "iconUrl": "e"},
+            {"id": "2", "name": "Initiative", "subtask": False, "iconUrl": "i"},
+            {"id": "3", "name": "Sub-task", "subtask": True, "iconUrl": "s"},
+        ]}
+        resp = await client.get("/api/projects/BAH/issue-types")
+        bad = await client.get("/api/projects/bah;x/issue-types")
+
+    assert resp.status_code == 200
+    assert resp.json() == [{"id": "1", "name": "Epic", "iconUrl": "e"}, {"id": "2", "name": "Initiative", "iconUrl": "i"}]
+    assert mock.call_args.args[2] == "/issue/createmeta/BAH/issuetypes"
+    assert bad.status_code == 422
