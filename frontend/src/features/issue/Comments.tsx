@@ -255,7 +255,7 @@ export function CommentsSection({ issueKey, commentCount, focusComment }: { issu
   );
 
   return (
-    <div data-testid="comments-section">
+    <div id={`comments-${issueKey}`} className="scroll-mt-4" data-testid="comments-section">
       <label className="block text-xs text-zinc-500 mb-2">Comments ({total})</label>
 
       {/* Composer */}

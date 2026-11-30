@@ -1,3 +1,4 @@
+import { Collapsible } from "../../components/ui/Collapsible";
 import { Icon } from "../../components/ui/Icon";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
@@ -229,7 +230,7 @@ export function IssueDetailPanel({
             </h2>
           </div>
 
-          {/* Status + Priority row */}
+          {/* Status + Priority row (+ a shortcut down to the comments) */}
           <div className="flex flex-wrap gap-4 items-start">
             {/* Status transition */}
             <div>
@@ -268,6 +269,14 @@ export function IssueDetailPanel({
                 />
               </div>
             </div>
+            <button
+              onClick={() => document.getElementById(`comments-${issue.key}`)?.scrollIntoView({ behavior: "smooth", block: "start" })}
+              className="ml-auto inline-flex items-center gap-1.5 self-end rounded-md border border-zinc-700 px-2.5 py-1.5 text-xs text-zinc-400 transition-colors hover:border-zinc-600 hover:bg-zinc-800 hover:text-zinc-200 cursor-pointer"
+              title="Jump to comments"
+            >
+              <Icon name="message" className="h-3.5 w-3.5" /> Comments{issue.commentCount ? ` (${issue.commentCount})` : ""}
+              <Icon name="chevron-down" className="h-3.5 w-3.5" />
+            </button>
           </div>
 
           {/* Description (ADF with rich text edit, or editable plain text) */}
@@ -278,10 +287,10 @@ export function IssueDetailPanel({
                 <button
                   onClick={() => setEditingDescription(true)}
                   className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-zinc-700 px-2 py-0.5 text-xs text-zinc-400 transition-colors hover:border-zinc-600 hover:bg-zinc-800 hover:text-zinc-200 cursor-pointer"
-                  aria-label="Edit description"
-                  title="Edit description"
+                  aria-label={issue.descriptionAdf ? "Edit description" : "Add description"}
+                  title={issue.descriptionAdf ? "Edit description" : "Add description"}
                 >
-                  <Icon name="edit" className="h-3.5 w-3.5" /> Edit
+                  <Icon name={issue.descriptionAdf ? "edit" : "plus"} className="h-3.5 w-3.5" /> {issue.descriptionAdf ? "Edit" : "Add"}
                 </button>
               )}
               {!descriptionEditable && (
@@ -301,19 +310,14 @@ export function IssueDetailPanel({
                 onCancel={() => setEditingDescription(false)}
               />
             ) : issue.descriptionAdf ? (
-              <div
-                className={`rounded-lg border border-zinc-800 bg-zinc-900/50 p-4 transition-colors ${descriptionEditable ? "cursor-pointer hover:border-zinc-700" : ""}`}
-                onClick={descriptionEditable ? () => setEditingDescription(true) : undefined}
-              >
-                <AdfRenderer node={issue.descriptionAdf} />
+              // Read-only: clicking text, links or images must not start editing (use Edit).
+              <div className="rounded-lg border border-zinc-800 bg-zinc-900 p-4" data-testid="description">
+                <Collapsible testId="description-collapsible">
+                  <AdfRenderer node={issue.descriptionAdf} />
+                </Collapsible>
               </div>
             ) : (
-              <div
-                onClick={() => setEditingDescription(true)}
-                className="rounded-lg border border-dashed border-zinc-700 bg-zinc-900/30 p-4 text-sm text-zinc-500 cursor-pointer hover:border-zinc-600 hover:text-zinc-400 transition-colors"
-              >
-                Click to add a description…
-              </div>
+              <p className="text-sm italic text-zinc-600" data-testid="description-empty">No description.</p>
             )}
           </div>
 

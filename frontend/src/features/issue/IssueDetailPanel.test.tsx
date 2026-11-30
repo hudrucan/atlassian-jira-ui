@@ -283,7 +283,7 @@ describe("Feature: Rich text description editing", () => {
   });
 
   describe("Scenario: Edit button always shown for description", () => {
-    it("Given the issue has no ADF description, then the Edit button still appears and opens the rich text editor", async () => {
+    it("Given the issue has no ADF description, then an Add button appears and opens the rich text editor", async () => {
       setupFetchMock({
         issueDetail: {
           ...mockIssueDetail,
@@ -299,8 +299,9 @@ describe("Feature: Rich text description editing", () => {
       await user.click(issueKey.closest("tr")!);
 
       const panel = await screen.findByRole("dialog", { name: /Issue detail/ });
-      // Edit button should be visible even without ADF
-      const editBtn = within(panel).getByTitle("Edit description");
+      // An Add button replaces Edit when there is no description yet
+      expect(within(panel).getByTestId("description-empty")).toHaveTextContent("No description.");
+      const editBtn = within(panel).getByTitle("Add description");
       expect(editBtn).toBeInTheDocument();
       // Clicking opens the rich text editor
       await user.click(editBtn);
@@ -1122,6 +1123,53 @@ describe("Feature: Epic details in the issue panel", () => {
 
     await waitFor(() => {
       expect(fetchCalls().some(([url]) => url.match(/\/api\/issues\/ROAD-5$/))).toBe(true);
+    });
+  });
+});
+
+describe("Feature: Read-only, collapsible description", () => {
+  describe("Scenario: Clicking the description does not edit it", () => {
+    it("Given a description, when its text is clicked, then it stays read-only until Edit is used", async () => {
+      const { user, panel } = await openIssuePanel();
+      const description = await within(panel).findByTestId("description");
+      await user.click(description);
+      expect(within(panel).queryByLabelText("Rich text editor")).not.toBeInTheDocument();
+      await user.click(within(panel).getByTitle("Edit description"));
+      expect(within(panel).getByLabelText("Rich text editor")).toBeInTheDocument();
+    });
+  });
+
+  describe("Scenario: Long descriptions are clamped", () => {
+    it("Given a very tall description, then it is clamped with Show more / Show less", async () => {
+      // jsdom has no layout: report a tall content box for the collapsible only.
+      const spy = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function (this: HTMLElement) {
+        return this.hasAttribute("data-collapsible") ? 2000 : 0;
+      });
+      const { user, panel } = await openIssuePanel();
+      const box = await within(panel).findByTestId("description-collapsible");
+      expect(box).toHaveAttribute("data-clamped");
+      await user.click(within(box).getByRole("button", { name: "Show more" }));
+      expect(box).not.toHaveAttribute("data-clamped");
+      await user.click(within(box).getByRole("button", { name: "Show less" }));
+      expect(box).toHaveAttribute("data-clamped");
+      spy.mockRestore();
+    });
+
+    it("Given a short description, then there is no Show more toggle", async () => {
+      const { panel } = await openIssuePanel();
+      const box = await within(panel).findByTestId("description-collapsible");
+      expect(box).not.toHaveAttribute("data-clamped");
+      expect(within(box).queryByRole("button", { name: /Show more/ })).not.toBeInTheDocument();
+    });
+  });
+
+  describe("Scenario: Jump to comments", () => {
+    it("Given the panel is open, when Comments is clicked, then the comments section is scrolled into view", async () => {
+      const spy = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
+      const { user, panel } = await openIssuePanel();
+      await user.click(await within(panel).findByTitle("Jump to comments"));
+      expect(spy.mock.contexts.some((el) => (el as Element).getAttribute("data-testid") === "comments-section")).toBe(true);
+      spy.mockRestore();
     });
   });
 });
