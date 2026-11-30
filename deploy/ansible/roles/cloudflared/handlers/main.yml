@@ -1,5 +1,0 @@
----
-- name: restart cloudflared
-  service:
-    name: cloudflared
-    state: restarted
