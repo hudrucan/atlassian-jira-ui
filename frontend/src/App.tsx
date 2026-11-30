@@ -53,11 +53,20 @@ function OpenInJira({ path, className = "" }: { path: string; className?: string
   );
 }
 
+/** Compact reference to another issue: parent, child or linked issue. */
+interface RelatedIssue {
+  key: string;
+  summary: string;
+  status: { name: string; category: string };
+  type: { name: string; iconUrl: string };
+}
+
 interface Issue {
   id: string;
   key: string;
   summary: string;
-  status: { name: string; category: string };
+  status: { id?: string; name: string; category: string };
+  parent?: RelatedIssue | null;
   priority: { name: string; iconUrl: string };
   assignee: { accountId: string; displayName: string; avatarUrl: string } | null;
   type: { name: string; iconUrl: string };
@@ -98,10 +107,11 @@ interface IssueDetail extends Issue {
   labels: string[];
   created: string;
   dueDate: string | null;
-  transitions: { id: string; name: string }[];
+  transitions: { id: string; name: string; toStatusId?: string }[];
   timeTracking?: TimeTracking;
   attachments?: Attachment[];
   commentCount?: number;
+  links?: { id: string; relation: string; issue: RelatedIssue }[];
 }
 
 type JiraUser = { accountId: string; displayName: string; avatarUrl: string };
@@ -2746,6 +2756,88 @@ function CommentsSection({ issueKey, commentCount }: { issueKey: string; comment
   );
 }
 
+/* ── Epic / hierarchy / links ── */
+
+function RelatedIssueRow({ issue, onOpen, assignee }: { issue: RelatedIssue; onOpen?: (key: string) => void; assignee?: JiraUser | null }) {
+  return (
+    <button
+      onClick={() => onOpen?.(issue.key)}
+      className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-zinc-800 cursor-pointer"
+      data-testid="related-issue"
+    >
+      {issue.type?.iconUrl ? <img src={issue.type.iconUrl} alt="" title={issue.type.name} className="h-4 w-4 shrink-0" /> : null}
+      <span className="shrink-0 font-mono text-xs text-blue-400">{issue.key}</span>
+      <span className={`min-w-0 flex-1 truncate ${issue.status?.category === "done" ? "text-zinc-500 line-through" : "text-zinc-200"}`}>{issue.summary}</span>
+      {assignee?.avatarUrl && <img src={assignee.avatarUrl} alt={assignee.displayName} title={assignee.displayName} className="h-5 w-5 shrink-0 rounded-full" />}
+      <span className="shrink-0"><StatusBadge status={issue.status?.name} /></span>
+    </button>
+  );
+}
+
+function ChildIssues({ issueKey, onOpen }: { issueKey: string; onOpen?: (key: string) => void }) {
+  const { data, isLoading } = useQuery({
+    queryKey: ["children", issueKey],
+    queryFn: async () => {
+      const res = await fetch(`${API}/api/issues/${issueKey}/children`);
+      if (!res.ok) throw new Error(`${res.status}`);
+      return res.json() as Promise<{ issues: Issue[]; truncated: boolean; progress: Record<StatusCategory, number> }>;
+    },
+    staleTime: CACHE_DETAIL,
+  });
+
+  if (isLoading) return <p className="text-xs text-zinc-500">Loading child issues…</p>;
+  const issues = data?.issues ?? [];
+  if (!issues.length) return null;
+
+  const p = data!.progress;
+  const total = issues.length;
+  const pct = (n: number) => `${(n / total) * 100}%`;
+
+  return (
+    <div data-testid="child-issues">
+      <div className="mb-1.5 flex items-center justify-between text-xs text-zinc-500">
+        <label>Child issues ({total}{data!.truncated ? "+" : ""})</label>
+        <span>{Math.round((p.done / total) * 100)}% done</span>
+      </div>
+      <div
+        className="mb-2 flex h-1.5 overflow-hidden rounded-full bg-zinc-800"
+        role="progressbar"
+        aria-label="Child issues done"
+        aria-valuenow={p.done}
+        aria-valuemax={total}
+        title={`${p.done} done · ${p.indeterminate} in progress · ${p.new} to do`}
+      >
+        <div className="bg-green-600" style={{ width: pct(p.done) }} />
+        <div className="bg-blue-600" style={{ width: pct(p.indeterminate) }} />
+      </div>
+      <div className="max-h-72 overflow-y-auto rounded-lg border border-zinc-800 bg-zinc-900/50 p-1">
+        {issues.map((i) => (
+          <RelatedIssueRow key={i.key} issue={{ key: i.key, summary: i.summary, status: i.status, type: i.type }} assignee={i.assignee} onOpen={onOpen} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function LinkedIssues({ links, onOpen }: { links: NonNullable<IssueDetail["links"]>; onOpen?: (key: string) => void }) {
+  if (!links.length) return null;
+  const groups = new Map<string, RelatedIssue[]>();
+  for (const l of links) groups.set(l.relation, [...(groups.get(l.relation) ?? []), l.issue]);
+  return (
+    <div data-testid="linked-issues">
+      <label className="mb-1.5 block text-xs text-zinc-500">Linked issues ({links.length})</label>
+      <div className="space-y-2 rounded-lg border border-zinc-800 bg-zinc-900/50 p-1">
+        {[...groups.entries()].map(([relation, issues]) => (
+          <div key={relation}>
+            <p className="px-2 pt-1 text-[11px] font-medium uppercase tracking-wide text-zinc-500">{relation}</p>
+            {issues.map((i) => <RelatedIssueRow key={i.key} issue={i} onOpen={onOpen} />)}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /* ── Issue Detail Panel ── */
 
 const FALLBACK_PRIORITIES = ["Highest", "High", "Medium", "Low", "Lowest"];
@@ -2756,12 +2848,15 @@ function IssueDetailPanel({
   projectKey,
   isOnline = true,
   queueMutation,
+  onOpenIssue,
 }: {
   issueKey: string;
   onClose: () => void;
   projectKey?: string;
   isOnline?: boolean;
   queueMutation?: (url: string, method: string, body: unknown, desc: string) => Promise<void>;
+  /** Navigate the panel to another issue (parent, child, linked). */
+  onOpenIssue?: (key: string) => void;
 }) {
   const queryClient = useQueryClient();
 
@@ -2922,8 +3017,21 @@ function IssueDetailPanel({
 
         {/* Panel body */}
         <div className="flex-1 px-4 sm:px-6 py-4 space-y-6">
-          {/* Summary (editable) */}
+          {/* Summary (editable), with the parent epic/initiative above it */}
           <div>
+            {issue.parent && (
+              <button
+                onClick={() => onOpenIssue?.(issue.parent!.key)}
+                className="mb-1 flex max-w-full items-center gap-1.5 text-xs text-zinc-400 hover:text-zinc-200 cursor-pointer"
+                title={`Open parent ${issue.parent.type?.name ?? ""}`}
+                data-testid="issue-parent"
+              >
+                {issue.parent.type?.iconUrl && <img src={issue.parent.type.iconUrl} alt="" className="h-3.5 w-3.5 shrink-0" />}
+                <span className="shrink-0 font-mono text-blue-400">{issue.parent.key}</span>
+                <span className="truncate">{issue.parent.summary}</span>
+                <span className="shrink-0 text-zinc-600">/</span>
+              </button>
+            )}
             <h2 className="text-lg sm:text-xl font-bold text-zinc-100">
               <InlineEditText
                 value={issue.summary}
@@ -3022,6 +3130,10 @@ function IssueDetailPanel({
 
           {/* Attachments */}
           <AttachmentList attachments={issue.attachments ?? []} />
+
+          {/* Hierarchy: an epic's issues or a story's subtasks, then issue links */}
+          <ChildIssues issueKey={issueKey} onOpen={onOpenIssue} />
+          <LinkedIssues links={issue.links ?? []} onOpen={onOpenIssue} />
 
           {/* Metadata grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
@@ -3150,11 +3262,18 @@ function DraggableCard({
   onSelect,
   isDragOverlay,
   onMoveToCategory,
+  onMoveLeft,
+  onMoveRight,
+  showParent = true,
 }: {
   issue: Issue;
   onSelect?: (key: string) => void;
   isDragOverlay?: boolean;
   onMoveToCategory?: (issueKey: string, targetCategory: StatusCategory) => void;
+  /** Real-board column moves (mobile arrows); used instead of onMoveToCategory. */
+  onMoveLeft?: () => void;
+  onMoveRight?: () => void;
+  showParent?: boolean;
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: issue.key,
@@ -3189,6 +3308,15 @@ function DraggableCard({
           <span className="font-mono text-xs text-blue-400">{issue.key}</span>
           <OpenInJira path={`/browse/${issue.key}`} className="text-xs ml-1" />
           <p className="mt-0.5 text-sm text-zinc-200 line-clamp-2">{issue.summary}</p>
+          {showParent && issue.parent && (
+            <span
+              className="mt-1.5 inline-block max-w-full truncate rounded bg-purple-500/15 px-1.5 py-0.5 text-[11px] text-purple-300"
+              title={`${issue.parent.key} · ${issue.parent.summary}`}
+              data-testid="card-parent"
+            >
+              {issue.parent.summary || issue.parent.key}
+            </span>
+          )}
         </div>
       </div>
       <div className="mt-2 flex items-center justify-between gap-2">
@@ -3214,6 +3342,17 @@ function DraggableCard({
           )
         ) : null}
       </div>
+      {/* Quick-action arrows for mobile (real board columns) */}
+      {!onMoveToCategory && (onMoveLeft || onMoveRight) && !isDragOverlay && (
+        <div className="mt-2 flex items-center justify-between sm:hidden" role="group" aria-label={`Move ${issue.key}`}>
+          {onMoveLeft ? (
+            <button onClick={(e) => { e.stopPropagation(); onMoveLeft(); }} className="rounded bg-zinc-800 px-2 py-1 text-xs text-zinc-400 hover:bg-zinc-700 hover:text-zinc-200 transition-colors" aria-label={`Move ${issue.key} left`}>←</button>
+          ) : <span />}
+          {onMoveRight ? (
+            <button onClick={(e) => { e.stopPropagation(); onMoveRight(); }} className="rounded bg-zinc-800 px-2 py-1 text-xs text-zinc-400 hover:bg-zinc-700 hover:text-zinc-200 transition-colors" aria-label={`Move ${issue.key} right`}>→</button>
+          ) : <span />}
+        </div>
+      )}
       {/* Quick-action arrows for mobile */}
       {onMoveToCategory && !isDragOverlay && (
         <div className="mt-2 flex items-center justify-between sm:hidden" role="group" aria-label={`Move ${issue.key}`}>
@@ -3353,21 +3492,45 @@ function SwimlaneGroup({
   );
 }
 
-function BoardView({
-  project,
-  filters,
-  onIssuesLoaded,
-  onSelectIssue,
-  isOnline = true,
-  queueMutation,
-}: {
+type BoardViewProps = {
   project: string;
   filters: Filters;
   onIssuesLoaded?: (issues: Issue[]) => void;
   onSelectIssue?: (key: string) => void;
   isOnline?: boolean;
   queueMutation?: (url: string, method: string, body: unknown, desc: string) => Promise<void>;
-}) {
+};
+
+interface JiraBoardSummary { id: number; name: string; type: string; projectKey: string }
+
+/** A project's own Jira board when it has one; otherwise the generic To Do / In Progress / Done board. */
+function BoardView(props: BoardViewProps) {
+  const { project } = props;
+  const { data: boards, isLoading } = useQuery({
+    queryKey: ["boards", project],
+    queryFn: async () => {
+      const res = await fetch(`${API}/api/boards?project=${encodeURIComponent(project)}`);
+      if (!res.ok) throw new Error(`${res.status}`);
+      return ((await res.json()) as { boards: JiraBoardSummary[] }).boards ?? [];
+    },
+    enabled: !!project,
+    staleTime: CACHE_STATIC,
+  });
+
+  if (!project) return <CategoryBoardView {...props} />;
+  if (isLoading) return <LoadingSpinner message="Loading board…" />;
+  if (!boards?.length) return <CategoryBoardView {...props} />;
+  return <JiraBoardView {...props} boards={boards} />;
+}
+
+function CategoryBoardView({
+  project,
+  filters,
+  onIssuesLoaded,
+  onSelectIssue,
+  isOnline = true,
+  queueMutation,
+}: BoardViewProps) {
   const queryClient = useQueryClient();
   const [swimlane, setSwimlane] = usePersistentState<SwimlaneSetting>("jira-ui-board-swimlane", "none", (v) =>
     ["none", "assignee", "priority"].includes(v as string));
@@ -3608,6 +3771,276 @@ function BoardView({
 }
 
 /* ── List View ── */
+
+/* ── Real Jira board (team's own columns) ── */
+
+interface BoardColumnConfig { name: string; statusIds: string[]; isBacklog: boolean }
+
+interface BoardIssuesResponse {
+  board: { id: number; name: string; type: string };
+  columns: BoardColumnConfig[];
+  hasBacklog: boolean;
+  doneDays: number;
+  issues: Issue[];
+  total: number;
+  truncated: boolean;
+}
+
+type JiraSwimlane = "none" | "epic" | "assignee" | "priority";
+const JIRA_SWIMLANES: JiraSwimlane[] = ["none", "epic", "assignee", "priority"];
+const PRIORITY_ORDER = ["Highest", "High", "Medium", "Low", "Lowest"];
+
+interface Lane { key: string; label: string; parent?: RelatedIssue; issues: Issue[] }
+
+function groupIntoLanes(issues: Issue[], swimlane: JiraSwimlane): Lane[] {
+  if (swimlane === "none") return [{ key: "all", label: "", issues }];
+  const lanes = new Map<string, Lane>();
+  for (const issue of issues) {
+    let key: string, label: string, parent: RelatedIssue | undefined;
+    if (swimlane === "epic") {
+      parent = issue.parent ?? undefined;
+      key = parent?.key ?? "~none";
+      label = parent ? parent.summary || parent.key : "No epic / parent";
+    } else if (swimlane === "assignee") {
+      key = issue.assignee?.accountId ?? "~none";
+      label = issue.assignee?.displayName ?? "Unassigned";
+    } else {
+      label = issue.priority?.name || "No priority";
+      key = label;
+    }
+    if (!lanes.has(key)) lanes.set(key, { key, label, parent, issues: [] });
+    lanes.get(key)!.issues.push(issue);
+  }
+  const rank = (l: Lane) => (swimlane === "priority" ? (PRIORITY_ORDER.indexOf(l.label) + 1 || 99) : 0);
+  return [...lanes.values()].sort((a, b) => {
+    if (a.key.startsWith("~")) return 1; // "No epic" / "Unassigned" last
+    if (b.key.startsWith("~")) return -1;
+    return rank(a) - rank(b) || a.label.localeCompare(b.label);
+  });
+}
+
+function columnTone(index: number, count: number): string {
+  if (index === count - 1) return "border-green-600";
+  return index === 0 ? "border-zinc-600" : "border-blue-600";
+}
+
+function BoardCell({ id, colIndex, children }: { id: string; colIndex: number; children: React.ReactNode }) {
+  const { setNodeRef, isOver } = useDroppable({ id, data: { colIndex } });
+  return (
+    <div
+      ref={setNodeRef}
+      className={`min-h-16 space-y-2 rounded-lg bg-zinc-950/50 p-2 transition-colors ${isOver ? "ring-2 ring-blue-500/30 bg-blue-950/20" : ""}`}
+      data-testid="board-cell"
+    >
+      {children}
+    </div>
+  );
+}
+
+function JiraBoardView({ project, filters, onIssuesLoaded, onSelectIssue, boards }: BoardViewProps & { boards: JiraBoardSummary[] }) {
+  const queryClient = useQueryClient();
+  const [boardByProject, setBoardByProject] = usePersistentState<Record<string, number>>(
+    "jira-ui-board-by-project", {}, (v) => !!v && typeof v === "object" && !Array.isArray(v));
+  const [swimlane, setSwimlane] = usePersistentState<JiraSwimlane>("jira-ui-jira-board-swimlane", "none", (v) =>
+    JIRA_SWIMLANES.includes(v as JiraSwimlane));
+  const [showBacklog, setShowBacklog] = usePersistentState("jira-ui-board-show-backlog", false, (v) => typeof v === "boolean");
+  const [collapsedLanes, setCollapsedLanes] = useState<Set<string>>(new Set());
+  const [notice, setNotice] = useState<string | null>(null);
+  const [activeIssue, setActiveIssue] = useState<Issue | null>(null);
+
+  const boardId = boards.some((b) => b.id === boardByProject[project]) ? boardByProject[project] : boards[0].id;
+  const queryKey = ["board-issues", boardId, filters.status, filters.type, filters.assignee, showBacklog];
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 5 } }),
+  );
+
+  const { data, isLoading, error } = useQuery({
+    queryKey,
+    queryFn: async () => {
+      const params = new URLSearchParams();
+      if (filters.status) params.set("status", filters.status);
+      if (filters.type) params.set("type", filters.type);
+      if (filters.assignee) params.set("assignee", filters.assignee);
+      if (showBacklog) params.set("include_backlog", "true");
+      const res = await fetch(`${API}/api/boards/${boardId}/issues?${params}`);
+      if (!res.ok) throw new Error(`${res.status}`);
+      return res.json() as Promise<BoardIssuesResponse>;
+    },
+    staleTime: CACHE_LIST,
+  });
+
+  useEffect(() => {
+    if (data?.issues) onIssuesLoaded?.(data.issues);
+  }, [data?.issues, onIssuesLoaded]);
+
+  const transitionMutation = useMutation({
+    mutationFn: ({ issueKey, transitionId }: { issueKey: string; transitionId: string }) =>
+      sendJson(`${API}/api/issues/${issueKey}/transition`, "POST", { transition_id: transitionId }),
+    onError: (_e, vars) => setNotice(`Jira rejected moving ${vars.issueKey} — this transition may need extra fields. Open it in Jira to move it.`),
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["board-issues"] });
+      queryClient.invalidateQueries({ queryKey: ["issues"] });
+    },
+  });
+
+  const columns = data?.columns ?? [];
+  const columnOf = (issue: Issue) => columns.findIndex((c) => c.statusIds.includes(issue.status?.id ?? ""));
+
+  const moveTo = async (issue: Issue, colIndex: number) => {
+    const column = columns[colIndex];
+    if (!column || colIndex === columnOf(issue)) return;
+    setNotice(null);
+    try {
+      const res = await fetch(`${API}/api/issues/${issue.key}`);
+      if (!res.ok) throw new Error(`${res.status}`);
+      const detail = (await res.json()) as IssueDetail;
+      const transition = detail.transitions.find((t) => t.toStatusId && column.statusIds.includes(t.toStatusId));
+      if (!transition) {
+        setNotice(`${issue.key} can't move from "${issue.status.name}" to "${column.name}" — the workflow has no direct transition.`);
+        return;
+      }
+      queryClient.setQueryData(queryKey, (old: BoardIssuesResponse | undefined) => old && {
+        ...old,
+        issues: old.issues.map((i) => i.key === issue.key ? { ...i, status: { ...i.status, id: transition.toStatusId, name: column.name } } : i),
+      });
+      transitionMutation.mutate({ issueKey: issue.key, transitionId: transition.id });
+    } catch {
+      setNotice(`Couldn't load transitions for ${issue.key}.`);
+    }
+  };
+
+  const handleDragEnd = (event: DragEndEvent) => {
+    setActiveIssue(null);
+    const issue = event.active.data.current?.issue as Issue | undefined;
+    const colIndex = event.over?.data.current?.colIndex as number | undefined;
+    if (issue && colIndex !== undefined) moveTo(issue, colIndex);
+  };
+
+  if (isLoading) return <LoadingSpinner message="Loading board…" />;
+  if (error) return <ErrorDisplay error={error as Error} />;
+  if (!data) return null;
+
+  const placed = data.issues.filter((i) => columnOf(i) >= 0);
+  const lanes = groupIntoLanes(placed, swimlane);
+  const gridStyle = { gridTemplateColumns: `repeat(${columns.length}, minmax(240px, 1fr))` };
+  const toggleLane = (key: string) =>
+    setCollapsedLanes((prev) => { const next = new Set(prev); if (next.has(key)) next.delete(key); else next.add(key); return next; });
+
+  return (
+    <DndContext
+      sensors={sensors}
+      collisionDetection={closestCenter}
+      onDragStart={(e: DragStartEvent) => setActiveIssue((e.active.data.current?.issue as Issue) ?? null)}
+      onDragEnd={handleDragEnd}
+      onDragCancel={() => setActiveIssue(null)}
+    >
+      <div className="p-3" data-testid="jira-board">
+        {/* Controls */}
+        <div className="mb-3 flex flex-wrap items-center gap-2 text-xs">
+          {boards.length > 1 ? (
+            <select
+              value={boardId}
+              onChange={(e) => setBoardByProject({ ...boardByProject, [project]: Number(e.target.value) })}
+              className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-300 focus:border-blue-500 focus:outline-none"
+              aria-label="Board"
+            >
+              {boards.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+            </select>
+          ) : (
+            <span className="font-medium text-zinc-300">{data.board.name}</span>
+          )}
+          <OpenInJira path={`/secure/RapidBoard.jspa?rapidView=${boardId}`} />
+          <label className="ml-2 text-zinc-500" htmlFor="jira-board-swimlane">Swimlanes:</label>
+          <select
+            id="jira-board-swimlane"
+            value={swimlane}
+            onChange={(e) => setSwimlane(e.target.value as JiraSwimlane)}
+            className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-300 focus:border-blue-500 focus:outline-none"
+            aria-label="Swimlane grouping"
+          >
+            <option value="none">None</option>
+            <option value="epic">Epic / parent</option>
+            <option value="assignee">Assignee</option>
+            <option value="priority">Priority</option>
+          </select>
+          {data.hasBacklog && (
+            <label className="flex items-center gap-1 text-zinc-400 cursor-pointer">
+              <input type="checkbox" checked={showBacklog} onChange={(e) => setShowBacklog(e.target.checked)} aria-label="Show backlog column" />
+              Backlog
+            </label>
+          )}
+          <span className="ml-auto text-zinc-500" title={data.doneDays ? `Done issues older than ${data.doneDays} days are hidden, like on Jira` : undefined}>
+            {placed.length} issues{data.doneDays ? ` · Done: last ${data.doneDays} days` : ""}
+          </span>
+        </div>
+
+        {data.truncated && (
+          <p className="mb-2 rounded border border-amber-700 bg-amber-900/30 px-3 py-1.5 text-xs text-amber-300">
+            Showing the first {data.issues.length} of {data.total} issues — use filters to narrow the board.
+          </p>
+        )}
+        {notice && (
+          <p className="mb-2 flex items-center justify-between gap-2 rounded border border-red-800 bg-red-950/40 px-3 py-1.5 text-xs text-red-300" role="alert">
+            {notice}
+            <button onClick={() => setNotice(null)} className="text-red-300 hover:text-white cursor-pointer" aria-label="Dismiss">✕</button>
+          </p>
+        )}
+
+        <div className="overflow-x-auto pb-2" role="region" aria-label="Kanban board">
+          <div className="grid gap-3" style={{ ...gridStyle, minWidth: columns.length * 252 }}>
+            {/* Column headers */}
+            {columns.map((c, i) => (
+              <div key={c.name} className={`flex items-center justify-between rounded-t-lg border-t-2 bg-zinc-950/50 px-3 py-2 ${columnTone(i, columns.length)}`} data-testid="board-column-header">
+                <h3 className="truncate text-sm font-semibold text-zinc-300" title={c.name}>{c.name}</h3>
+                <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-xs text-zinc-400">{placed.filter((x) => columnOf(x) === i).length}</span>
+              </div>
+            ))}
+
+            {/* Lanes */}
+            {lanes.map((lane) => {
+              const collapsed = collapsedLanes.has(lane.key);
+              return (
+                <div key={lane.key} className="contents" data-testid="board-lane">
+                  {swimlane !== "none" && (
+                    <div className="col-span-full flex items-center gap-2 border-b border-zinc-800 pb-1 pt-2 text-xs">
+                      <button onClick={() => toggleLane(lane.key)} className="flex min-w-0 items-center gap-1.5 text-zinc-300 hover:text-zinc-100 cursor-pointer" aria-expanded={!collapsed}>
+                        <span className={`transition-transform ${collapsed ? "" : "rotate-90"}`}>▶</span>
+                        <span className="truncate font-medium">{lane.label}</span>
+                        <span className="text-zinc-600">({lane.issues.length})</span>
+                      </button>
+                      {lane.parent && (
+                        <button onClick={() => onSelectIssue?.(lane.parent!.key)} className="font-mono text-blue-400 hover:text-blue-300 cursor-pointer" title={`Open ${lane.parent.type?.name || "parent"}`}>
+                          {lane.parent.key}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  {!collapsed && columns.map((c, i) => (
+                    <BoardCell key={`${lane.key}::${c.name}`} id={`${lane.key}::${i}`} colIndex={i}>
+                      {lane.issues.filter((x) => columnOf(x) === i).map((issue) => (
+                        <DraggableCard
+                          key={issue.key}
+                          issue={issue}
+                          onSelect={onSelectIssue}
+                          showParent={swimlane !== "epic"}
+                          onMoveLeft={i > 0 ? () => moveTo(issue, i - 1) : undefined}
+                          onMoveRight={i < columns.length - 1 ? () => moveTo(issue, i + 1) : undefined}
+                        />
+                      ))}
+                    </BoardCell>
+                  ))}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+      <DragOverlay>{activeIssue ? <DraggableCard issue={activeIssue} isDragOverlay /> : null}</DragOverlay>
+    </DndContext>
+  );
+}
 
 const PAGE_SIZE = 50;
 
@@ -7263,7 +7696,16 @@ export default function App() {
 
       {/* Issue Detail Panel */}
       {selectedIssueKey && (
-        <IssueDetailPanel issueKey={selectedIssueKey} onClose={handleCloseDetail} projectKey={project || undefined} isOnline={isOnline} queueMutation={queueMutation} />
+        <IssueDetailPanel
+          key={selectedIssueKey}
+          issueKey={selectedIssueKey}
+          onClose={handleCloseDetail}
+          // Parent/linked issues can live in other projects; only reuse the filter's project when it matches.
+          projectKey={project && selectedIssueKey.startsWith(`${project}-`) ? project : undefined}
+          isOnline={isOnline}
+          queueMutation={queueMutation}
+          onOpenIssue={setSelectedIssueKey}
+        />
       )}
 
       {/* Command Palette */}

@@ -377,6 +377,12 @@ function setupFetchMock(overrides?: { issueDetail?: object; patchResponse?: obje
         json: () => Promise.resolve(createRes),
       } as Response);
     }
+    if (urlStr.match(/\/api\/issues\/[A-Z]+-\d+\/children/)) {
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({ issues: [], truncated: false, progress: { new: 0, indeterminate: 0, done: 0 } }) } as Response);
+    }
+    if (urlStr.includes("/api/boards")) {
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({ boards: [] }) } as Response);
+    }
     if (urlStr.includes("/api/myself")) {
       return Promise.resolve({ ok: true, json: () => Promise.resolve(mockMyself) } as Response);
     }
@@ -5268,6 +5274,166 @@ describe("Feature: View and filters survive a refresh", () => {
       const params = new URL(listCall![0], "http://x").searchParams;
       expect(params.get("status")).toBeNull();
       expect(params.get("sort_by")).toBe("updated");
+    });
+  });
+});
+
+describe("Feature: Real Jira board columns", () => {
+  const epic = { key: "PROJ-100", summary: "Login epic", status: { name: "In Progress", category: "indeterminate" }, type: { name: "Epic", iconUrl: "" } };
+  const card = (key: string, statusId: string, statusName: string, parent: object | null = null) => ({
+    id: key, key, summary: `Summary ${key}`, status: { id: statusId, name: statusName, category: "indeterminate" },
+    priority: { name: "Medium", iconUrl: "" }, assignee: null, type: { name: "Story", iconUrl: "" }, updated: "2026-03-01T00:00:00Z", parent,
+  });
+  const boardPayload = {
+    board: { id: 7, name: "PROJ Kanban", type: "kanban" },
+    columns: [
+      { name: "Ready for engineer", statusIds: ["10"], isBacklog: false },
+      { name: "Code review", statusIds: ["20"], isBacklog: false },
+      { name: "Done", statusIds: ["30"], isBacklog: false },
+    ],
+    hasBacklog: true,
+    doneDays: 14,
+    issues: [card("PROJ-1", "10", "Ready for engineer", epic), card("PROJ-2", "20", "Code review"), card("PROJ-3", "30", "Done", epic)],
+    total: 3,
+    truncated: false,
+  };
+
+  function useBoardMock(transitions = [{ id: "41", name: "Send to review", toStatusId: "20" }]) {
+    localStorage.setItem("jira-ui-project", JSON.stringify("PROJ"));
+    localStorage.setItem("jira-ui-view", JSON.stringify("board"));
+    const inner = global.fetch;
+    global.fetch = vi.fn((url: string | URL | Request, init?: RequestInit) => {
+      const u = typeof url === "string" ? url : url.toString();
+      const ok = (body: unknown) => Promise.resolve({ ok: true, json: () => Promise.resolve(body) } as Response);
+      if (u.match(/\/api\/boards\/7\/issues/)) return ok(boardPayload);
+      if (u.match(/\/api\/boards\?project=PROJ/)) return ok({ boards: [{ id: 7, name: "PROJ Kanban", type: "kanban", projectKey: "PROJ" }] });
+      if (u.match(/\/api\/issues\/PROJ-1$/) && !init?.method) return ok({ ...mockIssueDetail, transitions });
+      return inner(url, init);
+    }) as typeof fetch;
+  }
+
+  it("Given the project has a board, then its own columns are shown with each issue in its status's column", async () => {
+    useBoardMock();
+    render(<App />, { wrapper: createWrapper() });
+
+    const board = await screen.findByTestId("jira-board");
+    const headers = within(board).getAllByTestId("board-column-header").map((h) => h.textContent);
+    expect(headers).toEqual(["Ready for engineer1", "Code review1", "Done1"]);
+    const cells = within(board).getAllByTestId("board-cell");
+    expect(within(cells[0]).getByText("PROJ-1")).toBeInTheDocument();
+    expect(within(cells[1]).getByText("PROJ-2")).toBeInTheDocument();
+    expect(within(cells[2]).getByText("PROJ-3")).toBeInTheDocument();
+    expect(within(cells[0]).getByTestId("card-parent")).toHaveTextContent("Login epic");
+    expect(within(board).getByText(/Done: last 14 days/)).toBeInTheDocument();
+  });
+
+  it("Given Epic swimlanes, then issues are grouped by epic with 'No epic' last", async () => {
+    useBoardMock();
+    const user = userEvent.setup();
+    render(<App />, { wrapper: createWrapper() });
+
+    const board = await screen.findByTestId("jira-board");
+    await user.selectOptions(within(board).getByLabelText("Swimlane grouping"), "epic");
+
+    const lanes = within(board).getAllByTestId("board-lane");
+    expect(lanes).toHaveLength(2);
+    expect(lanes[0]).toHaveTextContent("Login epic");
+    expect(lanes[0]).toHaveTextContent("PROJ-1");
+    expect(lanes[0]).toHaveTextContent("PROJ-3");
+    expect(lanes[1]).toHaveTextContent("No epic");
+    expect(lanes[1]).toHaveTextContent("PROJ-2");
+  });
+
+  it("Given I move a card one column right, then the transition that lands in that column is used", async () => {
+    useBoardMock([{ id: "99", name: "Close", toStatusId: "30" }, { id: "41", name: "Send to review", toStatusId: "20" }]);
+    const user = userEvent.setup();
+    render(<App />, { wrapper: createWrapper() });
+
+    await user.click(await screen.findByLabelText("Move PROJ-1 right"));
+
+    await waitFor(() => {
+      const post = fetchCalls().find(([url, init]) => url.endsWith("/api/issues/PROJ-1/transition") && init?.method === "POST");
+      expect(post).toBeDefined();
+      expect(JSON.parse(post![1]!.body as string)).toEqual({ transition_id: "41" });
+    });
+  });
+
+  it("Given the workflow has no transition into the target column, then I am told and nothing is sent", async () => {
+    useBoardMock([{ id: "99", name: "Close", toStatusId: "30" }]);
+    const user = userEvent.setup();
+    render(<App />, { wrapper: createWrapper() });
+
+    await user.click(await screen.findByLabelText("Move PROJ-1 right"));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/can't move from "Ready for engineer" to "Code review"/);
+    expect(fetchCalls().some(([url, init]) => url.includes("/transition") && init?.method === "POST")).toBe(false);
+  });
+});
+
+describe("Feature: Epic details in the issue panel", () => {
+  const child = (key: string, category: string, statusName: string) => ({
+    id: key, key, summary: `Child ${key}`, status: { id: "1", name: statusName, category },
+    priority: { name: "Medium", iconUrl: "" }, assignee: null, type: { name: "Story", iconUrl: "" }, updated: "", parent: null,
+  });
+
+  function useEpicMock() {
+    const inner = global.fetch;
+    global.fetch = vi.fn((url: string | URL | Request, init?: RequestInit) => {
+      const u = typeof url === "string" ? url : url.toString();
+      const ok = (body: unknown) => Promise.resolve({ ok: true, json: () => Promise.resolve(body) } as Response);
+      if (u.match(/\/api\/issues\/PROJ-1\/children/)) {
+        return ok({ issues: [child("PROJ-7", "done", "Done"), child("PROJ-8", "indeterminate", "In Progress")], truncated: false, progress: { new: 0, indeterminate: 1, done: 1 } });
+      }
+      if (u.match(/\/api\/issues\/PROJ-1$/) && !init?.method) {
+        return ok({
+          ...mockIssueDetail,
+          parent: { key: "ROAD-5", summary: "Big initiative", status: { name: "In Progress", category: "indeterminate" }, type: { name: "Initiative", iconUrl: "" } },
+          links: [
+            { id: "l1", relation: "blocks", issue: { key: "PROJ-20", summary: "Blocked thing", status: { name: "To Do", category: "new" }, type: { name: "Task", iconUrl: "" } } },
+            { id: "l2", relation: "relates to", issue: { key: "PROJ-21", summary: "Related thing", status: { name: "Done", category: "done" }, type: { name: "Task", iconUrl: "" } } },
+          ],
+        });
+      }
+      return inner(url, init);
+    }) as typeof fetch;
+  }
+
+  it("Given an issue with a parent, child issues and links, then all three are shown", async () => {
+    useEpicMock();
+    const { panel } = await openIssuePanel();
+
+    expect(await within(panel).findByTestId("issue-parent")).toHaveTextContent("ROAD-5");
+    const children = await within(panel).findByTestId("child-issues");
+    expect(within(children).getByText("Child issues (2)")).toBeInTheDocument();
+    expect(within(children).getByText("50% done")).toBeInTheDocument();
+    expect(within(children).getAllByTestId("related-issue")).toHaveLength(2);
+
+    const links = within(panel).getByTestId("linked-issues");
+    expect(within(links).getByText("blocks")).toBeInTheDocument();
+    expect(within(links).getByText("relates to")).toBeInTheDocument();
+    expect(within(links).getByText("PROJ-20")).toBeInTheDocument();
+  });
+
+  it("Given I click a child issue, then the panel switches to that issue", async () => {
+    useEpicMock();
+    const { user, panel } = await openIssuePanel();
+
+    const children = await within(panel).findByTestId("child-issues");
+    await user.click(within(children).getByText("PROJ-8"));
+
+    await waitFor(() => {
+      expect(fetchCalls().some(([url]) => url.match(/\/api\/issues\/PROJ-8$/))).toBe(true);
+    });
+  });
+
+  it("Given I click the parent, then the panel switches to the parent issue", async () => {
+    useEpicMock();
+    const { user, panel } = await openIssuePanel();
+
+    await user.click(await within(panel).findByTestId("issue-parent"));
+
+    await waitFor(() => {
+      expect(fetchCalls().some(([url]) => url.match(/\/api\/issues\/ROAD-5$/))).toBe(true);
     });
   });
 });
