@@ -5,9 +5,18 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from app.routers import notifications
+
 ME = "acc-me"
 ALICE = {"accountId": "acc-alice", "displayName": "Alice", "avatarUrls": {"48x48": "a.png"}}
 SELF = {"accountId": ME, "displayName": "Me", "avatarUrls": {}}
+
+
+@pytest.fixture(autouse=True)
+def _fresh_cache():
+    notifications._cache.clear()
+    yield
+    notifications._cache.clear()
 
 
 def ts(hours_ago: float) -> str:
@@ -124,3 +133,51 @@ async def test_days_is_bounded(client):
     """Given an out-of-range window, then the request is rejected."""
     resp = await client.get("/api/notifications?days=90")
     assert resp.status_code == 422
+
+
+def many_comments(n: int) -> list[dict]:
+    return [
+        {"id": str(i), "author": ALICE, "created": ts(i + 1), "body": doc({"type": "text", "text": f"c{i}"})}
+        for i in range(n)
+    ]
+
+
+@pytest.mark.asyncio
+async def test_pages_with_cursor_and_index(client):
+    """Given 25 events, then page 1 has 10 + an index of all 25, and the cursor walks the rest from cache."""
+    mock = jira([issue(assignee=ALICE, comments=many_comments(25))])
+    with patch("app.routers.notifications.authed_jira_request", mock):
+        first = (await client.get("/api/notifications?limit=10")).json()
+        assert [e["commentId"] for e in first["events"]] == [str(i) for i in range(10)]
+        assert len(first["index"]) == 25 and first["nextCursor"]
+        searches = sum(1 for c in mock.call_args_list if c.args[2] == "/search/jql")
+
+        second = (await client.get(f"/api/notifications?limit=10&cursor={first['nextCursor']}")).json()
+        third = (await client.get(f"/api/notifications?limit=10&cursor={second['nextCursor']}")).json()
+
+    assert [e["commentId"] for e in second["events"]] == [str(i) for i in range(10, 20)]
+    assert [e["commentId"] for e in third["events"]] == [str(i) for i in range(20, 25)]
+    assert third["nextCursor"] is None
+    assert "index" not in second
+    # later pages came from the cached feed, not new Jira searches
+    assert sum(1 for c in mock.call_args_list if c.args[2] == "/search/jql") == searches
+
+
+@pytest.mark.asyncio
+async def test_cursor_is_stable_when_newer_events_arrive(client):
+    """Given a cursor from an older snapshot, when the feed gains newer events, then paging continues after the cursor."""
+    with patch("app.routers.notifications.authed_jira_request", jira([issue(assignee=ALICE, comments=many_comments(4))])):
+        first = (await client.get("/api/notifications?limit=2")).json()
+    notifications._cache.clear()
+    newer = {"id": "99", "author": ALICE, "created": ts(0.1), "body": doc({"type": "text", "text": "new"})}
+    with patch("app.routers.notifications.authed_jira_request", jira([issue(assignee=ALICE, comments=[newer] + many_comments(4))])):
+        second = (await client.get(f"/api/notifications?limit=2&cursor={first['nextCursor']}")).json()
+    assert [e["commentId"] for e in second["events"]] == ["2", "3"]
+
+
+@pytest.mark.asyncio
+async def test_bad_cursor_is_rejected(client):
+    """Given a malformed cursor, then 400."""
+    with patch("app.routers.notifications.authed_jira_request", jira([])):
+        resp = await client.get("/api/notifications?cursor=nope")
+    assert resp.status_code == 400

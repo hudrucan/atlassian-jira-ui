@@ -11,6 +11,7 @@ assignments to them, and comments/new issues on issues assigned to them.
 
 import asyncio
 import logging
+import time
 from datetime import datetime, timedelta, timezone
 
 import httpx
@@ -25,6 +26,9 @@ router = APIRouter(prefix="/api/notifications", tags=["notifications"])
 
 INVOLVING_ME = "(assignee = currentUser() OR reporter = currentUser() OR watcher = currentUser())"
 MAX_EVENTS = 200
+# A first-page request reuses a feed this fresh; later pages accept an older one (same snapshot).
+FRESH_SECONDS = 30
+CACHE_SECONDS = 600
 EXCERPT_CHARS = 180
 # Changelog fields that are bookkeeping, not something a person wants to be told about.
 NOISY_FIELDS = {
@@ -164,13 +168,8 @@ async def _latest_comments(request: Request, key: str) -> list[dict]:
     return (data or {}).get("comments", [])
 
 
-@router.get("")
-async def list_notifications(
-    request: Request,
-    days: int = Query(default=14, ge=1, le=30),
-    max_issues: int = Query(default=40, ge=1, le=100),
-):
-    """Recent activity by others on issues that involve the current user, newest first."""
+async def _build_feed(request: Request, days: int, max_issues: int) -> tuple[str, list[dict]]:
+    """All events in the window, newest first (expensive: one search + a few comment fetches)."""
     try:
         me_data = await authed_jira_request(request, "GET", "/myself")
         search = await authed_jira_request(
@@ -230,5 +229,62 @@ async def list_notifications(
                 "direct": assigned_to_me,
             })
 
-    events.sort(key=lambda e: _parse_ts(e["timestamp"]) or cutoff, reverse=True)
-    return {"events": events[:MAX_EVENTS], "accountId": me, "days": days}
+    for e in events:
+        e["epochMs"] = int((_parse_ts(e["timestamp"]) or cutoff).timestamp() * 1000)
+    events.sort(key=lambda e: (-e["epochMs"], e["id"]))
+    return me, events[:MAX_EVENTS]
+
+
+# Built feeds per window, reused for paging and polling: (built_at monotonic, accountId, events).
+_cache: dict[tuple[int, int], tuple[float, str, list[dict]]] = {}
+
+
+def _cursor(event: dict) -> str:
+    return f"{event['epochMs']}|{event['id']}"
+
+
+def _after_cursor(events: list[dict], cursor: str) -> list[dict]:
+    """Events strictly older than the cursor (stable even when newer events were added since)."""
+    ms_raw, _, event_id = cursor.partition("|")
+    try:
+        ms = int(ms_raw)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid cursor")
+    return [e for e in events if (-e["epochMs"], e["id"]) > (-ms, event_id)]
+
+
+@router.get("")
+async def list_notifications(
+    request: Request,
+    days: int = Query(default=14, ge=1, le=30),
+    max_issues: int = Query(default=40, ge=1, le=100),
+    limit: int = Query(default=20, ge=1, le=100),
+    cursor: str | None = Query(default=None, max_length=200),
+):
+    """One page of recent activity by others on issues that involve the current user.
+
+    The first page (no cursor) rebuilds the feed when the cached one is older than FRESH_SECONDS;
+    later pages page through the same cached feed. `index` (first page only) lists every event's
+    id/epochMs/direct so the client can count unread and mark all read without loading all pages.
+    """
+    key = (days, max_issues)
+    cached = _cache.get(key)
+    now = time.monotonic()
+    max_age = FRESH_SECONDS if cursor is None else CACHE_SECONDS
+    if cached and now - cached[0] < max_age:
+        me, events = cached[1], cached[2]
+    else:
+        me, events = await _build_feed(request, days, max_issues)
+        _cache[key] = (now, me, events)
+
+    remaining = _after_cursor(events, cursor) if cursor else events
+    page = remaining[:limit]
+    body = {
+        "events": page,
+        "nextCursor": _cursor(page[-1]) if len(remaining) > limit else None,
+        "accountId": me,
+        "days": days,
+    }
+    if cursor is None:
+        body["index"] = [{"id": e["id"], "epochMs": e["epochMs"], "direct": e["direct"]} for e in events]
+    return body
