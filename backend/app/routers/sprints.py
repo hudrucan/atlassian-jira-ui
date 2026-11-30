@@ -6,7 +6,6 @@ from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel
 from slowapi import Limiter
 from slowapi.util import get_remote_address
-from ..jira_client import jira_request
 from ..deps import authed_jira_request
 from ..config import get_settings
 

@@ -6,7 +6,6 @@ from pydantic import BaseModel
 import httpx
 from slowapi import Limiter
 from slowapi.util import get_remote_address
-from ..jira_client import jira_request
 from ..deps import authed_jira_request
 from ..config import get_settings
 

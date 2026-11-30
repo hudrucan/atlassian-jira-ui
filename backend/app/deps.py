@@ -213,7 +213,6 @@ async def get_auth_status(request: Request) -> dict:
     """Get current auth configuration status for the Settings page."""
     s = get_settings()
     oauth_strategy = OAuthStrategy()
-    token_strategy = ApiTokenStrategy()
 
     from .routers.auth import get_session
 
