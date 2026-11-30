@@ -433,7 +433,7 @@ export default function App() {
             </button>
           </div>
             {/* Below lg the sidebar (☰) switches views; the tabs would eat vertical space */}
-            <nav className="hidden items-center rounded-lg border border-zinc-700 bg-zinc-900 p-0.5 lg:flex" role="tablist" aria-label="View switcher">
+            <nav className="hidden h-[30px] items-center rounded-md border border-zinc-700 bg-zinc-900 p-0.5 lg:flex" role="tablist" aria-label="View switcher">
               {([
                 { id: "dashboard" as View, label: "Home", icon: "home" as IconName },
                 { id: "list" as View, label: "List", icon: "list" as IconName },
@@ -446,13 +446,13 @@ export default function App() {
                   role="tab"
                   aria-selected={view === v.id}
                   onClick={() => setView(v.id)}
-                  className={`flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium transition-colors lg:flex-none ${
+                  className={`flex h-6 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded px-2.5 text-xs font-medium transition-colors lg:flex-none ${
                     view === v.id
                       ? "bg-blue-600 text-white shadow-sm"
                       : "text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800"
                   }`}
                 >
-                  <Icon name={v.icon} className="h-4 w-4 shrink-0" />
+                  <Icon name={v.icon} className="h-3.5 w-3.5 shrink-0" />
                   {v.label}
                 </button>
               ))}

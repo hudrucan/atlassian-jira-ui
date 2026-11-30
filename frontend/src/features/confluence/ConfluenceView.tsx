@@ -5,7 +5,8 @@ import { ErrorDisplay, LoadingSpinner } from "../../components/ui/Feedback";
 import { Icon } from "../../components/ui/Icon";
 import { API, CACHE_DETAIL } from "../../lib/api";
 import { timeAgo } from "../../lib/format";
-import type { ConfluencePage, ConfluencePageSummary, ConfluenceSearchPage } from "../../types";
+import { usePersistentState } from "../../lib/storage";
+import type { ConfluenceComment, ConfluenceComments, ConfluencePage, ConfluencePageSummary, ConfluenceSearchPage } from "../../types";
 import { AttachmentViewer } from "../issue/AttachmentViewer";
 
 /* ── Confluence (read-only) ──
@@ -26,14 +27,20 @@ function useDebounced<T>(value: T, ms: number): T {
 }
 
 export function ConfluenceView({ pageId, onOpenPage }: { pageId: string | null; onOpenPage: (id: string | null) => void }) {
+  // Desktop: the page list can be folded away to read full width (remembered); with no page open it always shows.
+  const [listOpen, setListOpen] = usePersistentState("jira-ui-confluence-list-open", true, (v) => typeof v === "boolean");
+  const showList = listOpen || !pageId;
   return (
     <div className="flex h-full min-h-0" data-testid="confluence-view">
-      <aside className={`${pageId ? "hidden md:flex" : "flex"} w-full min-h-0 flex-col border-zinc-800 md:w-80 md:shrink-0 md:border-r`}>
+      <aside
+        className={`${pageId ? "hidden" : "flex"} ${showList ? "md:flex" : "md:hidden"} w-full min-h-0 flex-col border-zinc-800 md:w-80 md:shrink-0 md:border-r`}
+        data-testid="confluence-sidebar"
+      >
         <PageList selectedId={pageId} onSelect={onOpenPage} />
       </aside>
       <section className={`${pageId ? "block" : "hidden md:block"} min-h-0 min-w-0 flex-1 overflow-y-auto`}>
         {pageId ? (
-          <PageReader key={pageId} pageId={pageId} onBack={() => onOpenPage(null)} />
+          <PageReader key={pageId} pageId={pageId} onBack={() => onOpenPage(null)} listOpen={showList} onToggleList={() => setListOpen(!showList)} />
         ) : (
           <div className="flex h-full flex-col items-center justify-center px-6 text-center text-sm text-zinc-500">
             <Icon name="file-text" className="mb-3 h-10 w-10 text-zinc-700" />
@@ -141,7 +148,17 @@ function PageList({ selectedId, onSelect }: { selectedId: string | null; onSelec
   );
 }
 
-function PageReader({ pageId, onBack }: { pageId: string; onBack: () => void }) {
+function PageReader({
+  pageId,
+  onBack,
+  listOpen,
+  onToggleList,
+}: {
+  pageId: string;
+  onBack: () => void;
+  listOpen: boolean;
+  onToggleList: () => void;
+}) {
   const { data: page, isLoading, error } = useQuery({
     queryKey: ["confluence-page", pageId],
     queryFn: async () => {
@@ -168,9 +185,20 @@ function PageReader({ pageId, onBack }: { pageId: string; onBack: () => void }) 
   return (
     <AttachmentsContext.Provider value={attachments}>
       <AttachmentViewerContext.Provider value={openAttachment}>
-        <article className="mx-auto max-w-4xl px-4 py-6 sm:px-6" data-testid="confluence-page">
+        <article className={`mx-auto px-4 py-6 sm:px-6 ${listOpen ? "max-w-4xl" : "max-w-6xl"}`} data-testid="confluence-page">
           {back}
-          <p className="mb-1 text-xs text-zinc-500">{page.space.name || page.space.key}</p>
+          <div className="mb-1 flex items-center gap-2">
+            <button
+              onClick={onToggleList}
+              className="hidden rounded-md border border-zinc-700 p-1 text-zinc-400 transition-colors hover:border-zinc-600 hover:bg-zinc-800 hover:text-zinc-200 md:inline-flex cursor-pointer"
+              aria-label={listOpen ? "Hide page list" : "Show page list"}
+              title={listOpen ? "Hide page list" : "Show page list"}
+              aria-pressed={!listOpen}
+            >
+              <Icon name="panel-left" className="h-4 w-4" />
+            </button>
+            <p className="text-xs text-zinc-500">{page.space.name || page.space.key}</p>
+          </div>
           <div className="mb-2 flex items-start gap-3">
             <h1 className="mr-auto text-2xl font-bold text-zinc-100">{page.title}</h1>
             {page.url && (
@@ -191,6 +219,7 @@ function PageReader({ pageId, onBack }: { pageId: string; onBack: () => void }) 
             {page.version.number ? ` · v${page.version.number}` : ""}
           </p>
           {page.adf ? <AdfRenderer node={page.adf} /> : <p className="text-sm italic text-zinc-600">This page is empty.</p>}
+          <PageComments pageId={page.id} />
         </article>
         {viewerId && attachments.some((a) => a.id === viewerId) && (
           <AttachmentViewer
@@ -202,5 +231,82 @@ function PageReader({ pageId, onBack }: { pageId: string; onBack: () => void }) 
         )}
       </AttachmentViewerContext.Provider>
     </AttachmentsContext.Provider>
+  );
+}
+
+/* ── Page comments (read-only) ── */
+
+function PageComments({ pageId }: { pageId: string }) {
+  const { data, isLoading, isError, refetch } = useQuery({
+    queryKey: ["confluence-comments", pageId],
+    queryFn: async () => {
+      const res = await fetch(`${API}/api/confluence/pages/${pageId}/comments`);
+      if (!res.ok) throw new Error(`${res.status}`);
+      return res.json() as Promise<ConfluenceComments>;
+    },
+    staleTime: CACHE_DETAIL,
+  });
+  const footer = data?.footer ?? [];
+  const inline = data?.inline ?? [];
+  const count = (list: ConfluenceComment[]) => list.reduce((n, c) => n + 1 + (c.replies?.length ?? 0), 0);
+
+  return (
+    <section className="mt-10 border-t border-zinc-800 pt-6" data-testid="confluence-comments">
+      <h2 className="mb-3 text-sm font-semibold text-zinc-200">Comments{data ? ` (${count(footer)})` : ""}</h2>
+      {isLoading && <p className="text-xs text-zinc-500">Loading comments…</p>}
+      {isError && (
+        <p className="text-xs text-red-400">
+          Couldn't load comments. <button onClick={() => refetch()} className="underline cursor-pointer">Retry</button>
+        </p>
+      )}
+      {data && footer.length === 0 && <p className="text-xs text-zinc-500" data-testid="confluence-no-comments">No comments.</p>}
+      <ul className="space-y-3">
+        {footer.map((c) => <CommentThread key={c.id} comment={c} />)}
+      </ul>
+
+      {inline.length > 0 && (
+        <>
+          <h2 className="mb-3 mt-8 text-sm font-semibold text-zinc-200">Inline comments ({count(inline)})</h2>
+          <ul className="space-y-3" data-testid="confluence-inline-comments">
+            {inline.map((c) => <CommentThread key={c.id} comment={c} />)}
+          </ul>
+        </>
+      )}
+      <p className="mt-4 text-[11px] text-zinc-600">Read-only — reply or comment in Confluence.</p>
+    </section>
+  );
+}
+
+function CommentThread({ comment: c }: { comment: ConfluenceComment }) {
+  return (
+    <li className={c.resolved ? "opacity-60" : undefined} data-testid="confluence-comment">
+      {c.selection && (
+        <blockquote className="mb-1.5 line-clamp-2 border-l-2 border-amber-500/60 pl-2 text-xs italic text-zinc-400" title={c.selection}>
+          {c.selection}
+        </blockquote>
+      )}
+      <CommentCard comment={c} resolved={c.resolved} />
+      {!!c.replies?.length && (
+        <ul className="ml-4 mt-2 space-y-2 border-l-2 border-zinc-800 pl-3 sm:ml-8">
+          {c.replies.map((r) => (
+            <li key={r.id}><CommentCard comment={r} /></li>
+          ))}
+        </ul>
+      )}
+    </li>
+  );
+}
+
+function CommentCard({ comment: c, resolved }: { comment: ConfluenceComment; resolved?: boolean }) {
+  return (
+    <div className="rounded-lg border border-zinc-800 bg-zinc-900/50 p-3">
+      <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
+        {c.author?.avatarUrl && <img src={c.author.avatarUrl} alt="" className="h-5 w-5 rounded-full" />}
+        <span className="font-medium text-zinc-200">{c.author?.displayName || "Unknown"}</span>
+        {c.created && <span className="text-zinc-500" title={c.created}>{new Date(c.created).toLocaleString()}</span>}
+        {resolved && <span className="rounded bg-green-500/15 px-1.5 text-green-400">Resolved</span>}
+      </div>
+      {c.adf ? <AdfRenderer node={c.adf} /> : <p className="text-sm italic text-zinc-600">(empty)</p>}
+    </div>
   );
 }

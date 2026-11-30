@@ -37,6 +37,15 @@ const PAGE = {
   ],
 };
 
+const alice = { accountId: "a", displayName: "Alice Martin", avatarUrl: "" };
+const bob = { accountId: "b", displayName: "Bob Chen", avatarUrl: "" };
+const COMMENTS = {
+  footer: [{ id: "f1", author: alice, created: "2026-11-02T00:00:00Z", adf: doc(para({ type: "text", text: "Looks good" })), replies: [
+    { id: "r1", author: bob, created: "2026-11-03T00:00:00Z", adf: doc(para({ type: "text", text: "Thanks!" })) },
+  ] }],
+  inline: [{ id: "i1", author: bob, created: "2026-11-04T00:00:00Z", adf: doc(para({ type: "text", text: "typo here" })), selection: "teh design", resolved: true, replies: [] }],
+};
+
 /** Confluence endpoints on top of the default mock; `recent` pages split by `start`. */
 function mockConfluence(recent = [[summary("42", "Chat design"), summary("43", "Runbook")]]) {
   const base = fetchMock().getMockImplementation()!;
@@ -50,6 +59,8 @@ function mockConfluence(recent = [[summary("42", "Chat design"), summary("43", "
     if (u.pathname === "/api/confluence/search") {
       return json({ results: [summary("77", `Found ${u.searchParams.get("q")}`)], nextStart: null });
     }
+    if (u.pathname === "/api/confluence/pages/42/comments") return json(COMMENTS);
+    if (u.pathname.endsWith("/comments")) return json({ footer: [], inline: [] });
     if (u.pathname === "/api/confluence/pages/42") return json(PAGE);
     if (u.pathname.startsWith("/api/confluence/pages/")) {
       return json({ ...PAGE, id: u.pathname.split("/").pop(), title: "Other page", adf: doc(para({ type: "text", text: "other" })), attachments: [] });
@@ -170,6 +181,51 @@ describe("Feature: Confluence (read-only)", () => {
       const card = within(await screen.findByTestId("confluence-page")).getByTestId("adf-card");
       card.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, metaKey: true }));
       expect(screen.queryByRole("dialog", { name: /Issue detail/ })).not.toBeInTheDocument();
+    });
+  });
+
+  describe("Scenario: Page comments (read-only)", () => {
+    it("Given footer and inline comments, then threads, replies, the quoted selection and resolution are shown", async () => {
+      mockConfluence();
+      window.history.replaceState(null, "", "/confluence?page=42");
+      render(<App />, { wrapper: createWrapper() });
+      const section = await screen.findByTestId("confluence-comments");
+      await within(section).findByText("Looks good");
+      expect(within(section).getByText("Comments (2)")).toBeInTheDocument();
+      expect(within(section).getByText("Thanks!")).toBeInTheDocument();
+      const inline = within(section).getByTestId("confluence-inline-comments");
+      expect(inline).toHaveTextContent("teh design");
+      expect(inline).toHaveTextContent("Resolved");
+      expect(within(section).queryByRole("button", { name: /reply|comment/i })).not.toBeInTheDocument();
+    });
+
+    it("Given a page without comments, then it says so", async () => {
+      mockConfluence();
+      window.history.replaceState(null, "", "/confluence?page=43");
+      render(<App />, { wrapper: createWrapper() });
+      expect(await screen.findByTestId("confluence-no-comments")).toBeInTheDocument();
+    });
+  });
+
+  describe("Scenario: Folding the page list", () => {
+    it("Given a page is open, when the list is hidden, then it stays hidden after a reload until shown again", async () => {
+      mockConfluence();
+      window.history.replaceState(null, "", "/confluence?page=42");
+      const { unmount } = render(<App />, { wrapper: createWrapper() });
+      const user = userEvent.setup();
+      await screen.findByTestId("confluence-page");
+      expect(screen.getByTestId("confluence-sidebar").className).toContain("md:flex");
+
+      await user.click(screen.getByRole("button", { name: "Hide page list" }));
+      expect(screen.getByTestId("confluence-sidebar").className).toContain("md:hidden");
+      expect(JSON.parse(localStorage.getItem("jira-ui-confluence-list-open")!)).toBe(false);
+
+      unmount();
+      render(<App />, { wrapper: createWrapper() });
+      await screen.findByTestId("confluence-page");
+      expect(screen.getByTestId("confluence-sidebar").className).toContain("md:hidden");
+      await user.click(screen.getByRole("button", { name: "Show page list" }));
+      expect(screen.getByTestId("confluence-sidebar").className).toContain("md:flex");
     });
   });
 });

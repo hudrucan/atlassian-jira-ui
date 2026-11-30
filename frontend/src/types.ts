@@ -186,3 +186,19 @@ export interface IssueConfluenceLink {
   title: string;
   url: string;
 }
+
+export interface ConfluenceComment {
+  id: string;
+  author: JiraUser | null;
+  created: string | null;
+  adf: AdfNode | null;
+  replies?: ConfluenceComment[];
+  /** Inline comments: the page text they were made on, and whether they are resolved. */
+  selection?: string;
+  resolved?: boolean;
+}
+
+export interface ConfluenceComments {
+  footer: ConfluenceComment[];
+  inline: ConfluenceComment[];
+}
