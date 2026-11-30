@@ -325,8 +325,9 @@ export function CategoryBoardView({
           </div>
         )}
         {/* Board header with swimlane toggle + issue count */}
-        <div className="mb-3 flex items-center gap-2 flex-wrap">
-          <span className="text-xs text-zinc-500">Swimlanes:</span>
+        <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+          <div className="flex items-center gap-2">
+          <span className="text-zinc-500">Swimlanes</span>
           <SearchableSelect
             ariaLabel="Swimlane grouping"
             value={swimlane}
@@ -338,6 +339,7 @@ export function CategoryBoardView({
             ]}
             clearable={false}
           />
+          </div>
           <span className="ml-auto text-xs text-zinc-500">
             {issues.length}{data?.total && data.total > issues.length ? ` of ${data.total}` : ""} issues
           </span>

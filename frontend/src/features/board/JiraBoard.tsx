@@ -184,7 +184,8 @@ export function JiraBoardView({ project, filters, onIssuesLoaded, onSelectIssue,
     >
       <div className="px-4 py-3 sm:px-6" data-testid="jira-board">
         {/* Controls */}
-        <div className="mb-3 flex flex-wrap items-center gap-2 text-xs">
+        <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+          <div className="flex items-center gap-1.5">
           {boards.length > 1 ? (
             <SearchableSelect
               ariaLabel="Board"
@@ -194,10 +195,12 @@ export function JiraBoardView({ project, filters, onIssuesLoaded, onSelectIssue,
               clearable={false}
             />
           ) : (
-            <span className="font-medium text-zinc-300">{data.board.name}</span>
+            <span className="font-medium text-zinc-200">{data.board.name}</span>
           )}
           <OpenInJira path={`/secure/RapidBoard.jspa?rapidView=${boardId}`} />
-          <span className="ml-2 text-zinc-500">Swimlanes:</span>
+          </div>
+          <div className="flex items-center gap-2">
+          <span className="text-zinc-500">Swimlanes</span>
           <SearchableSelect
             ariaLabel="Swimlane grouping"
             value={swimlane}
@@ -210,13 +213,14 @@ export function JiraBoardView({ project, filters, onIssuesLoaded, onSelectIssue,
             ]}
             clearable={false}
           />
+          </div>
           {data.hasBacklog && (
-            <label className="flex items-center gap-1 text-zinc-400 cursor-pointer">
-              <input type="checkbox" checked={showBacklog} onChange={(e) => setShowBacklog(e.target.checked)} aria-label="Show backlog column" />
+            <label className={`flex h-[34px] items-center gap-2 rounded-md border px-3 transition-colors cursor-pointer ${showBacklog ? "border-blue-500/60 bg-blue-950/30 text-zinc-200" : "border-zinc-700 bg-zinc-900 text-zinc-400 hover:border-zinc-600"}`}>
+              <input type="checkbox" checked={showBacklog} onChange={(e) => setShowBacklog(e.target.checked)} aria-label="Show backlog column" className="accent-blue-600" />
               Backlog
             </label>
           )}
-          <span className="ml-auto text-zinc-500" title={data.doneDays ? `Done issues older than ${data.doneDays} days are hidden, like on Jira` : undefined}>
+          <span className="ml-auto text-xs text-zinc-500" title={data.doneDays ? `Done issues older than ${data.doneDays} days are hidden, like on Jira` : undefined}>
             {placed.length} issues{data.doneDays ? ` · Done: last ${data.doneDays} days` : ""}
           </span>
         </div>
