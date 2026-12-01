@@ -25,6 +25,7 @@ import { API, APP_VERSION, CACHE_STATIC } from "./lib/api";
 import { useTheme } from "./lib/hooks";
 import { JiraHostContext } from "./lib/jira";
 import { useOfflineQueue } from "./lib/offline";
+import { PULL_THRESHOLD, usePullToRefresh, useRefreshAll } from "./lib/refresh";
 import { isFilters, isString, usePersistentState } from "./lib/storage";
 import { useRouteSync } from "./lib/router";
 import { LinkRouterContext, type InternalTarget } from "./lib/links";
@@ -72,6 +73,9 @@ export default function App() {
   const [showCreateMenu, setShowCreateMenu] = useState(false);
   const [selectedIssueIds, setSelectedIssueIds] = useState<Set<string>>(new Set());
   const createMenuRef = useRef<HTMLDivElement>(null);
+  const { refresh, refreshing } = useRefreshAll();
+  const [mainEl, setMainEl] = useState<HTMLElement | null>(null);
+  const pull = usePullToRefresh(mainEl, refresh);
 
   // Open Confluence page (read-only view); lives in the URL like the open issue.
   const [confluencePage, setConfluencePage] = useState<string | null>(null);
@@ -243,7 +247,7 @@ export default function App() {
                 aria-label="Create"
                 aria-haspopup="true"
                 aria-expanded={showCreateMenu}
-                title="Create (c)"
+                title="Create"
               >
                 <span className="hidden sm:inline">+ Create</span>
                 <span className="sm:hidden">+</span>
@@ -270,6 +274,16 @@ export default function App() {
                 </div>
               )}
             </div>
+            <button
+              onClick={() => refresh()}
+              disabled={refreshing}
+              className={`${HEADER_BTN} border border-zinc-700 bg-zinc-900 px-2 text-xs text-zinc-500 hover:border-zinc-600 hover:text-zinc-400 disabled:cursor-default`}
+              aria-label="Refresh"
+              title="Refresh"
+              data-testid="refresh-button"
+            >
+              <Icon name="refresh" className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
+            </button>
             <NotificationBell onOpen={openFromNotification} />
             <button
               onClick={() => setCommandPaletteOpen(true)}
@@ -343,7 +357,20 @@ export default function App() {
           view={view}
           onSetView={setView}
         />
-        <main className="flex-1 overflow-auto">
+        <main ref={setMainEl} className="relative flex-1 overflow-auto overscroll-y-contain">
+          {(pull > 0 || refreshing) && (
+            <div
+              className="pointer-events-none absolute left-1/2 top-0 z-30 flex h-8 w-8 -translate-x-1/2 items-center justify-center rounded-full border border-zinc-700 bg-zinc-900 text-zinc-300 shadow-lg"
+              style={{ transform: `translate(-50%, ${refreshing ? 12 : pull - 24}px)`, opacity: refreshing ? 1 : Math.min(1, pull / PULL_THRESHOLD) }}
+              data-testid="pull-indicator"
+              aria-hidden="true"
+            >
+              <Icon
+                name="refresh"
+                className={`h-4 w-4 ${refreshing ? "animate-spin" : pull >= PULL_THRESHOLD ? "text-blue-400" : ""}`}
+              />
+            </div>
+          )}
           {view === "dashboard" && (
             <DashboardPage
               projects={projects}

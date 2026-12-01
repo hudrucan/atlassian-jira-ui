@@ -10,6 +10,8 @@ export default defineConfig({
 
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
+    // Changes every build: the persisted query cache is dropped when the app (and its API shapes) change.
+    __BUILD_ID__: JSON.stringify(String(Date.now())),
   },
   plugins: [
     react(),

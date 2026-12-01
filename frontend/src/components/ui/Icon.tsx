@@ -2,6 +2,7 @@
 export const ICON_PATHS = {
   plus: "M12 5v14M5 12h14",
   search: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4",
+  refresh: "M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8M21 3v5h-5",
   board: "M4 5h4v14H4zM10 5h4v9h-4zM16 5h4v6h-4z",
   sprint: "M12 8v4l2.5 2.5M9 2h6M12 2v2M12 22a9 9 0 1 0 0-18 9 9 0 0 0 0 18z",
   inbox: "M4 13h4l1.5 3h5L16 13h4M5 5h14l1 8v6H4v-6z",

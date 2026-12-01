@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import App from "./App";
+import { persistQueryCache, restoreQueryCache } from "./lib/queryCache";
 import "./index.css";
 
 const queryClient = new QueryClient({
@@ -17,10 +18,14 @@ const queryClient = new QueryClient({
   },
 });
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <App />
-    </QueryClientProvider>
-  </StrictMode>
-);
+// Show the last session's lists at once; only stale ones refetch (pull down / ↻ forces a refresh).
+restoreQueryCache(queryClient).finally(() => {
+  persistQueryCache(queryClient);
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <App />
+      </QueryClientProvider>
+    </StrictMode>
+  );
+});

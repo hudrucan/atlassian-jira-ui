@@ -4,6 +4,7 @@ import react from "@vitejs/plugin-react";
 export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify("test"),
+    __BUILD_ID__: JSON.stringify("test"),
   },
   plugins: [react()],
   test: {

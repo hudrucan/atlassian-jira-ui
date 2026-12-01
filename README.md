@@ -43,6 +43,10 @@ One `uvicorn` process serves the FastAPI backend and the built React frontend on
 - **Search & navigation** — the header *Search* finds issues and Confluence pages. The URL
   tracks the view, project, open issue and Confluence page (`/board?issue=ABC-12`), so browser
   Back/Forward, refresh and bookmarks work. No keyboard shortcuts (Esc still closes things).
+- **Fast reopen** — lists (projects, issues, board, Home, notifications) are kept in the
+  browser for a day, so opening the app shows them at once and only stale ones refetch; issue
+  details and comments are always loaded fresh. *↻* in the header, or pulling down on a phone,
+  refetches everything on screen. A new build drops the saved lists.
 
 Things it deliberately leaves to Jira: workflow screens with required fields, custom
 fields, watchers, history, admin.
