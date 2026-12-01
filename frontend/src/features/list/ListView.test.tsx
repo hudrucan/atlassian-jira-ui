@@ -63,6 +63,16 @@ describe("Feature: List view displays issues in a table", () => {
     });
   });
 
+  describe("Scenario: Issue type shows Jira's icon", () => {
+    it("Given PROJ-1 is a Story, then its row shows the Story icon before the name", async () => {
+      render(<App />, { wrapper: createWrapper() });
+      const row = (await screen.findByText("PROJ-1")).closest("tr")!;
+      const icon = within(row).getByTestId("issue-type-icon");
+      expect(icon).toHaveAttribute("src", "/api/issuetypes/10001/icon");
+      expect(icon.nextElementSibling).toHaveTextContent("Story");
+    });
+  });
+
   describe("Scenario: Issue summary is displayed", () => {
     it("Given an issue with summary 'Implement login page', then the summary should be visible", async () => {
       render(<App />, { wrapper: createWrapper() });

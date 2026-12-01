@@ -76,3 +76,20 @@ export function PriorityIcon({ priority }: { priority: string }) {
     />
   );
 }
+
+/** Jira's icon for the issue type (Epic, Story, Bug, …), proxied by the backend since custom type
+ *  avatars need auth. Renders nothing when the type has no id or the icon can't load. */
+export function IssueTypeIcon({ type }: { type?: { id?: string; name: string } | null }) {
+  const [broken, setBroken] = useState(false);
+  if (!type?.id || broken) return null;
+  return (
+    <img
+      src={`${API}/api/issuetypes/${type.id}/icon`}
+      alt=""
+      title={type.name}
+      className="h-4 w-4 shrink-0"
+      onError={() => setBroken(true)}
+      data-testid="issue-type-icon"
+    />
+  );
+}

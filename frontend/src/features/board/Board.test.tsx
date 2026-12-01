@@ -254,6 +254,18 @@ describe("Feature: Board view drag-and-drop triggers status transition", () => {
 
       const card = await screen.findByRole("article", { name: /Issue PROJ-1/ });
       expect(within(card).getByText("Story")).toBeInTheDocument();
+      expect(within(card).getByTestId("issue-type-icon")).toHaveAttribute("src", "/api/issuetypes/10001/icon");
+    });
+
+    it("Given PROJ-1 has a priority and an assignee, then the priority sits right before the assignee avatar", async () => {
+      render(<App />, { wrapper: createWrapper() });
+      const user = userEvent.setup();
+      await user.click(screen.getByRole("tab", { name: /board/i }));
+
+      const card = await screen.findByRole("article", { name: /Issue PROJ-1/ });
+      const avatar = within(card).getByTitle("Alice Martin");
+      const priority = within(card).getByLabelText("Priority: High");
+      expect(priority.nextElementSibling).toBe(avatar);
     });
   });
 });

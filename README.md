@@ -19,7 +19,8 @@ One `uvicorn` process serves the FastAPI backend and the built React frontend on
   type, status and assignee (incl. *Me* / *Unassigned*); view and filters survive a refresh. Bulk move/assign/priority,
   where *Move to…* offers only statuses the selected issues' workflows can reach.
 - **Statuses, priorities and types** come from Jira: statuses are coloured by category,
-  priorities use Jira's own icons (custom ones too), and Create lists the project's issue types.
+  priorities and issue types use Jira's own icons (custom ones too), and Create lists the
+  project's issue types.
 - **Issue panel** — description (read-only and collapsible until you click *Edit*) and
   comments with a rich-text editor that keeps mentions, images and tables intact; `@` mentions
   with suggestions; threaded replies; paste, drop or pick files to attach (embedded so they

@@ -1,6 +1,6 @@
 import { useDraggable } from "@dnd-kit/core";
 import { OpenInJira } from "../../components/ui/OpenInJira";
-import { PriorityIcon } from "../../components/ui/StatusBadge";
+import { IssueTypeIcon, PriorityIcon } from "../../components/ui/StatusBadge";
 import { CATEGORY_ORDER } from "./constants";
 import type { Issue, StatusCategory } from "../../types";
 
@@ -67,27 +67,31 @@ export function DraggableCard({
         </div>
       </div>
       <div className="mt-2 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
-          <PriorityIcon priority={issue.priority?.name} />
-          <span className="text-xs text-zinc-500">{issue.type?.name}</span>
+        <div className="flex min-w-0 items-center gap-1.5">
+          <IssueTypeIcon type={issue.type} />
+          <span className="truncate text-xs text-zinc-500">{issue.type?.name}</span>
         </div>
-        {issue.assignee ? (
-          issue.assignee.avatarUrl ? (
-            <img
-              src={issue.assignee.avatarUrl}
-              alt={issue.assignee.displayName}
-              title={issue.assignee.displayName}
-              className="h-6 w-6 rounded-full"
-            />
-          ) : (
-            <span
-              title={issue.assignee.displayName}
-              className="flex h-6 w-6 items-center justify-center rounded-full bg-zinc-700 text-[10px] font-medium text-zinc-300"
-            >
-              {initials}
-            </span>
-          )
-        ) : null}
+        {/* Like Jira's board: priority sits just left of the assignee. */}
+        <div className="flex shrink-0 items-center gap-2">
+          <PriorityIcon priority={issue.priority?.name} />
+          {issue.assignee ? (
+            issue.assignee.avatarUrl ? (
+              <img
+                src={issue.assignee.avatarUrl}
+                alt={issue.assignee.displayName}
+                title={issue.assignee.displayName}
+                className="h-6 w-6 rounded-full"
+              />
+            ) : (
+              <span
+                title={issue.assignee.displayName}
+                className="flex h-6 w-6 items-center justify-center rounded-full bg-zinc-700 text-[10px] font-medium text-zinc-300"
+              >
+                {initials}
+              </span>
+            )
+          ) : null}
+        </div>
       </div>
       {/* Quick-action arrows for mobile (real board columns) */}
       {!onMoveToCategory && (onMoveLeft || onMoveRight) && !isDragOverlay && (

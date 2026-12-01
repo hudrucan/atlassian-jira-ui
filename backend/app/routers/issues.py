@@ -56,6 +56,7 @@ def _format_issue(issue: dict) -> dict:
             "iconUrl": (fields.get("priority") or {}).get("iconUrl", ""),
         },
         "type": {
+            "id": str((fields.get("issuetype") or {}).get("id", "")),
             "name": (fields.get("issuetype") or {}).get("name", ""),
             "iconUrl": (fields.get("issuetype") or {}).get("iconUrl", ""),
         },
@@ -86,6 +87,7 @@ def _format_related(ref: dict | None) -> dict | None:
             "category": (status.get("statusCategory") or {}).get("key", ""),
         },
         "type": {
+            "id": str((f.get("issuetype") or {}).get("id", "")),
             "name": (f.get("issuetype") or {}).get("name", ""),
             "iconUrl": (f.get("issuetype") or {}).get("iconUrl", ""),
         },

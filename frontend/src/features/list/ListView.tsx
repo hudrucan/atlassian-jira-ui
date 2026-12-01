@@ -2,7 +2,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef } from "react";
 import { EmptyState, ErrorDisplay, LoadingSpinner } from "../../components/ui/Feedback";
 import { OpenInJira } from "../../components/ui/OpenInJira";
-import { PriorityIcon, StatusBadge } from "../../components/ui/StatusBadge";
+import { IssueTypeIcon, PriorityIcon, StatusBadge } from "../../components/ui/StatusBadge";
 import { API, CACHE_LIST } from "../../lib/api";
 import { usePersistentState } from "../../lib/storage";
 import type { Filters, Issue, SortField, SortOrder } from "../../types";
@@ -170,7 +170,10 @@ export function ListView({ project, filters, onIssuesLoaded, onSelectIssue,  sel
                 {issue.key} <OpenInJira path={`/browse/${issue.key}`} className="text-xs" />
               </td>
               <td className="sm:table-cell sm:px-4 sm:py-3 text-zinc-400 text-xs sm:text-sm order-3 sm:order-none" title={issue.type?.name}>
-                <span className="sm:block sm:max-w-[8rem] sm:truncate">{issue.type?.name}</span>
+                <span className="inline-flex max-w-full items-center gap-1.5 sm:max-w-[9rem]">
+                  <IssueTypeIcon type={issue.type} />
+                  <span className="truncate">{issue.type?.name}</span>
+                </span>
               </td>
               <td className="w-full sm:w-auto sm:table-cell sm:px-4 sm:py-3 order-2 sm:order-none mb-1 sm:mb-0" title={issue.summary}>
                 {/* max-width on a <td> is ignored by auto table layout; truncate an inner block instead */}

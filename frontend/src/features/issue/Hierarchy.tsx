@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { StatusBadge } from "../../components/ui/StatusBadge";
+import { IssueTypeIcon, StatusBadge } from "../../components/ui/StatusBadge";
 import { API, CACHE_DETAIL } from "../../lib/api";
 import type { Issue, IssueDetail, JiraUser, RelatedIssue, StatusCategory } from "../../types";
 
@@ -12,7 +12,7 @@ export function RelatedIssueRow({ issue, onOpen, assignee }: { issue: RelatedIss
       className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-zinc-800 cursor-pointer"
       data-testid="related-issue"
     >
-      {issue.type?.iconUrl ? <img src={issue.type.iconUrl} alt="" title={issue.type.name} className="h-4 w-4 shrink-0" /> : null}
+      <IssueTypeIcon type={issue.type} />
       <span className="shrink-0 font-mono text-xs text-blue-400">{issue.key}</span>
       <span className={`min-w-0 flex-1 truncate ${issue.status?.category === "done" ? "text-zinc-500 line-through" : "text-zinc-200"}`}>{issue.summary}</span>
       {assignee?.avatarUrl && <img src={assignee.avatarUrl} alt={assignee.displayName} title={assignee.displayName} className="h-5 w-5 shrink-0 rounded-full" />}

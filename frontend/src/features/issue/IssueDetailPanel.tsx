@@ -10,7 +10,7 @@ import { adfIsEditable } from "../../components/editor/adf";
 import { ErrorDisplay, LoadingSpinner } from "../../components/ui/Feedback";
 import { OpenInJira } from "../../components/ui/OpenInJira";
 import { SearchableSelect } from "../../components/ui/SearchableSelect";
-import { PriorityIcon, StatusBadge, statusColor } from "../../components/ui/StatusBadge";
+import { IssueTypeIcon, PriorityIcon, StatusBadge, statusColor } from "../../components/ui/StatusBadge";
 import { AttachmentList } from "./Attachments";
 import { AttachmentViewer } from "./AttachmentViewer";
 import { ConfluenceLinks } from "./ConfluenceLinks";
@@ -174,7 +174,10 @@ export function IssueDetailPanel({
         <div className="border-b border-zinc-800 px-4 sm:px-6 py-3 shrink-0 space-y-2">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <span className="text-xs text-zinc-500">{issue.type?.name}</span>
+              <span className="flex items-center gap-1.5 text-xs text-zinc-500">
+                <IssueTypeIcon type={issue.type} />
+                {issue.type?.name}
+              </span>
               <span className="font-mono text-blue-400 font-semibold">{issue.key}</span>
               <OpenInJira path={`/browse/${issue.key}`} className="text-xs" />
             </div>

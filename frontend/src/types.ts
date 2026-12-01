@@ -5,7 +5,7 @@ export interface RelatedIssue {
   key: string;
   summary: string;
   status: { name: string; category: string };
-  type: { name: string; iconUrl: string };
+  type: { id?: string; name: string; iconUrl: string };
 }
 
 export interface Issue {
@@ -16,7 +16,7 @@ export interface Issue {
   parent?: RelatedIssue | null;
   priority: { name: string; iconUrl: string };
   assignee: { accountId: string; displayName: string; avatarUrl: string } | null;
-  type: { name: string; iconUrl: string };
+  type: { id?: string; name: string; iconUrl: string };
   updated: string;
 }
 
