@@ -28,6 +28,8 @@ describe("Feature: Issue comments", () => {
       const { panel } = await openIssuePanel();
       const comments = await within(panel).findAllByTestId("comment");
       expect(within(comments[1]).getByTestId("adf-mention")).toHaveTextContent("@Dana Lee");
+      // Dana Lee is the signed-in account: the mention of me stands out
+      await waitFor(() => expect(within(comments[1]).getByTestId("adf-mention")).toHaveAttribute("data-self"));
     });
   });
 
@@ -155,6 +157,31 @@ describe("Feature: Threaded comment replies", () => {
     expect(texts[1]).toContain("Second reply");
     // replies are not shown again at top level
     expect(threads.filter((t) => within(t).queryByText("First reply"))).toHaveLength(1);
+  });
+
+  it("Given more than two replies, then only the newest two show until 'Show N more replies' is clicked", async () => {
+    const extra = [3, 4].map((n) => ({ ...base, id: `r${n}`, parentId: "root", author: evan, bodyAdf: doc(`Reply ${n}`), created: `2026-03-09T1${n + 2}:00:00.000Z`, updated: `2026-03-09T1${n + 2}:00:00.000Z` }));
+    const saved = threadPage.comments;
+    threadPage.comments = [...extra.reverse(), ...saved];
+    try {
+      useThreadMock();
+      const { user, panel } = await openIssuePanel();
+      const threads = await within(panel).findAllByTestId("comment-thread");
+      const rootThread = threads.find((t) => within(t).queryByText("Root comment"))!;
+      const replies = within(rootThread).getByTestId("comment-replies");
+      const texts = () => within(replies).getAllByTestId("comment").map((c) => c.textContent);
+      expect(texts()).toHaveLength(2);
+      expect(texts()[0]).toContain("Reply 3");
+      expect(texts()[1]).toContain("Reply 4");
+      expect(within(replies).getAllByTestId("comment").every((c) => c.dataset.reply)).toBe(true); // unframed reply rows
+
+      await user.click(within(replies).getByRole("button", { name: /Show 2 more replies/ }));
+      expect(texts()).toHaveLength(4);
+      expect(texts()[0]).toContain("First reply");
+      expect(within(replies).queryByTestId("show-more-replies")).not.toBeInTheDocument();
+    } finally {
+      threadPage.comments = saved;
+    }
   });
 
   it("Given a reply whose root is not loaded, then it shows on its own marked as a reply", async () => {

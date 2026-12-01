@@ -23,6 +23,7 @@ import { TimeTrackingBar, WorklogHistory } from "./TimeTracking";
 import { API, CACHE_DETAIL, CACHE_STATIC } from "../../lib/api";
 import { offlineFetch } from "../../lib/offline";
 import type { AdfNode, IssueDetail, JiraPriority } from "../../types";
+import { RelativeTime } from "../../components/ui/RelativeTime";
 
 /* ── Issue Detail Panel ── */
 
@@ -160,15 +161,6 @@ export function IssueDetailPanel({
       </div>
     );
   }
-
-  const formatDateTime = (d: string | null) => {
-    if (!d) return "—";
-    try {
-      return new Date(d).toLocaleString();
-    } catch {
-      return d;
-    }
-  };
 
   // Only rare text formatting (colour, sub/superscript) can't round-trip through the editor.
   const descriptionEditable = adfIsEditable(issue.descriptionAdf);
@@ -396,13 +388,13 @@ export function IssueDetailPanel({
             {/* Created */}
             <div>
               <label className="block text-xs text-zinc-500 mb-1">Created</label>
-              <span className="text-zinc-400 text-xs">{formatDateTime(issue.created)}</span>
+              <span className="text-zinc-400 text-xs">{issue.created ? <RelativeTime iso={issue.created} /> : "—"}</span>
             </div>
 
             {/* Updated */}
             <div>
               <label className="block text-xs text-zinc-500 mb-1">Updated</label>
-              <span className="text-zinc-400 text-xs">{formatDateTime(issue.updated)}</span>
+              <span className="text-zinc-400 text-xs">{issue.updated ? <RelativeTime iso={issue.updated} /> : "—"}</span>
             </div>
           </div>
 

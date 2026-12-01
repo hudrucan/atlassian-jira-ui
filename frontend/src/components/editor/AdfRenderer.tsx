@@ -6,6 +6,23 @@ import { LinkRouterContext, cardLabel, internalLinkClick, internalTarget } from 
 import { safeHref } from "../../lib/format";
 import type { AdfNode, Attachment } from "../../types";
 
+/** The signed-in account: mentions of it stand out, like Jira's own. */
+export const MyAccountContext = createContext<string | null>(null);
+
+function Mention({ id, text }: { id?: string; text?: string }) {
+  const me = useContext(MyAccountContext);
+  const self = !!me && id === me;
+  return (
+    <span
+      className={self ? "rounded bg-blue-600 px-1 text-white" : "rounded bg-blue-500/15 px-1 text-blue-700 dark:text-blue-300"}
+      data-testid="adf-mention"
+      data-self={self || undefined}
+    >
+      {text || "@unknown"}
+    </span>
+  );
+}
+
 /** Attachments of the issue being viewed — lets ADF `media` nodes resolve to real files. */
 export const AttachmentsContext = createContext<Attachment[]>([]);
 
@@ -52,7 +69,7 @@ export function AdfRenderer({ node }: { node: AdfNode }) {
 
   switch (node.type) {
     case "mention":
-      return <span className="rounded bg-blue-500/15 px-1 text-blue-700 dark:text-blue-300" data-testid="adf-mention">{(attrs.text as string) || "@unknown"}</span>;
+      return <Mention id={attrs.id as string | undefined} text={attrs.text as string | undefined} />;
     case "emoji":
       return <span>{(attrs.text as string) || (attrs.shortName as string) || ""}</span>;
     case "inlineCard":

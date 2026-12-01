@@ -9,6 +9,7 @@ import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
 import { API, CACHE_DETAIL, sendJson } from "../../lib/api";
 import { useJiraHost } from "../../lib/jira";
 import type { AdfNode, CommentPage, IssueComment } from "../../types";
+import { RelativeTime } from "../../components/ui/RelativeTime";
 
 /* ── Comments ── */
 
@@ -48,6 +49,7 @@ export function CommentCard({
   onDelete,
   onReply,
   highlighted = false,
+  reply = false,
 }: {
   comment: IssueComment;
   issueKey: string;
@@ -62,22 +64,32 @@ export function CommentCard({
   onDelete: () => void;
   onReply: () => void;
   highlighted?: boolean;
+  /** A reply in a thread: no frame, avatar in its own column (the thread line leads to it). */
+  reply?: boolean;
 }) {
   const editable = adfIsEditable(c.bodyAdf);
   const edited = !!c.updated && !!c.created && c.updated !== c.created;
   const action = "text-zinc-500 hover:text-zinc-200 cursor-pointer";
 
+  const frame = reply
+    ? `flex gap-2.5 rounded-lg p-1.5 ${highlighted ? "bg-blue-500/10 ring-2 ring-blue-500/30" : ""}`
+    : `rounded-lg border bg-zinc-900/50 p-3 ${highlighted ? "border-blue-500 ring-2 ring-blue-500/30" : "border-zinc-800"}`;
+
   return (
     <div
       id={`comment-${c.id}`}
-      className={`scroll-mt-4 rounded-lg border bg-zinc-900/50 p-3 transition-colors duration-700 ${highlighted ? "border-blue-500 ring-2 ring-blue-500/30" : "border-zinc-800"}`}
+      className={`scroll-mt-4 transition-colors duration-700 ${frame}`}
       data-testid="comment"
       data-highlighted={highlighted || undefined}
+      data-reply={reply || undefined}
     >
+      {reply && <Avatar user={c.author} className="hidden h-6 w-6 sm:flex" />}
+      <div className={reply ? "min-w-0 flex-1" : undefined}>
       <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
-        {c.author?.avatarUrl && <img src={c.author.avatarUrl} alt="" className="h-5 w-5 rounded-full" />}
+        {/* Phones: replies keep the avatar in the header too, so the thread doesn't eat the width. */}
+        {c.author?.avatarUrl && <img src={c.author.avatarUrl} alt="" className={`h-5 w-5 rounded-full ${reply ? "sm:hidden" : ""}`} />}
         <span className="font-medium text-zinc-200">{c.author?.displayName || "Unknown"}</span>
-        <span className="text-zinc-500" title={c.created || ""}>{c.created ? new Date(c.created).toLocaleString() : ""}</span>
+        <RelativeTime iso={c.created} className="text-zinc-500" />
         {edited && <span className="text-zinc-600" title={`Edited ${new Date(c.updated!).toLocaleString()}`}>(edited)</span>}
         {orphanReply && <span className="text-zinc-600" title="The comment it replies to is further down — load older comments">↳ reply</span>}
         {c.visibility?.value && <span className="rounded bg-amber-500/15 px-1.5 text-amber-300" title="Restricted visibility"><Icon name="lock" className="inline h-3 w-3 -mt-0.5" /> {c.visibility.value}</span>}
@@ -115,7 +127,31 @@ export function CommentCard({
       ) : c.bodyAdf ? (
         <div className="text-sm"><AdfRenderer node={c.bodyAdf} /></div>
       ) : null}
+      </div>
     </div>
+  );
+}
+
+function Avatar({ user, className }: { user: IssueComment["author"]; className: string }) {
+  if (user?.avatarUrl) return <img src={user.avatarUrl} alt="" className={`${className} shrink-0 rounded-full`} />;
+  return (
+    <span className={`${className} flex shrink-0 items-center justify-center rounded-full bg-zinc-700 text-[10px] font-medium text-zinc-200`} aria-hidden="true">
+      {(user?.displayName || "?").slice(0, 1).toUpperCase()}
+    </span>
+  );
+}
+
+/** Replies shown under a thread before "Show N more replies" (the newest ones, like Jira). */
+export const VISIBLE_REPLIES = 2;
+
+/** One row hanging off the thread line: a curve into it, and the line continuing unless it's the last. */
+function ThreadRow({ last, children, testId }: { last: boolean; children: React.ReactNode; testId?: string }) {
+  return (
+    <li className={`relative pl-4 sm:pl-6 ${last ? "" : "pb-2"}`} data-testid={testId}>
+      {!last && <span className="absolute left-0 top-0 bottom-0 border-l-2 border-zinc-800" aria-hidden="true" />}
+      <span className="absolute left-0 top-0 h-[18px] w-3 rounded-bl-xl border-b-2 border-l-2 border-zinc-800 sm:w-5" aria-hidden="true" />
+      {children}
+    </li>
   );
 }
 
@@ -128,6 +164,8 @@ export function CommentsSection({ issueKey, commentCount, focusComment }: { issu
   // threadId = root shown on screen; parentId = what Jira gets (always the thread root).
   const [replyTo, setReplyTo] = useState<{ threadId: string; parentId: string; initial: AdfNode | null } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // Threads whose older replies were expanded.
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
   const me = useMyself();
 
@@ -233,7 +271,7 @@ export function CommentsSection({ issueKey, commentCount, focusComment }: { issu
     });
   };
 
-  const renderCard = (c: IssueComment, threadId: string, orphanReply = false) => (
+  const renderCard = (c: IssueComment, threadId: string, orphanReply = false, reply = false) => (
     <CommentCard
       key={c.id}
       comment={c}
@@ -249,6 +287,7 @@ export function CommentsSection({ issueKey, commentCount, focusComment }: { issu
       onDelete={() => setConfirmDeleteId(c.id)}
       onReply={() => startReply(threadId, c)}
       highlighted={highlightId === c.id}
+      reply={reply}
     />
   );
 
@@ -298,14 +337,34 @@ export function CommentsSection({ issueKey, commentCount, focusComment }: { issu
         {roots.map((root) => {
           const replies = repliesByRoot.get(root.id) ?? [];
           const replying = replyTo?.threadId === root.id;
+          // Older replies fold away, unless asked for or a notification points into them.
+          const hiddenCount = Math.max(0, replies.length - VISIBLE_REPLIES);
+          const showAll = expanded.has(root.id) || (!!focusComment && replies.slice(0, hiddenCount).some((r) => r.id === focusComment.id));
+          const shown = showAll ? replies : replies.slice(hiddenCount);
+          const rows = shown.length + (replying ? 1 : 0);
           return (
             <li key={root.id} data-testid="comment-thread">
               {renderCard(root, root.id, !!root.parentId)}
               {(replies.length > 0 || replying) && (
-                <ul className="mt-2 ml-4 sm:ml-8 space-y-2 border-l-2 border-zinc-800 pl-3" data-testid="comment-replies">
-                  {replies.map((r) => renderCard(r, root.id))}
+                <ul className="ml-3 mt-2 sm:ml-[22px]" data-testid="comment-replies">
+                  {!showAll && hiddenCount > 0 && (
+                    <li className="relative pl-4 pb-2 sm:pl-6">
+                      <span className="absolute left-0 top-0 bottom-0 border-l-2 border-zinc-800" aria-hidden="true" />
+                      <button
+                        onClick={() => setExpanded((prev) => new Set(prev).add(root.id))}
+                        className="inline-flex items-center gap-1 py-1 text-xs text-zinc-400 hover:text-zinc-200 cursor-pointer"
+                        data-testid="show-more-replies"
+                      >
+                        Show {hiddenCount} more {hiddenCount === 1 ? "reply" : "replies"}
+                        <Icon name="chevron-down" className="h-3.5 w-3.5" />
+                      </button>
+                    </li>
+                  )}
+                  {shown.map((r, i) => (
+                    <ThreadRow key={r.id} last={i === rows - 1}>{renderCard(r, root.id, false, true)}</ThreadRow>
+                  ))}
                   {replying && (
-                    <li data-testid="reply-composer">
+                    <ThreadRow last testId="reply-composer">
                       <RichTextEditor
                         key={`${replyTo.parentId}-${replyTo.initial ? "m" : "e"}`}
                         initialAdf={replyTo.initial}
@@ -317,7 +376,7 @@ export function CommentsSection({ issueKey, commentCount, focusComment }: { issu
                         onSave={(adf) => { if (!adfIsBlank(adf)) addMutation.mutate({ adf, parentId: replyTo.parentId }); }}
                         onCancel={() => { setReplyTo(null); addMutation.reset(); }}
                       />
-                    </li>
+                    </ThreadRow>
                   )}
                 </ul>
               )}

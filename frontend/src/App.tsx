@@ -23,6 +23,8 @@ import { SettingsPage } from "./features/settings/SettingsPage";
 import { API, APP_VERSION, CACHE_STATIC } from "./lib/api";
 import { useTheme } from "./lib/hooks";
 import { JiraHostContext } from "./lib/jira";
+import { useMyself } from "./lib/users";
+import { MyAccountContext } from "./components/editor/AdfRenderer";
 import { useOfflineQueue } from "./lib/offline";
 import { PULL_THRESHOLD, usePullToRefresh, useRefreshAll } from "./lib/refresh";
 import { PullIndicator, TopProgress } from "./components/ui/Progress";
@@ -161,6 +163,8 @@ export default function App() {
     refetchInterval: (query) => (query.state.status === "error" ? 3000 : false),
   });
   const jiraHost = jiraSettings?.jira_host?.replace(/\/$/, "") || "";
+  // Mentions of me stand out in issue and Confluence text (shared, cached "myself" query).
+  const me = useMyself();
   const configured = !!jiraSettings?.configured;
   const needsSetup = jiraSettings !== undefined && !configured;
 
@@ -233,6 +237,7 @@ export default function App() {
 
   return (
     <JiraHostContext.Provider value={jiraHost}>
+    <MyAccountContext.Provider value={me?.accountId ?? null}>
     <LinkRouterContext.Provider value={openInternal}>
     <div className="flex h-screen flex-col">
       {/* Offline indicator banner */}
@@ -436,6 +441,7 @@ export default function App() {
       )}
     </div>
     </LinkRouterContext.Provider>
+    </MyAccountContext.Provider>
     </JiraHostContext.Provider>
   );
 }

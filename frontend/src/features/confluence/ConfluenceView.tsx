@@ -17,6 +17,7 @@ import type {
   ConfluenceTreePage,
 } from "../../types";
 import { AttachmentViewer } from "../issue/AttachmentViewer";
+import { RelativeTime } from "../../components/ui/RelativeTime";
 
 /* ── Confluence (read-only) ──
  * Left: recently viewed pages, or search results while a query is typed; older results load as
@@ -408,7 +409,7 @@ function PageReader({
           <p className="mb-6 flex items-center gap-1.5 text-xs text-zinc-500">
             {page.version.author?.avatarUrl && <img src={page.version.author.avatarUrl} alt="" className="h-4 w-4 rounded-full" />}
             {page.version.author ? `Updated by ${page.version.author.displayName}` : "Updated"}
-            {edited ? ` · ${new Date(edited).toLocaleString()}` : ""}
+            {edited ? <> · <RelativeTime iso={page.version.createdAt} /></> : ""}
             {page.version.number ? ` · v${page.version.number}` : ""}
           </p>
           {page.adf ? <AdfRenderer node={page.adf} /> : <p className="text-sm italic text-zinc-600">This page is empty.</p>}
@@ -517,7 +518,7 @@ function CommentCard({ comment: c, resolved, highlighted = false }: { comment: C
       <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
         {c.author?.avatarUrl && <img src={c.author.avatarUrl} alt="" className="h-5 w-5 rounded-full" />}
         <span className="font-medium text-zinc-200">{c.author?.displayName || "Unknown"}</span>
-        {c.created && <span className="text-zinc-500" title={c.created}>{new Date(c.created).toLocaleString()}</span>}
+        <RelativeTime iso={c.created} className="text-zinc-500" />
         {resolved && <span className="rounded bg-green-500/15 px-1.5 text-green-400">Resolved</span>}
       </div>
       {c.adf ? <AdfRenderer node={c.adf} /> : <p className="text-sm italic text-zinc-600">(empty)</p>}

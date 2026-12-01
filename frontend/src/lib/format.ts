@@ -25,3 +25,17 @@ export function timeAgo(epochMs: number, now = Date.now()): string {
   if (s < 7 * 86400) return `${Math.floor(s / 86400)}d`;
   return new Date(epochMs).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
+
+/** Jira-style relative time: "just now", "5 minutes ago", "yesterday", "3 days ago"; a date after a week. */
+export function relativeTime(epochMs: number, now = Date.now()): string {
+  const s = Math.max(0, Math.round((now - epochMs) / 1000));
+  const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"} ago`;
+  if (s < 60) return "just now";
+  if (s < 3600) return plural(Math.floor(s / 60), "minute");
+  if (s < 86400) return plural(Math.floor(s / 3600), "hour");
+  const days = Math.floor(s / 86400);
+  if (days === 1) return "yesterday";
+  if (days < 7) return plural(days, "day");
+  const d = new Date(epochMs);
+  return d.toLocaleDateString(undefined, { month: "short", day: "numeric", ...(d.getFullYear() !== new Date(now).getFullYear() && { year: "numeric" }) });
+}
