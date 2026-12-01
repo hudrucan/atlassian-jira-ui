@@ -4,6 +4,7 @@ from fastapi import APIRouter, Path, Query, Request
 from pydantic import BaseModel
 from slowapi import Limiter
 from slowapi.util import get_remote_address
+from .. import ttl_cache
 from ..deps import authed_jira_request
 from ..config import get_settings
 
@@ -20,12 +21,16 @@ class CreateProjectRequest(BaseModel):
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
 
+PROJECTS_TTL = 600
+
 
 @router.get("")
 async def list_projects(request: Request):
     """List all accessible projects."""
-    # No expand=description: the UI never shows it, and it is most of the payload.
-    data = await authed_jira_request(request, "GET", "/project")
+    # No expand=description: the UI never shows it. Cached: ~1s from Jira and rarely changes.
+    data = await ttl_cache.cached(
+        "projects", PROJECTS_TTL, lambda: authed_jira_request(request, "GET", "/project")
+    )
     return [
         {
             "id": p["id"],
@@ -51,6 +56,7 @@ async def create_project(request: Request, body: CreateProjectRequest):
     if body.lead_account_id:
         payload["leadAccountId"] = body.lead_account_id
     result = await authed_jira_request(request, "POST", "/project", json=payload)
+    ttl_cache.invalidate("projects")
     return {"status": "created", "project": result}
 
 

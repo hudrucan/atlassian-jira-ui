@@ -1,13 +1,18 @@
 """Board & Sprint endpoints (Jira Agile API)."""
 
+import asyncio
 import logging
 from fastapi import APIRouter, Query, Request
+from .. import ttl_cache
 from ..deps import authed_jira_request
 from .issues import _format_issue, assignee_jql, jql_str
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/boards", tags=["boards"])
+
+# A board's type, columns and filter change rarely; caching them saves two Jira calls per board load.
+BOARD_SETUP_TTL = 600
 
 
 @router.get("")
@@ -59,8 +64,16 @@ async def get_board_issues(
     Applies the board's filter + sub-filter, hides the kanban Backlog column and (like Jira's
     default) issues that reached Done more than `done_days` ago; scrum boards show open sprints.
     """
-    board = await authed_jira_request(request, "GET", f"/board/{board_id}", base="agile")
-    config = await authed_jira_request(request, "GET", f"/board/{board_id}/configuration", base="agile")
+    board, config = await asyncio.gather(
+        ttl_cache.cached(
+            f"board:{board_id}", BOARD_SETUP_TTL,
+            lambda: authed_jira_request(request, "GET", f"/board/{board_id}", base="agile"),
+        ),
+        ttl_cache.cached(
+            f"board-config:{board_id}", BOARD_SETUP_TTL,
+            lambda: authed_jira_request(request, "GET", f"/board/{board_id}/configuration", base="agile"),
+        ),
+    )
     board_type = (board or {}).get("type", "")
 
     columns = []

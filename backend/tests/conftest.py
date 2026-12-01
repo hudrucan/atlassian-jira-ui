@@ -45,3 +45,12 @@ def _clear_priority_cache():
     priorities._list_cache = None
     yield
     priorities._list_cache = None
+
+
+@pytest.fixture(autouse=True)
+def _clear_ttl_cache():
+    """Board setup and the project list are cached per process; start every test without them."""
+    from app import ttl_cache
+    ttl_cache.invalidate()
+    yield
+    ttl_cache.invalidate()
