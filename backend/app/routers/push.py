@@ -113,7 +113,8 @@ async def unsubscribe(body: Unsubscribe):
 @router.post("/test")
 async def test_push():
     """Send a test notification to every subscribed device."""
-    sent = await send_all({"title": "Taskara", "body": "Push notifications are on for this device.", "tag": "taskara-test"})
+    # `always`: show it even though Taskara is open and focused (that's where the test is sent from).
+    sent = await send_all({"title": "Taskara", "body": "Push notifications are on for this device.", "tag": "taskara-test", "always": True})
     return {"sent": sent}
 
 

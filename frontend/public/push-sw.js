@@ -15,8 +15,9 @@ self.addEventListener("push", (event) => {
     message = { title: "Taskara", body: event.data ? event.data.text() : "" };
   }
   event.waitUntil((async () => {
-    // Taskara is open and in front: the bell already shows it. (iOS requires every push to show.)
-    if (!isIOS && (await focusedClient())) return;
+    // Taskara is open and in front: the bell already shows it. (iOS requires every push to show;
+    // a test push always shows, since it is sent from Taskara itself.)
+    if (!message.always && !isIOS && (await focusedClient())) return;
     await self.registration.showNotification(message.title || "Taskara", {
       body: message.body || "",
       tag: message.tag,
