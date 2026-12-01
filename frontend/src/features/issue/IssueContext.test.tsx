@@ -87,6 +87,15 @@ describe("Feature: Agent run timeline from the bot's comments", () => {
     expect(within(card).getAllByRole("link", { name: /PR #1234/ })).toHaveLength(1);
   });
 
+  it("Given the latest step is an implementation, then it starts folded (its PRs are at the top)", async () => {
+    const user = userEvent.setup();
+    render(<AgentRunsSection comments={[implemented("i1", "2026-11-30T16:02:00.000+1000")]} />);
+    const [step] = screen.getAllByTestId("agent-run-step");
+    expect(within(step).queryByTestId("agent-run-details")).not.toBeInTheDocument();
+    await user.click(within(step).getByRole("button", { name: /Implementation complete/ }));
+    expect(within(step).getByTitle("Copy branch name")).toBeInTheDocument();
+  });
+
   it("Given no Agent run comments, then nothing is shown", () => {
     const { container } = render(<AgentRunsSection comments={[comment("x", "2026-11-30T19:00:00.000+1000", para(t("hello")))]} />);
     expect(container).toBeEmptyDOMElement();

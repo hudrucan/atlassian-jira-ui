@@ -151,11 +151,12 @@ export function AgentRunsSection({ comments }: { comments: IssueComment[] }) {
   // The PRs of the latest implementation, one click away whatever step is newest.
   const prs = timeline.find((e) => e.prs.length)?.prs ?? [];
   const shownPrs = new Set(prs.map((p) => p.href));
-  const isOpen = (ev: AgentRunEvent) => (ev === latest ? !openIds.has(`closed:${ev.id}`) : openIds.has(ev.id));
+  // Only the latest QA step starts open: implementation steps' PRs are already at the top.
+  const openByDefault = (ev: AgentRunEvent) => ev === latest && (ev.stage === "qa-passed" || ev.stage === "qa-exception");
+  const isOpen = (ev: AgentRunEvent) => openIds.has(ev.id) !== openByDefault(ev);
   const toggle = (ev: AgentRunEvent) => setOpenIds((prev) => {
     const next = new Set(prev);
-    const key = ev === latest ? `closed:${ev.id}` : ev.id;
-    if (next.has(key)) next.delete(key); else next.add(key);
+    if (next.has(ev.id)) next.delete(ev.id); else next.add(ev.id);
     return next;
   });
 
