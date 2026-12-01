@@ -77,7 +77,8 @@ set, the app only shows a "Connect to Jira" screen.
 | Task | Command |
 |---|---|
 | Open | <http://localhost:5173> |
-| Logs | `~/Library/Logs/taskara.log` |
+| Logs | `~/Library/Logs/taskara.log` (timestamped) |
+| Jira call counts | <http://localhost:5173/api/metrics> — per endpoint, last minute/hour and since start (in memory) |
 | Frontend change | `cd frontend && npm run build`, then hard-reload (⌘⇧R) |
 | Backend change | `launchctl kickstart -k gui/$(id -u)/local.taskara` |
 | Run in a terminal instead | `scripts/start-local.sh` |

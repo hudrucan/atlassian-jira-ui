@@ -15,6 +15,7 @@ from slowapi import Limiter
 from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
 
+from . import metrics
 from .config import get_settings
 from .jira_client import close_client
 from .routers import projects, issues, boards, search, priorities, labels, sprints
@@ -88,6 +89,12 @@ app.include_router(confluence.router)
 @app.get("/api/health")
 async def health():
     return {"status": "ok", "version": __version__}
+
+
+@app.get("/api/metrics")
+async def jira_metrics():
+    """Outgoing Jira/Confluence call counts since start and over the last hour (in memory)."""
+    return metrics.snapshot()
 
 
 # Must be registered last: its catch-all GET route is the SPA fallback.

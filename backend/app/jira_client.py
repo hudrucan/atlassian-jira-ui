@@ -3,8 +3,10 @@
 import asyncio
 import logging
 import re
+import time
 import httpx
 from base64 import b64encode
+from . import metrics
 from .config import get_settings
 
 logger = logging.getLogger(__name__)
@@ -18,11 +20,22 @@ def _auth_header() -> str:
     return f"Basic {token}"
 
 
+async def _mark_start(request: httpx.Request) -> None:
+    request.extensions["taskara_started"] = time.monotonic()
+
+
+async def _record(response: httpx.Response) -> None:
+    started = response.request.extensions.get("taskara_started")
+    ms = (time.monotonic() - started) * 1000 if started else 0.0
+    metrics.record(response.request.method, response.request.url.path, response.status_code, ms)
+
+
 async def get_client() -> httpx.AsyncClient:
     global _client
     if _client is None or _client.is_closed:
         _client = httpx.AsyncClient(
             timeout=30.0,
+            event_hooks={"request": [_mark_start], "response": [_record]},
             headers={
                 "Authorization": _auth_header(),
                 "Accept": "application/json",
