@@ -2,7 +2,7 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import App from "../App";
-import { createWrapper, openIssuePanel } from "../test/utils";
+import { createWrapper, fetchCalls, openIssuePanel } from "../test/utils";
 import { parseRoute, routeUrl } from "./router";
 
 const url = () => window.location.pathname + window.location.search;
@@ -13,6 +13,20 @@ async function goBack() {
     await new Promise((r) => setTimeout(r, 20));
   });
 }
+
+describe("Feature: Opening a link loads only what it names", () => {
+  it("Given the last session used another project, when /list?project=PROJ is opened, then no other project's issues are fetched", async () => {
+    localStorage.setItem("jira-ui-project", JSON.stringify("OTHER"));
+    localStorage.setItem("jira-ui-view", JSON.stringify("board"));
+    window.history.replaceState(null, "", "/list?project=PROJ");
+    render(<App />, { wrapper: createWrapper() });
+    await screen.findByText("PROJ-1");
+
+    const lists = fetchCalls().map(([u]) => String(u)).filter((u) => /\/api\/(issues\?|boards)/.test(u));
+    expect(lists.length).toBeGreaterThan(0);
+    expect(lists.every((u) => u.includes("project=PROJ"))).toBe(true);
+  });
+});
 
 describe("Feature: Browser Back/Forward navigation", () => {
   describe("Scenario: URL mirrors the route", () => {

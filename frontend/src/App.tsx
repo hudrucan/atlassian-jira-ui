@@ -27,7 +27,7 @@ import { JiraHostContext } from "./lib/jira";
 import { useOfflineQueue } from "./lib/offline";
 import { PULL_THRESHOLD, usePullToRefresh, useRefreshAll } from "./lib/refresh";
 import { isFilters, isString, usePersistentState } from "./lib/storage";
-import { useRouteSync } from "./lib/router";
+import { parseRoute, useRouteSync } from "./lib/router";
 import { LinkRouterContext, type InternalTarget } from "./lib/links";
 import { ConfluenceView } from "./features/confluence/ConfluenceView";
 import type { Filters, Issue, View } from "./types";
@@ -39,8 +39,10 @@ export default function App() {
   const [theme, toggleTheme] = useTheme();
 
   const { isOnline, queueCount, syncing, syncQueue, queueMutation, lastSyncResult, dismissSyncResult } = useOfflineQueue();
+  // Start from the URL, so the first render already fetches what it names (not the last session's).
+  const [urlRoute] = useState(() => parseRoute());
   const [view, setView] = usePersistentState<View>("jira-ui-view", "list", (v) =>
-    ["dashboard", "list", "board", "confluence", "about", "settings"].includes(v as string));
+    ["dashboard", "list", "board", "confluence", "about", "settings"].includes(v as string), urlRoute.view);
 
   // Listen for navigate-settings events from ErrorDisplay
   useEffect(() => {
@@ -57,14 +59,14 @@ export default function App() {
   }, []);
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [project, setProject] = usePersistentState("jira-ui-project", "", isString);
+  const [project, setProject] = usePersistentState("jira-ui-project", "", isString, urlRoute.project);
   // Feed the sidebar/home "Recent projects" lists.
   useEffect(() => {
     if (project) rememberRecentProject(project);
   }, [project]);
   const [filters, setFilters] = usePersistentState<Filters>("jira-ui-filters", { status: "", type: "", assignee: "" }, isFilters);
   const [issuesForFilters, setIssuesForFilters] = useState<Issue[]>([]);
-  const [selectedIssueKey, setSelectedIssueKey] = useState<string | null>(null);
+  const [selectedIssueKey, setSelectedIssueKey] = useState<string | null>(urlRoute.issue ?? null);
   // Comment to scroll to when an issue is opened from a notification (nonce re-triggers for the same id).
   const [focusComment, setFocusComment] = useState<{ id: string; nonce: number } | null>(null);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
@@ -76,7 +78,7 @@ export default function App() {
   const pull = usePullToRefresh(mainEl, refresh);
 
   // Open Confluence page (read-only view); lives in the URL like the open issue.
-  const [confluencePage, setConfluencePage] = useState<string | null>(null);
+  const [confluencePage, setConfluencePage] = useState<string | null>(urlRoute.page ?? null);
 
   // Browser Back/Forward: mirror view, project, open issue and Confluence page in the URL.
   useRouteSync({ view, project, issue: selectedIssueKey, page: confluencePage }, (r) => {

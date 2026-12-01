@@ -5,8 +5,10 @@ import type { Filters } from "../types";
  * useState that survives a page refresh (this browser only). Values that fail `isValid` — corrupt,
  * or written by an older version — are ignored, and blocked storage just means no persistence.
  */
-export function usePersistentState<T>(key: string, initial: T, isValid: (v: unknown) => boolean): [T, React.Dispatch<React.SetStateAction<T>>] {
+/** `override` (e.g. from the URL) wins over the stored value on first render. */
+export function usePersistentState<T>(key: string, initial: T, isValid: (v: unknown) => boolean, override?: T): [T, React.Dispatch<React.SetStateAction<T>>] {
   const [value, setValue] = useState<T>(() => {
+    if (override !== undefined) return override;
     try {
       const raw = localStorage.getItem(key);
       if (raw !== null) {
