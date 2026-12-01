@@ -73,7 +73,7 @@ export function DraggableCard({
           <span className="truncate text-xs text-zinc-500">{issue.type?.name}</span>
         </div>
         {/* Like Jira's board: priority sits just left of the assignee. */}
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-3">
           <PriorityIcon priority={issue.priority?.name} />
           {issue.assignee ? (
             issue.assignee.avatarUrl ? (
