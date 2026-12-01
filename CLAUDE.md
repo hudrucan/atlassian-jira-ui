@@ -9,7 +9,9 @@ See README.md for setup and day-to-day commands.
 - `backend/` — FastAPI (Python 3.13, `.venv` via uv). `app/main.py` registers routers and, last,
   mounts the built SPA (`app/spa.py`). Jira calls go through `app/deps.py` (`authed_jira_request`,
   `authed_jira_stream`, `require_credentials`) → `app/jira_client.py`. Every outgoing call is counted
-  (`app/metrics.py`, `GET /api/metrics`) — check it after changes that add requests or polling. Auth is the API token from
+  (`app/metrics.py`, `GET /api/metrics`) — check it after changes that add requests or polling.
+  `app/notify_watch.py` is the only background Jira poller (runs while a notification stream is open);
+  local state that must survive restarts goes through `app/state_store.py` (`backend/.state/`, gitignored). Auth is the API token from
   `backend/.env` only — no OAuth, sessions or login (removed from upstream; don't reintroduce).
 - `frontend/` — React 19 + Vite + Tailwind 4 + TanStack Query + TipTap. Built to `frontend/dist`,
   served by the backend on :5173. `src/App.tsx` is only the shell; code lives in `src/types.ts`,

@@ -1,0 +1,127 @@
+"""Background watcher: notices new Jira activity on my issues and tells open tabs at once.
+
+Runs only while someone listens (an open tab's stream). Each tick is one light Jira search for the
+most recently updated issue involving me; only when that moves does it build the events (the same
+code as the bell's feed) and broadcast the new ones. Outside working hours it ticks less often.
+"""
+
+import asyncio
+import logging
+import time
+from datetime import datetime, timedelta, timezone
+
+from . import notify_hub
+from .deps import authed_jira_request
+from .routers import notifications
+
+logger = logging.getLogger(__name__)
+
+TICK_SECONDS = 30
+QUIET_TICK_SECONDS = 300
+WORK_HOURS = range(8, 20)  # local time, Monday–Friday
+MAX_SEEN = 2000
+MAX_BACKOFF_SECONDS = 600
+
+
+def tick_seconds(now: datetime | None = None) -> int:
+    now = now or datetime.now()
+    working = now.weekday() < 5 and now.hour in WORK_HOURS
+    return TICK_SECONDS if working else QUIET_TICK_SECONDS
+
+
+class Watcher:
+    def __init__(self) -> None:
+        self.last_updated: str | None = None  # newest `updated` seen on issues involving me
+        self.checked_at: datetime | None = None
+        self.seen: dict[str, float] = {}  # event id -> when first seen
+        self.failures = 0
+
+    async def _newest_update(self) -> str | None:
+        data = await authed_jira_request(
+            None,  # type: ignore[arg-type]
+            "GET",
+            "/search/jql",
+            params={
+                "jql": f"{notifications.INVOLVING_ME} AND updated >= -1d ORDER BY updated DESC",
+                "maxResults": 1,
+                "fields": "updated",
+            },
+        )
+        issues = (data or {}).get("issues") or []
+        return ((issues[0].get("fields") or {}).get("updated")) if issues else None
+
+    def _remember(self, ids: list[str]) -> None:
+        now = time.monotonic()
+        for i in ids:
+            self.seen.setdefault(i, now)
+        if len(self.seen) > MAX_SEEN:
+            for i, _ in sorted(self.seen.items(), key=lambda kv: kv[1])[: len(self.seen) - MAX_SEEN]:
+                del self.seen[i]
+
+    async def check(self) -> list[dict]:
+        """One tick. Returns the new events (also broadcast); [] when nothing changed."""
+        now = datetime.now(timezone.utc)
+        newest = await self._newest_update()
+        first = self.checked_at is None
+        changed = newest is not None and newest != self.last_updated
+        since = (self.checked_at or now) - timedelta(minutes=2)  # overlap: Jira's index lags a little
+        self.checked_at, self.last_updated = now, newest
+        if first or not changed:
+            if first:
+                # Baseline: what already exists is not "new".
+                _, events = await self._events(now - timedelta(minutes=3), now)
+                self._remember([e["id"] for e in events])
+            return []
+
+        _, events = await self._events(since, now)
+        fresh = [e for e in events if e["id"] not in self.seen]
+        self._remember([e["id"] for e in events])
+        # The bell's newest page is stale now, whether or not the change produced events for me.
+        notifications.invalidate_newest_page()
+        if fresh:
+            notify_hub.broadcast("notifications", {"events": fresh})
+        return fresh
+
+    async def _events(self, start: datetime, now: datetime) -> tuple[datetime, list[dict]]:
+        me = await notifications._account_id(None)  # type: ignore[arg-type]
+        return await notifications._window_events(None, me, start, now + timedelta(minutes=1), 50)  # type: ignore[arg-type]
+
+    async def run(self) -> None:
+        while True:
+            if notify_hub.listener_count() == 0:
+                notify_hub.listener_added.clear()
+                self.checked_at = None  # re-baseline after an idle period
+                await notify_hub.listener_added.wait()
+                continue
+            try:
+                await self.check()
+                self.failures = 0
+                delay = tick_seconds()
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:  # Jira down, token revoked, network: back off, keep running
+                self.failures += 1
+                delay = min(MAX_BACKOFF_SECONDS, tick_seconds() * 2 ** self.failures)
+                logger.warning("Notification watcher check failed (%s); retrying in %ss", e, delay)
+            await asyncio.sleep(delay)
+
+
+watcher = Watcher()
+_task: asyncio.Task | None = None
+
+
+def start() -> None:
+    global _task
+    if _task is None or _task.done():
+        _task = asyncio.create_task(watcher.run(), name="notification-watcher")
+
+
+async def stop() -> None:
+    global _task
+    if _task:
+        _task.cancel()
+        try:
+            await _task
+        except asyncio.CancelledError:
+            pass
+        _task = None

@@ -6,10 +6,11 @@ import { timeAgo } from "../../lib/format";
 import { usePersistentState } from "../../lib/storage";
 import type { NotificationEvent, NotificationPage } from "../../types";
 import { isRead, useReadState } from "./readState";
+import { useNotificationStream } from "./stream";
 
 /* ── Notifications bell ──
  * Feed: /api/notifications (Jira activity on issues involving me), paged by time window: the
- * newest page (polled) covers roughly the last two days; older pages are fetched only when the
+ * newest page (refreshed when the live stream says so, polled while it is down) covers roughly the last two days; older pages are fetched only when the
  * list is scrolled to them. Unread counts come from what is loaded. Read state is shared by all
  * devices through the backend (see readState.ts).
  */
@@ -67,6 +68,8 @@ export function NotificationBell({ onOpen }: { onOpen: (issueKey: string, commen
   const [tab, setTab] = usePersistentState<"direct" | "all">("jira-ui-notifications-tab", "direct", (v) => v === "direct" || v === "all");
   const [unreadOnly, setUnreadOnly] = usePersistentState("jira-ui-notifications-unread-only", false, (v) => typeof v === "boolean");
   const { read, markRead, markAllRead: markAllReadBefore } = useReadState();
+  // Live updates from the backend; poll only while the stream is down.
+  const live = useNotificationStream();
   const rootRef = useRef<HTMLDivElement>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
 
@@ -81,7 +84,7 @@ export function NotificationBell({ onOpen }: { onOpen: (issueKey: string, commen
     initialPageParam: "",
     getNextPageParam: (last) => last.nextCursor || undefined,
     staleTime: POLL_MS / 2,
-    refetchInterval: POLL_MS,
+    refetchInterval: live ? false : POLL_MS,
   });
 
   const pages = query.data?.pages ?? [];

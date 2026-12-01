@@ -37,4 +37,6 @@ if [ -z "${SSL_CERT_FILE:-}" ] && command -v security >/dev/null 2>&1; then
 fi
 
 cd "$BACKEND"   # config reads .env from the working directory
-exec .venv/bin/uvicorn app.main:app --host "$HOST" --port "$PORT" --log-config log-config.json
+# Open notification streams (SSE) never finish on their own: don't let them hold up a restart.
+exec .venv/bin/uvicorn app.main:app --host "$HOST" --port "$PORT" --log-config log-config.json \
+  --timeout-graceful-shutdown 3

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import App from "../../App";
@@ -180,4 +180,61 @@ describe("Feature: Notifications bell", () => {
       expect(within(panel).getByTestId("notifications-end")).toHaveTextContent(/everything from the last 14 days/);
     });
   });
+});
+
+describe("Feature: Live notifications (stream)", () => {
+  class FakeEventSource {
+    static last: FakeEventSource | null = null;
+    listeners: Record<string, ((e: MessageEvent) => void)[]> = {};
+    onerror: (() => void) | null = null;
+    constructor(public url: string) { FakeEventSource.last = this; }
+    addEventListener(type: string, fn: (e: MessageEvent) => void) { (this.listeners[type] ??= []).push(fn); }
+    close() {}
+    emit(type: string, data: unknown = {}) {
+      act(() => (this.listeners[type] ?? []).forEach((fn) => fn({ data: JSON.stringify(data) } as MessageEvent)));
+    }
+  }
+
+  function withStream(run: (es: () => FakeEventSource) => Promise<void>) {
+    return async () => {
+      const original = globalThis.EventSource;
+      globalThis.EventSource = FakeEventSource as unknown as typeof EventSource;
+      try {
+        await run(() => FakeEventSource.last!);
+      } finally {
+        globalThis.EventSource = original;
+      }
+    };
+  }
+
+  const feedCalls = () => fetchCalls().filter(([u]) => /\/api\/notifications\?/.test(String(u))).length;
+
+  it("Given the bell is open in a tab, then it listens to the notification stream", withStream(async (es) => {
+    render(<App />, { wrapper: createWrapper() });
+    await screen.findByText("PROJ-1");
+    expect(es().url).toBe("/api/notifications/stream");
+  }));
+
+  it("Given the stream reports new activity, then the feed is fetched again at once", withStream(async (es) => {
+    mockNotifications([OLDER]);
+    render(<App />, { wrapper: createWrapper() });
+    await screen.findByText("PROJ-1");
+    await waitFor(() => expect(feedCalls()).toBe(1));
+    es().emit("ready");
+    expect(feedCalls()).toBe(1); // first connect: nothing to catch up on
+
+    mockNotifications([MENTION, OLDER]);
+    es().emit("notifications", { events: [MENTION] });
+    // The badge can only reach 2 by fetching the feed again.
+    await waitFor(() => expect(screen.getByTestId("notifications-badge")).toHaveTextContent("2"));
+  }));
+
+  it("Given another device marks everything read, then this tab's badge clears without refetching", withStream(async (es) => {
+    mockNotifications([MENTION]);
+    render(<App />, { wrapper: createWrapper() });
+    expect(await screen.findByTestId("notifications-badge")).toBeInTheDocument();
+
+    es().emit("read", { before: Date.now(), ids: [] });
+    await waitFor(() => expect(screen.queryByTestId("notifications-badge")).not.toBeInTheDocument());
+  }));
 });

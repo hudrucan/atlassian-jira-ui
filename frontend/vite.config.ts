@@ -51,7 +51,11 @@ export default defineConfig({
         runtimeCaching: [
           {
             // Attachment bytes can be large and are not needed offline — keep them out of the cache.
-            urlPattern: ({ url }) => url.pathname.startsWith("/api/") && !url.pathname.startsWith("/api/attachments/"),
+            // The notification stream (SSE) must never go through the cache: it is a long-lived connection.
+            urlPattern: ({ url }) =>
+              url.pathname.startsWith("/api/") &&
+              !url.pathname.startsWith("/api/attachments/") &&
+              url.pathname !== "/api/notifications/stream",
             handler: "NetworkFirst",
             options: {
               cacheName: "api-cache",

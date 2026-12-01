@@ -15,7 +15,7 @@ from slowapi import Limiter
 from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
 
-from . import metrics
+from . import metrics, notify_watch
 from .config import get_settings
 from .jira_client import close_client
 from .routers import projects, issues, boards, search, priorities, labels, sprints
@@ -27,7 +27,9 @@ from .version import __version__
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    notify_watch.start()
     yield
+    await notify_watch.stop()
     await close_client()
 
 

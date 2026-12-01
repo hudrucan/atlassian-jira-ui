@@ -12,15 +12,17 @@ assignments to them, and comments/new issues on issues assigned to them.
 """
 
 import asyncio
+import json
 import logging
 import time
 from datetime import datetime, timedelta, timezone
 
 import httpx
 from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from .. import state_store
+from .. import notify_hub, state_store
 from ..deps import authed_jira_request
 from .issues import _format_user
 
@@ -259,6 +261,12 @@ _me: dict[str, str] = {}
 _cache: dict[tuple[str, int, int], tuple[float, dict]] = {}
 
 
+def invalidate_newest_page() -> None:
+    """Drop cached newest pages so the next bell fetch sees what the watcher just noticed."""
+    for key in [k for k in _cache if k[0] == ""]:
+        del _cache[key]
+
+
 async def _account_id(request: Request) -> str:
     if "id" not in _me:
         try:
@@ -367,6 +375,7 @@ async def mark_read(body: MarkRead):
     if new:
         state["ids"] = (new + state["ids"])[:MAX_READ_IDS]
         state_store.save(READ_STATE, state)
+        notify_hub.broadcast("read", state)
     return state
 
 
@@ -378,4 +387,41 @@ async def mark_all_read(body: MarkAllRead):
     if before > state["before"]:
         state = {"before": before, "ids": state["ids"]}
         state_store.save(READ_STATE, state)
+        notify_hub.broadcast("read", state)
     return state
+
+
+# ── Live stream (SSE) ───────────────────────────────────────────────────────
+
+HEARTBEAT_SECONDS = 25
+
+
+def _sse(kind: str, data) -> str:
+    return f"event: {kind}\ndata: {json.dumps(data, separators=(',', ':'))}\n\n"
+
+
+@router.get("/stream")
+async def stream(request: Request):
+    """Server-sent events for open tabs: `notifications` (new activity, from the background
+    watcher) and `read` (read state changed on any device). While a tab listens, it needn't poll."""
+    queue = notify_hub.subscribe()
+
+    async def events():
+        try:
+            yield "retry: 5000\n" + _sse("ready", {})
+            while True:
+                try:
+                    kind, data = await asyncio.wait_for(queue.get(), timeout=HEARTBEAT_SECONDS)
+                    yield _sse(kind, data)
+                except asyncio.TimeoutError:
+                    yield ": keep-alive\n\n"
+                if await request.is_disconnected():
+                    break
+        finally:
+            notify_hub.unsubscribe(queue)
+
+    return StreamingResponse(
+        events(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+    )
