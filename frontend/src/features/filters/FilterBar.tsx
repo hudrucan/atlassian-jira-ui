@@ -6,6 +6,10 @@ import type { Filters, Issue } from "../../types";
 
 /* ── End SearchableSelect ────────────────────────────────────────── */
 
+const PANEL_MAX = 256;
+const PANEL_MIN = 176;
+const GUTTER = 16;
+
 export function FilterBar({
   filters,
   onChange,
@@ -33,6 +37,18 @@ export function FilterBar({
   // Phones: type/status/assignee live in a "Filters" popover; the project picker stays separate.
   const [popoverOpen, setPopoverOpen] = useState(false);
   const popoverRef = useRef<HTMLDivElement>(null);
+  // Panel sits under the button, left-aligned with it, using the room to its right; on very
+  // narrow screens it shifts left only as far as needed to stay on screen.
+  const [panel, setPanel] = useState({ width: PANEL_MAX, shift: 0 });
+  const togglePopover = () => {
+    if (!popoverOpen && popoverRef.current) {
+      const left = popoverRef.current.getBoundingClientRect().left;
+      const room = window.innerWidth - GUTTER - left;
+      const width = Math.max(PANEL_MIN, Math.min(PANEL_MAX, room));
+      setPanel({ width, shift: Math.min(0, room - width) });
+    }
+    setPopoverOpen((o) => !o);
+  };
   useEffect(() => {
     if (!popoverOpen) return;
     const close = (e: MouseEvent) => {
@@ -82,7 +98,7 @@ export function FilterBar({
       <div className="relative shrink-0 sm:hidden" ref={popoverRef}>
         <button
           type="button"
-          onClick={() => setPopoverOpen((o) => !o)}
+          onClick={togglePopover}
           className={`inline-flex h-[34px] items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 text-sm transition-colors cursor-pointer ${activeCount ? "border-blue-600 bg-blue-600/10 text-blue-300" : "border-zinc-700 bg-zinc-900 text-zinc-300"}`}
           aria-label="Filters"
           aria-expanded={popoverOpen}
@@ -94,8 +110,11 @@ export function FilterBar({
           {activeCount > 0 && <span className="rounded-full bg-blue-600 px-1.5 text-[10px] leading-4 text-white">{activeCount}</span>}
         </button>
         {popoverOpen && (
-          // fixed + right inset: a compact panel that never runs off a narrow screen; top stays under the button
-          <div className="fixed right-4 z-50 mt-1 flex w-64 max-w-[calc(100vw-2rem)] flex-col gap-2 rounded-md border border-zinc-700 bg-zinc-900 p-2 shadow-xl" data-testid="filters-popover">
+          <div
+            className="absolute left-0 top-full z-50 mt-1 flex flex-col gap-2 rounded-md border border-zinc-700 bg-zinc-900 p-2 shadow-xl"
+            style={{ width: panel.width, transform: `translateX(${panel.shift}px)` }}
+            data-testid="filters-popover"
+          >
             {selects("w-full", false)}
           </div>
         )}
