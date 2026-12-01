@@ -11,7 +11,8 @@ import { ErrorDisplay, LoadingSpinner } from "../../components/ui/Feedback";
 import { OpenInJira } from "../../components/ui/OpenInJira";
 import { SearchableSelect } from "../../components/ui/SearchableSelect";
 import { IssueTypeIcon, PriorityIcon, StatusBadge, statusColor } from "../../components/ui/StatusBadge";
-import { AgentRunChip, DueChip, PeopleStack, SinceChip, agentRunFromComments, useIssueActivity } from "./IssueContext";
+import { DueChip, PeopleStack, SinceChip, useIssueActivity } from "./IssueContext";
+import { AgentRunsSection } from "./AgentRunsSection";
 import { useIssueComments } from "./Comments";
 import { AttachmentList } from "./Attachments";
 import { AttachmentViewer } from "./AttachmentViewer";
@@ -119,10 +120,7 @@ export function IssueDetailPanel({
   // opened from there), and the Agent run step with its run and PRs from the bot's comments.
   const activity = useIssueActivity(issue?.id);
   const commentPages = useIssueComments(issueKey);
-  const agentRun = useMemo(
-    () => agentRunFromComments((commentPages.data?.pages ?? []).flatMap((p) => p.comments ?? [])),
-    [commentPages.data],
-  );
+  const comments = useMemo(() => (commentPages.data?.pages ?? []).flatMap((p) => p.comments ?? []), [commentPages.data]);
 
   const [editingDescription, setEditingDescription] = useState(false);
 
@@ -277,24 +275,8 @@ export function IssueDetailPanel({
             </button>
           </div>
 
-          {/* Agent run: latest step, run and PRs (from the bot's comments) */}
-          {agentRun && (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-zinc-800 bg-zinc-900/50 px-3 py-2 text-xs" data-testid="agent-run-card">
-              <span className="font-medium text-zinc-400">Agent run</span>
-              <AgentRunChip stage={agentRun.stage} />
-              {agentRun.runUrl && (
-                <a href={agentRun.runUrl} target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:text-blue-300">
-                  Run #{agentRun.runUrl.match(/runs\/(\d+)/)?.[1]} ↗
-                </a>
-              )}
-              {agentRun.prs.map((pr) => (
-                <a key={pr.href} href={pr.href} target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:text-blue-300">
-                  {pr.text.length < 40 ? pr.text : `PR #${pr.href.match(/pull\/(\d+)/)?.[1]}`} ↗
-                </a>
-              ))}
-              {agentRun.at && <span className="ml-auto text-zinc-500">{new Date(agentRun.at).toLocaleDateString()}</span>}
-            </div>
-          )}
+          {/* Agent run: the bot's reports as a timeline (run, PRs, branch, QA tests) */}
+          <AgentRunsSection comments={comments} />
 
           {/* Description (ADF with rich text edit, or editable plain text) */}
           <div>

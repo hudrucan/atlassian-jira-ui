@@ -54,27 +54,137 @@ function adfLinks(node: AdfNode | null | undefined, out: { href: string; text: s
   return out;
 }
 
-export interface AgentRunSummary {
-  stage: AgentRunStage;
-  at: string | null;
-  runUrl?: string;
-  prs: { href: string; text: string }[];
+/* ── Agent run timeline: each bot comment parsed into a step with its details ── */
+
+export interface AgentRunTest {
+  ok: boolean | null;
+  text: string;
+  reason?: string;
 }
 
-/** The issue's Agent run state from its comments: latest step, plus the run and PRs it reported. */
-export function agentRunFromComments(comments: IssueComment[]): AgentRunSummary | null {
-  const sorted = [...comments].sort((a, b) => Date.parse(b.created ?? "") - Date.parse(a.created ?? ""));
-  let summary: AgentRunSummary | null = null;
-  for (const c of sorted) {
-    const stage = agentRunStageOf(adfText(c.bodyAdf));
-    if (!stage) continue;
-    const links = adfLinks(c.bodyAdf);
-    if (!summary) summary = { stage, at: c.created, prs: [] };
-    summary.runUrl ??= links.find((l) => /runs\/\d+/.test(l.href))?.href;
-    if (!summary.prs.length) summary.prs = links.filter((l) => /github\.com\/.+\/pull\/\d+/.test(l.href));
-    if (summary.runUrl && summary.prs.length) break;
+export interface AgentRunEvent {
+  id: string;
+  stage: AgentRunStage;
+  title: string;
+  at: string | null;
+  summary?: string;
+  runUrl?: string;
+  reviewUrl?: string;
+  prs: { href: string; text: string }[];
+  branch?: string;
+  tasks?: string;
+  reason?: string;
+  testsHeading?: string;
+  tests: AgentRunTest[];
+  /** Identical consecutive reports (the bot repeats "implementation complete" per turn). */
+  repeats: number;
+}
+
+/** A paragraph's lines (split at hard breaks), each with its text and links. */
+function adfLines(paragraph: AdfNode): { text: string; links: { href: string; text: string }[] }[] {
+  const lines: AdfNode[][] = [[]];
+  for (const n of paragraph.content ?? []) {
+    if (n.type === "hardBreak") lines.push([]);
+    else lines[lines.length - 1].push(n);
   }
-  return summary;
+  return lines.map((nodes) => ({
+    text: nodes.map(adfText).join(""),
+    links: nodes.flatMap((n) => adfLinks(n)),
+  }));
+}
+
+const FIELD = /^(Ticket|Action|Agent run|PR\(s\)|Branch|Tasks completed|Reason)\s*:\s*(.*)$/i;
+
+/** One Agent run bot comment as a timeline step (null if it isn't one). */
+export function parseAgentRunComment(c: IssueComment): AgentRunEvent | null {
+  const body = c.bodyAdf;
+  const nodes = body?.content ?? [];
+  const title = adfText(nodes.find((n) => n.type === "heading") ?? body).trim().replace(/^[^A-Za-z]+/, "");
+  const stage = agentRunStageOf(title) ?? agentRunStageOf(adfText(body));
+  if (!stage) return null;
+
+  const shortTitle = (title.split(/\s{2,}|\n/)[0] || "Agent run").replace(/^Automated implementation/i, "Implementation");
+  const ev: AgentRunEvent = { id: c.id, stage, title: shortTitle, at: c.created, prs: [], tests: [], repeats: 1 };
+  let afterPrs = false;
+  for (const node of nodes) {
+    const text = adfText(node).replace(/\s+/g, " ").trim();
+    if (node.type === "heading") {
+      if (/^Tests?\b/i.test(text)) ev.testsHeading = text;
+      continue;
+    }
+    if (node.type === "paragraph") {
+      // Bot comments put several "Label: value" lines in one paragraph, split by hard breaks.
+      for (const line of adfLines(node)) {
+        const lineText = line.text.replace(/\s+/g, " ").trim();
+        const field = lineText.match(FIELD);
+        if (field) {
+          const [, name, value] = field;
+          afterPrs = /^PR/i.test(name);
+          if (/^Agent run/i.test(name)) ev.runUrl ??= line.links.find((l) => /runs\/\d+/.test(l.href))?.href;
+          else if (/^Branch/i.test(name)) ev.branch = value.replace(/`/g, "").trim();
+          else if (/^Tasks/i.test(name)) ev.tasks = value.trim();
+          else if (/^Reason/i.test(name)) ev.reason = value.trim();
+          ev.prs.push(...line.links.filter((l) => /\/pull\/\d+/.test(l.href)));
+          continue;
+        }
+        const review = line.links.find((l) => /qa-review|#qa/i.test(l.href) || /review the qa/i.test(l.text));
+        if (review) {
+          ev.reviewUrl = review.href;
+          continue;
+        }
+        ev.runUrl ??= line.links.find((l) => /runs\/\d+/.test(l.href))?.href;
+        const prLinks = line.links.filter((l) => /\/pull\/\d+/.test(l.href));
+        if (prLinks.length) {
+          ev.prs.push(...prLinks);
+          continue;
+        }
+        if (!ev.summary && lineText && !/^_?Implemented automatically/i.test(lineText) && !/^\d+ task/i.test(lineText)) ev.summary = lineText;
+      }
+      continue;
+    }
+    if (node.type === "bulletList" || node.type === "orderedList") {
+      for (const item of node.content ?? []) {
+        const itemText = adfText(item).replace(/\s+/g, " ").trim();
+        const itemLinks = adfLinks(item);
+        const pr = itemLinks.filter((l) => /\/pull\/\d+/.test(l.href));
+        if (pr.length || afterPrs) {
+          ev.prs.push(...pr);
+          continue;
+        }
+        const ok = /✅|\bPassed\b/i.test(itemText) ? true : /❌|\bFailed\b/i.test(itemText) ? false : null;
+        const clean = itemText.replace(/^[✅❌\s]*(Passed|Failed)?\s*[—-]\s*/i, "").trim() || itemText;
+        const [name, why] = clean.split(/\s+[—-]\s+_?Reason:\s*/i);
+        ev.tests.push({ ok, text: name.trim(), reason: why?.replace(/_$/, "").trim() });
+      }
+      afterPrs = false;
+    }
+  }
+  const seen = new Set<string>();
+  ev.prs = ev.prs.filter((p) => !seen.has(p.href) && !!seen.add(p.href));
+  return ev;
+}
+
+const sameReport = (a: AgentRunEvent, b: AgentRunEvent) =>
+  a.stage === b.stage && a.title === b.title && a.branch === b.branch && a.runUrl === b.runUrl &&
+  a.prs.map((p) => p.href).join() === b.prs.map((p) => p.href).join() && a.summary === b.summary;
+
+/** The issue's Agent run timeline, newest first; identical consecutive reports are folded into one. */
+export function agentRunTimeline(comments: IssueComment[]): AgentRunEvent[] {
+  const events = comments
+    .map(parseAgentRunComment)
+    .filter((e): e is AgentRunEvent => !!e)
+    .sort((a, b) => Date.parse(b.at ?? "") - Date.parse(a.at ?? ""));
+  const out: AgentRunEvent[] = [];
+  for (const e of events) {
+    const last = out[out.length - 1];
+    if (last && sameReport(last, e)) last.repeats += 1;
+    else out.push(e);
+  }
+  return out;
+}
+
+export function agentRunMeta(stage: AgentRunStage) {
+  return AGENT_RUN.find((x) => x.stage === stage)!;
 }
 
 export function AgentRunChip({ stage }: { stage: AgentRunStage }) {
