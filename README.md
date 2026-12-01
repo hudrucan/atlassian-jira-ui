@@ -37,8 +37,9 @@ One `uvicorn` process serves the FastAPI backend and the built React frontend on
   state is kept by the backend in `backend/.state/`, so every device agrees);
   older activity is fetched from Jira only as you scroll (a couple of days at a time), with an
   end marker; clicking one opens the issue and scrolls to the comment.
-  (Atlassian's own notification inbox isn't available to API tokens, so @mentions on issues
-  you don't watch are not picked up.)
+  @mentions in comments are picked up on any issue, watched or not. (Atlassian's own
+  notification inbox isn't available to API tokens, so mentions in descriptions or Confluence
+  aren't.)
 - **Push notifications** — *Settings → Push notifications → Turn on for this device* (per
   browser/device). New *direct* activity (mentions, replies, assignments, comments on your
   issues) is pushed even when Taskara is closed: `KEY · who did what` plus a short excerpt;

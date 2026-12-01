@@ -1,8 +1,8 @@
 """Notifications feed built from Jira activity.
 
 Atlassian's notification inbox (the bell) isn't reachable with an API token, so the feed is
-derived from issues that involve the current user (assignee, reporter or watcher) and were
-updated recently: their comments and changelog become events, minus the user's own actions.
+derived from issues that involve the current user (assignee, reporter, watcher, or mentioned in
+a comment) and were updated recently: their comments and changelog become events, minus the user's own actions.
 Read/unread state is kept here (shared by every device): everything at or before `before` is read,
 plus individually opened event ids. The feed is paged by time window (newest first), and
 each page only asks Jira for what that window needs — nothing is loaded until it is scrolled to.
@@ -30,7 +30,11 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/notifications", tags=["notifications"])
 
-INVOLVING_ME = "(assignee = currentUser() OR reporter = currentUser() OR watcher = currentUser())"
+# Mine, watched, or mentioning me in a comment (Jira doesn't make a mention a watcher).
+INVOLVING_ME = (
+    "(assignee = currentUser() OR reporter = currentUser() OR watcher = currentUser()"
+    " OR comment ~ currentUser())"
+)
 MAX_EVENTS = 200
 # The newest page is reused for this long (polling); older pages change rarely.
 FRESH_SECONDS = 30

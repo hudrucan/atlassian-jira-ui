@@ -119,7 +119,8 @@ async def test_old_activity_and_new_issues(client):
     comments = [{"id": "9", "author": ALICE, "created": ts(24 * 20), "body": doc({"type": "text", "text": "old"})}]
     events, mock = await feed(client, [issue(comments=comments, created_h=10)])
     assert [e["type"] for e in events] == ["created"]
-    assert "watcher = currentUser()" in mock.side_effect.jql and re.search(r"updated >= -\d+m ORDER BY", mock.side_effect.jql)
+    assert "watcher = currentUser()" in mock.side_effect.jql and "comment ~ currentUser()" in mock.side_effect.jql
+    assert re.search(r"updated >= -\d+m ORDER BY", mock.side_effect.jql)
 
 
 @pytest.mark.asyncio
