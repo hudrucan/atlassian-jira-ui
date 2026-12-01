@@ -148,14 +148,14 @@ export function CategoryBoardView({
   const { data, isLoading, error } = useQuery({
     queryKey: ["issues", project, "updated", "DESC", filters.status, filters.type, filters.assignee, "board"],
     queryFn: async () => {
-      const params = new URLSearchParams({ max_results: "200", start_at: "0", sort_by: "updated", sort_order: "DESC" });
+      const params = new URLSearchParams({ max_results: "200", sort_by: "updated", sort_order: "DESC" });
       if (project) params.set("project", project);
       if (filters.status) params.set("status", filters.status);
       if (filters.type) params.set("type", filters.type);
       if (filters.assignee) params.set("assignee", filters.assignee);
       const res = await fetch(`${API}/api/issues?${params}`);
       if (!res.ok) throw new Error(`${res.status}`);
-      return res.json() as Promise<{ issues: Issue[]; total: number }>;
+      return res.json() as Promise<{ issues: Issue[]; total: number; nextPageToken?: string | null }>;
     },
     staleTime: CACHE_LIST,
   });
@@ -270,10 +270,8 @@ export function CategoryBoardView({
   if (error) return <ErrorDisplay error={error as Error} />;
 
   const issues = data?.issues || [];
-  const totalIssues = data?.total || 0;
-
-  // Warning: Jira API returns max ~200 issues; board may not show everything
-  const showLargeProjectWarning = totalIssues > 100;
+  // The board loads one page (200); more matching issues exist when Jira hands back a next token.
+  const showLargeProjectWarning = !!data?.nextPageToken;
 
   if (issues.length === 0) {
     return (
@@ -304,7 +302,7 @@ export function CategoryBoardView({
         {showLargeProjectWarning && (
           <div className="mb-3 rounded-lg border border-amber-800 bg-amber-950/40 px-4 py-2.5 text-sm text-amber-300 flex items-center gap-2" data-testid="board-large-warning">
             <Icon name="alert" className="h-4 w-4 shrink-0" />
-            <span>This project has <strong>{totalIssues} issues</strong> but the board shows up to 200. Use filters to narrow down, or view all issues in the <button onClick={() => window.dispatchEvent(new CustomEvent("navigate-view", { detail: "list" }))} className="text-amber-200 underline hover:text-amber-100 cursor-pointer bg-transparent border-none p-0 text-sm font-medium">List view</button>.</span>
+            <span>This project has more than <strong>{issues.length} issues</strong>; the board shows the {issues.length} most recently updated. Use filters to narrow down, or view all issues in the <button onClick={() => window.dispatchEvent(new CustomEvent("navigate-view", { detail: "list" }))} className="text-amber-200 underline hover:text-amber-100 cursor-pointer bg-transparent border-none p-0 text-sm font-medium">List view</button>.</span>
           </div>
         )}
         {/* Board header with swimlane toggle + issue count */}
@@ -324,13 +322,8 @@ export function CategoryBoardView({
           />
           </div>
           <span className="ml-auto text-xs text-zinc-500">
-            {issues.length}{data?.total && data.total > issues.length ? ` of ${data.total}` : ""} issues
+            {issues.length}{showLargeProjectWarning ? "+" : ""} issues
           </span>
-          {data?.total && data.total > issues.length && (
-            <span className="rounded bg-amber-900/50 border border-amber-700 px-2 py-0.5 text-xs text-amber-300">
-              Showing {issues.length} of {data.total} — some issues are not displayed
-            </span>
-          )}
         </div>
 
         {/* Columns */}

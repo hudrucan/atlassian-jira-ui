@@ -15,8 +15,8 @@ One `uvicorn` process serves the FastAPI backend and the built React frontend on
 - **Board** — the team's real Jira board columns (board filter + sub-filter, Backlog
   hidden, Done limited to the last 14 days), swimlanes by epic/parent, assignee or
   priority; drag-and-drop uses the transition that lands in the target column.
-- **List** — sortable, single-line table; filters for type, status and assignee
-  (incl. *Me* / *Unassigned*); view and filters survive a refresh. Bulk move/assign/priority,
+- **List** — sortable, single-line table that loads 50 more issues as you scroll; filters for
+  type, status and assignee (incl. *Me* / *Unassigned*); view and filters survive a refresh. Bulk move/assign/priority,
   where *Move to…* offers only statuses the selected issues' workflows can reach.
 - **Statuses, priorities and types** come from Jira: statuses are coloured by category,
   priorities use Jira's own icons (custom ones too), and Create lists the project's issue types.

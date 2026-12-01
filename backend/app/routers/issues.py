@@ -153,12 +153,14 @@ async def list_issues(
     type: str | None = None,
     sort_by: str = Query(default="updated"),
     sort_order: str = Query(default="DESC"),
-    start_at: int = Query(default=0, ge=0),
-    max_results: int = Query(default=50, le=200),
+    max_results: int = Query(default=50, ge=1, le=200),
+    next_page_token: str | None = Query(default=None, max_length=4096),
     involving: str | None = Query(default=None, pattern="^me$"),
 ):
-    """List issues with optional filters.
+    """List issues with optional filters, one page at a time.
 
+    Jira's /search/jql pages with an opaque `nextPageToken` (it ignores startAt and returns no
+    total): pass the previous page's `nextPageToken` to get the next one; it is null on the last.
     involving=me limits to issues the current user is assigned to, reported or watches.
     """
     jql_parts = []
@@ -186,19 +188,21 @@ async def list_issues(
         "/search/jql",
         params={
             "jql": jql,
-            "startAt": start_at,
             "maxResults": max_results,
             "fields": fields,
+            **({"nextPageToken": next_page_token} if next_page_token else {}),
         },
     )
 
     issues = [_format_issue(i) for i in (data or {}).get("issues", [])]
-    total = (data or {}).get("total", None)
-    if total is None:
-        total = len(issues)
+    next_token = (data or {}).get("nextPageToken") or None
+    if (data or {}).get("isLast"):
+        next_token = None
     return {
         "issues": issues,
-        "total": total,
+        # Issues in this page; Jira's search no longer reports how many match in all.
+        "total": len(issues),
+        "nextPageToken": next_token,
     }
 
 

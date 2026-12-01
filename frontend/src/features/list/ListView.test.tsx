@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import App from "../../App";
@@ -131,10 +131,11 @@ describe("Feature: List view displays issues in a table", () => {
   });
 
   describe("Scenario: Issue count is displayed", () => {
-    it("Given 3 issues out of 3 total, then '1–3 of 3 issues' should be shown", async () => {
+    it("Given 3 issues and no more pages, then the footer shows '3 issues' and nothing to load", async () => {
       render(<App />, { wrapper: createWrapper() });
 
-      expect(await screen.findByText("1–3 of 3 issues")).toBeInTheDocument();
+      expect(await screen.findByText("3 issues")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Load more/ })).not.toBeInTheDocument();
     });
   });
 });
@@ -221,112 +222,70 @@ describe("Feature: Column sorting", () => {
   });
 });
 
-describe("Feature: Pagination", () => {
-  describe("Scenario: Previous and Next buttons are displayed", () => {
-    it("Given the list view is displayed, then Previous and Next buttons should be visible", async () => {
-      render(<App />, { wrapper: createWrapper() });
+describe("Feature: The list grows as you scroll", () => {
+  const page2 = mockIssues.issues.map((i, n) => ({ ...i, id: `9${n}`, key: `PROJ-${10 + n}`, summary: `Older issue ${n}` }));
 
-      await screen.findByText("PROJ-1");
-      expect(screen.getByText("Previous")).toBeInTheDocument();
-      expect(screen.getByText("Next")).toBeInTheDocument();
+  function mockTwoPages() {
+    fetchMock().mockImplementation((url: string | URL | Request) => {
+      const urlStr = typeof url === "string" ? url : url.toString();
+      const settingsResp = _handleSettingsUrl(urlStr);
+      if (settingsResp) return Promise.resolve(settingsResp);
+      const ok = (body: unknown) => Promise.resolve({ ok: true, json: () => Promise.resolve(body) } as Response);
+      if (urlStr.includes("/api/projects")) return ok(mockProjects);
+      if (urlStr.includes("/api/issues?")) {
+        return urlStr.includes("next_page_token=tok-2")
+          ? ok({ issues: page2, nextPageToken: null })
+          : ok({ issues: mockIssues.issues, nextPageToken: "tok-2" });
+      }
+      return Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) } as Response);
     });
+  }
+
+  it("Given the first page loads, then no page token is sent", async () => {
+    render(<App />, { wrapper: createWrapper() });
+    await screen.findByText("PROJ-1");
+    const first = fetchCalls().map(([u]) => String(u)).find((u) => u.includes("/api/issues?"))!;
+    expect(first).not.toContain("next_page_token");
+    expect(first).not.toContain("start_at");
   });
 
-  describe("Scenario: Previous button is disabled on the first page", () => {
-    it("Given the user is on page 1, then the Previous button should be disabled", async () => {
-      render(<App />, { wrapper: createWrapper() });
+  it("Given Jira has more issues, when Load more is clicked, then the next page is appended", async () => {
+    mockTwoPages();
+    const user = userEvent.setup();
+    render(<App />, { wrapper: createWrapper() });
+    await screen.findByText("PROJ-1");
 
-      await screen.findByText("PROJ-1");
-      expect(screen.getByText("Previous")).toBeDisabled();
-    });
+    await user.click(screen.getByRole("button", { name: "3 loaded · Load more" }));
+
+    expect(await screen.findByText("PROJ-10")).toBeInTheDocument();
+    expect(screen.getByText("PROJ-1")).toBeInTheDocument();
+    expect(screen.getByText("6 issues")).toBeInTheDocument();
+    const last = fetchCalls().map(([u]) => String(u)).filter((u) => u.includes("/api/issues?")).at(-1)!;
+    expect(last).toContain("next_page_token=tok-2");
   });
 
-  describe("Scenario: Next button is disabled when all issues fit on one page", () => {
-    it("Given 3 issues with a page size of 50, then the Next button should be disabled", async () => {
+  it("Given Jira has more issues, when the end of the list scrolls into view, then the next page loads", async () => {
+    mockTwoPages();
+    const observers: IntersectionObserverCallback[] = [];
+    const original = globalThis.IntersectionObserver;
+    globalThis.IntersectionObserver = class {
+      constructor(cb: IntersectionObserverCallback) { observers.push(cb); }
+      observe() {}
+      disconnect() {}
+      unobserve() {}
+      takeRecords() { return []; }
+    } as unknown as typeof IntersectionObserver;
+    try {
       render(<App />, { wrapper: createWrapper() });
-
       await screen.findByText("PROJ-1");
-      expect(screen.getByText("Next")).toBeDisabled();
-    });
-  });
+      await waitFor(() => expect(observers.length).toBeGreaterThan(0));
 
-  describe("Scenario: Range indicator shows current page range", () => {
-    it("Given 3 issues on page 1, then '1–3 of 3 issues' should be displayed", async () => {
-      render(<App />, { wrapper: createWrapper() });
+      act(() => observers.at(-1)!([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver));
 
-      expect(await screen.findByText("1–3 of 3 issues")).toBeInTheDocument();
-    });
-  });
-
-  describe("Scenario: API is called with start_at parameter", () => {
-    it("Given the first page loads, then the API should be called with start_at=0", async () => {
-      render(<App />, { wrapper: createWrapper() });
-
-      await screen.findByText("PROJ-1");
-      const calls = fetchCalls();
-      const issueCall = calls.find((c: unknown[]) => (c[0] as string).includes("/api/issues"));
-      const url = issueCall![0] as string;
-      expect(url).toContain("start_at=0");
-    });
-  });
-
-  describe("Scenario: Next button is enabled when there are more pages", () => {
-    it("Given total exceeds page size, when issues load, then the Next button should be enabled", async () => {
-      const manyIssues = {
-        issues: mockIssues.issues,
-        total: 100,
-      };
-      (fetchMock()).mockImplementation((url: string | URL | Request) => {
-        const urlStr = typeof url === "string" ? url : url.toString();
-        const settingsResp = _handleSettingsUrl(urlStr);
-        if (settingsResp) return Promise.resolve(settingsResp);
-        if (urlStr.includes("/api/projects")) {
-          return Promise.resolve({ ok: true, json: () => Promise.resolve(mockProjects) } as Response);
-        }
-        if (urlStr.includes("/api/issues")) {
-          return Promise.resolve({ ok: true, json: () => Promise.resolve(manyIssues) } as Response);
-        }
-        return Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) } as Response);
-      });
-
-      render(<App />, { wrapper: createWrapper() });
-
-      await screen.findByText("PROJ-1");
-      expect(screen.getByText("Next")).not.toBeDisabled();
-    });
-  });
-
-  describe("Scenario: Clicking Next increments the page offset", () => {
-    it("Given total exceeds page size, when clicking Next, then the API should be called with start_at=50", async () => {
-      const user = userEvent.setup();
-      const manyIssues = {
-        issues: mockIssues.issues,
-        total: 100,
-      };
-      (fetchMock()).mockImplementation((url: string | URL | Request) => {
-        const urlStr = typeof url === "string" ? url : url.toString();
-        const settingsResp = _handleSettingsUrl(urlStr);
-        if (settingsResp) return Promise.resolve(settingsResp);
-        if (urlStr.includes("/api/projects")) {
-          return Promise.resolve({ ok: true, json: () => Promise.resolve(mockProjects) } as Response);
-        }
-        if (urlStr.includes("/api/issues")) {
-          return Promise.resolve({ ok: true, json: () => Promise.resolve(manyIssues) } as Response);
-        }
-        return Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) } as Response);
-      });
-
-      render(<App />, { wrapper: createWrapper() });
-
-      await screen.findByText("PROJ-1");
-      await user.click(screen.getByText("Next"));
-
-      const calls = fetchCalls();
-      const issuesCalls = calls.filter((c: unknown[]) => (c[0] as string).includes("/api/issues"));
-      const lastCall = issuesCalls[issuesCalls.length - 1];
-      const url = lastCall[0] as string;
-      expect(url).toContain("start_at=50");
-    });
+      expect(await screen.findByText("PROJ-10")).toBeInTheDocument();
+    } finally {
+      globalThis.IntersectionObserver = original;
+    }
   });
 });
 

@@ -90,7 +90,9 @@ export function CreateIssueModal({
     },
     onSuccess: (data) => {
       // Optimistic: add a placeholder issue to the cache immediately
-      queryClient.setQueriesData<{ issues: Issue[]; total: number }>(
+      // The List's cache is paged ({ pages }); the category board's is a single page ({ issues }).
+      type Page = { issues: Issue[]; total?: number };
+      queryClient.setQueriesData<Page | { pages: Page[]; pageParams: unknown[] }>(
         { queryKey: ["issues"] },
         (old) => {
           if (!old) return old;
@@ -109,7 +111,11 @@ export function CreateIssueModal({
             type: { name: issueType, iconUrl: "" },
             updated: new Date().toISOString(),
           };
-          return { issues: [newIssue, ...old.issues], total: old.total + 1 };
+          if ("pages" in old) {
+            const [first, ...rest] = old.pages;
+            return first ? { ...old, pages: [{ ...first, issues: [newIssue, ...first.issues] }, ...rest] } : old;
+          }
+          return { ...old, issues: [newIssue, ...old.issues], total: (old.total ?? old.issues.length) + 1 };
         },
       );
       // Then invalidate to get fresh data from server

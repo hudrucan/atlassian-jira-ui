@@ -1,5 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useInfiniteQuery } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef } from "react";
 import { EmptyState, ErrorDisplay, LoadingSpinner } from "../../components/ui/Feedback";
 import { OpenInJira } from "../../components/ui/OpenInJira";
 import { PriorityIcon, StatusBadge } from "../../components/ui/StatusBadge";
@@ -44,8 +44,6 @@ export function ListView({ project, filters, onIssuesLoaded, onSelectIssue,  sel
   const [sortBy, setSortBy] = usePersistentState<SortField>("jira-ui-list-sort-by", "updated", (v) =>
     COLUMNS.some((c) => c.field === v));
   const [sortOrder, setSortOrder] = usePersistentState<SortOrder>("jira-ui-list-sort-order", "DESC", (v) => v === "ASC" || v === "DESC");
-  const [page, setPage] = useState(0);
-
   const handleSort = (field: SortField) => {
     if (field === sortBy) {
       setSortOrder((prev) => (prev === "ASC" ? "DESC" : "ASC"));
@@ -53,33 +51,44 @@ export function ListView({ project, filters, onIssuesLoaded, onSelectIssue,  sel
       setSortBy(field);
       setSortOrder("ASC");
     }
-    setPage(0);
   };
 
-  const startAt = page * PAGE_SIZE;
-
-  const { data, isLoading, error } = useQuery({
-    queryKey: ["issues", project, sortBy, sortOrder, filters.status, filters.type, filters.assignee, page],
-    queryFn: async () => {
-      const params = new URLSearchParams({ max_results: String(PAGE_SIZE), start_at: String(startAt), sort_by: sortBy, sort_order: sortOrder });
+  // Jira pages with an opaque token, so the list grows as you scroll instead of having page numbers.
+  const { data: pages, isLoading, error, hasNextPage, isFetchingNextPage, fetchNextPage } = useInfiniteQuery({
+    queryKey: ["issues", project, sortBy, sortOrder, filters.status, filters.type, filters.assignee, "list"],
+    queryFn: async ({ pageParam }) => {
+      const params = new URLSearchParams({ max_results: String(PAGE_SIZE), sort_by: sortBy, sort_order: sortOrder });
       if (project) params.set("project", project);
       if (filters.status) params.set("status", filters.status);
       if (filters.type) params.set("type", filters.type);
       if (filters.assignee) params.set("assignee", filters.assignee);
+      if (pageParam) params.set("next_page_token", pageParam);
       const res = await fetch(`${API}/api/issues?${params}`);
       if (!res.ok) throw new Error(`${res.status}`);
-      return res.json() as Promise<{ issues: Issue[]; total: number }>;
+      return res.json() as Promise<{ issues: Issue[]; nextPageToken?: string | null }>;
     },
+    initialPageParam: "",
+    getNextPageParam: (last) => last.nextPageToken || undefined,
     staleTime: CACHE_LIST,
   });
+  const issues = useMemo(() => pages?.pages.flatMap((p) => p.issues) ?? [], [pages]);
+  const data = pages ? { issues } : undefined;
+
+  // Load the next page when the end of the list scrolls into view.
+  const sentinelRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el || !hasNextPage || isFetchingNextPage || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) fetchNextPage();
+    }, { rootMargin: "400px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage, issues.length]);
 
   useEffect(() => {
-    setPage(0);
-  }, [project, filters.status, filters.type, filters.assignee]);
-
-  useEffect(() => {
-    if (data?.issues) onIssuesLoaded?.(data.issues);
-  }, [data?.issues, onIssuesLoaded]);
+    if (pages) onIssuesLoaded?.(issues);
+  }, [pages, issues, onIssuesLoaded]);
 
 
   if (isLoading)
@@ -97,8 +106,6 @@ export function ListView({ project, filters, onIssuesLoaded, onSelectIssue,  sel
       />
     );
   }
-
-  if (isLoading) return <LoadingSpinner message="Loading issues…" />;
 
   return (
     <div className="overflow-x-auto">
@@ -185,26 +192,18 @@ export function ListView({ project, filters, onIssuesLoaded, onSelectIssue,  sel
           ))}
         </tbody>
       </table>
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-2 px-4 py-3 text-sm text-zinc-500">
-        <span>
-          {startAt + 1}–{Math.min(startAt + (data?.issues.length || 0), data?.total || 0)} of {data?.total} issues
-        </span>
-        <div className="flex gap-2">
+      <div ref={sentinelRef} className="flex items-center justify-center gap-3 px-4 py-4 text-sm text-zinc-500" data-testid="list-footer">
+        {hasNextPage ? (
           <button
-            onClick={() => setPage((p) => Math.max(0, p - 1))}
-            disabled={page === 0}
-            className="rounded-md border border-zinc-700 px-3 py-1 text-sm transition-colors hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-40"
+            onClick={() => fetchNextPage()}
+            disabled={isFetchingNextPage}
+            className="rounded-md border border-zinc-700 px-3 py-1 text-sm transition-colors hover:bg-zinc-800 disabled:cursor-default disabled:opacity-60 cursor-pointer"
           >
-            Previous
+            {isFetchingNextPage ? "Loading more…" : `${issues.length} loaded · Load more`}
           </button>
-          <button
-            onClick={() => setPage((p) => p + 1)}
-            disabled={startAt + PAGE_SIZE >= (data?.total || 0)}
-            className="rounded-md border border-zinc-700 px-3 py-1 text-sm transition-colors hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            Next
-          </button>
-        </div>
+        ) : (
+          <span>{issues.length} {issues.length === 1 ? "issue" : "issues"}</span>
+        )}
       </div>
     </div>
   );

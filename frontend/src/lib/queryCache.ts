@@ -95,12 +95,25 @@ export async function restoreQueryCache(client: QueryClient, store: CacheStore =
   }
 }
 
+/** Infinite lists (issues, notifications) keep only their first page: a stale restore refetches
+ *  every stored page, and the rest loads again as you scroll. */
+export function firstPagesOnly(state: DehydratedState): DehydratedState {
+  return {
+    ...state,
+    queries: state.queries.map((q) => {
+      const data = q.state.data as { pages?: unknown[]; pageParams?: unknown[] } | undefined;
+      if (!data || !Array.isArray(data.pages) || data.pages.length <= 1) return q;
+      return { ...q, state: { ...q.state, data: { pages: data.pages.slice(0, 1), pageParams: (data.pageParams ?? []).slice(0, 1) } } };
+    }),
+  };
+}
+
 /** Save the persistable part of the cache shortly after it changes, and when the page is hidden. */
 export function persistQueryCache(client: QueryClient, store: CacheStore = indexedDbStore, delayMs = 1000): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const save = () => {
     timer = undefined;
-    const state = dehydrate(client, { shouldDehydrateQuery: shouldPersistQuery });
+    const state = firstPagesOnly(dehydrate(client, { shouldDehydrateQuery: shouldPersistQuery }));
     const entry: SavedCache = { buster: BUSTER, savedAt: Date.now(), state };
     store.set(entry).catch(() => {}); // quota / private mode: just don't persist
   };

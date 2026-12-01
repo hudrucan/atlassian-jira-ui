@@ -70,16 +70,32 @@ async def test_list_issues_returns_mapped_data(client):
 
 @pytest.mark.asyncio
 async def test_list_issues_default_pagination(client):
-    """Given no pagination params, when GET /api/issues, then default to max_results=50, start_at=0."""
+    """Given no pagination params, when GET /api/issues, then ask Jira for the first 50 (no token)."""
     with patch("app.routers.issues.authed_jira_request", new_callable=AsyncMock) as mock:
-        mock.return_value = {"issues": [], "total": 0}
+        mock.return_value = {"issues": [], "isLast": True}
         resp = await client.get("/api/issues")
 
     assert resp.status_code == 200
-    call_args = mock.call_args
-    params = call_args.kwargs.get("params", {})
+    params = mock.call_args.kwargs.get("params", {})
     assert params.get("maxResults") == 50
-    assert params.get("startAt") == 0
+    assert "nextPageToken" not in params and "startAt" not in params
+    assert resp.json()["nextPageToken"] is None
+
+
+@pytest.mark.asyncio
+async def test_list_issues_pages_with_jira_token(client):
+    """Given Jira returned a nextPageToken, then it is passed on, and sent back to Jira for the next page."""
+    with patch("app.routers.issues.authed_jira_request", new_callable=AsyncMock) as mock:
+        mock.return_value = {"issues": MOCK_ISSUES_RESPONSE["issues"][:1], "nextPageToken": "tok-2", "isLast": False}
+        first = (await client.get("/api/issues?project=PROJ")).json()
+        assert first["nextPageToken"] == "tok-2"
+        assert first["total"] == 1
+
+        mock.return_value = {"issues": MOCK_ISSUES_RESPONSE["issues"][:1], "isLast": True}
+        second = (await client.get("/api/issues?project=PROJ&next_page_token=tok-2")).json()
+
+    assert mock.call_args.kwargs["params"]["nextPageToken"] == "tok-2"
+    assert second["nextPageToken"] is None
 
 
 @pytest.mark.asyncio

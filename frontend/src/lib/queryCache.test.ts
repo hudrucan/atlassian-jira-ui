@@ -34,6 +34,20 @@ describe("Feature: Persisted query cache", () => {
     });
   });
 
+  describe("Scenario: Long lists are saved with their first page only", () => {
+    it("Given three loaded pages of issues, then only the first page is saved", async () => {
+      vi.useFakeTimers();
+      const client = new QueryClient();
+      const store = memoryStore();
+      const stop = persistQueryCache(client, store, 10);
+      client.setQueryData(["issues", "PROJ", "list"], { pages: [{ issues: [1] }, { issues: [2] }, { issues: [3] }], pageParams: ["", "t2", "t3"] });
+      await vi.advanceTimersByTimeAsync(20);
+      stop();
+
+      expect(store.entry()!.state.queries[0].state.data).toEqual({ pages: [{ issues: [1] }], pageParams: [""] });
+    });
+  });
+
   describe("Scenario: Restoring keeps each query's age", () => {
     it("Given a saved cache, then it is restored with its original update time", async () => {
       const source = new QueryClient();
