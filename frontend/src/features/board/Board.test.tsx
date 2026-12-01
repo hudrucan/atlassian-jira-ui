@@ -113,18 +113,15 @@ describe("Feature: Board view issue cards display key, summary, priority, assign
   });
 
   describe("Scenario: Card for unassigned issue does not show avatar", () => {
-    it("Given PROJ-2 has no assignee, then no avatar or initials should appear on the card", async () => {
+    it("Given PROJ-2 has no assignee, then the card shows the Unassigned placeholder, not someone's avatar or initials", async () => {
       render(<App />, { wrapper: createWrapper() });
       const user = userEvent.setup();
 
       await user.click(screen.getByRole("tab", { name: /board/i }));
 
       const card = await screen.findByRole("article", { name: /Issue PROJ-2/ });
-      // No avatar initials element
-      const spans = within(card).queryAllByTitle(/.+/);
-      // The priority dot is also round and titled; only assignee avatars count here.
-      const avatarSpan = spans.find((s) => s.classList.contains("rounded-full") && !s.getAttribute("aria-label")?.startsWith("Priority"));
-      expect(avatarSpan).toBeUndefined();
+      expect(within(card).getByRole("img", { name: "Unassigned" })).toBeInTheDocument();
+      expect(within(card).queryByText(/^[A-Z]{1,2}$/)).not.toBeInTheDocument();
     });
   });
 
@@ -266,6 +263,16 @@ describe("Feature: Board view drag-and-drop triggers status transition", () => {
       const avatar = within(card).getByTitle("Alice Martin");
       const priority = within(card).getByLabelText("Priority: High");
       expect(priority.nextElementSibling).toBe(avatar);
+    });
+
+    it("Given an unassigned issue, then its card shows an Unassigned placeholder after the priority", async () => {
+      render(<App />, { wrapper: createWrapper() });
+      const user = userEvent.setup();
+      await user.click(screen.getByRole("tab", { name: /board/i }));
+
+      const card = await screen.findByRole("article", { name: /Issue PROJ-2/ });
+      const priority = within(card).getByLabelText(/^Priority:/);
+      expect(priority.nextElementSibling).toBe(within(card).getByRole("img", { name: "Unassigned" }));
     });
   });
 });

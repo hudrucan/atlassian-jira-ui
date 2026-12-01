@@ -1,5 +1,6 @@
 import { useDraggable } from "@dnd-kit/core";
 import { OpenInJira } from "../../components/ui/OpenInJira";
+import { Icon } from "../../components/ui/Icon";
 import { IssueTypeIcon, PriorityIcon } from "../../components/ui/StatusBadge";
 import { CATEGORY_ORDER } from "./constants";
 import type { Issue, StatusCategory } from "../../types";
@@ -90,7 +91,17 @@ export function DraggableCard({
                 {initials}
               </span>
             )
-          ) : null}
+          ) : (
+            // Placeholder like Jira's, so the priority lines up on every card.
+            <span
+              title="Unassigned"
+              aria-label="Unassigned"
+              role="img"
+              className="flex h-6 w-6 items-center justify-center rounded-full border border-dashed border-zinc-600 text-zinc-500"
+            >
+              <Icon name="user" className="h-3.5 w-3.5" />
+            </span>
+          )}
         </div>
       </div>
       {/* Quick-action arrows for mobile (real board columns) */}
