@@ -256,8 +256,9 @@ async def test_list_issues_done_days_keeps_only_recently_finished(client):
     """Given done_days=7 with assignee=me, then finished issues older than a week are left out."""
     with patch("app.routers.issues.authed_jira_request", new_callable=AsyncMock) as mock:
         mock.return_value = {"issues": []}
-        resp = await client.get("/api/issues?assignee=me&done_days=7")
+        resp = await client.get("/api/issues?assignee=me&done_days=7&updated_days=90")
     assert resp.status_code == 200
     jql = mock.call_args.kwargs["params"]["jql"]
     assert "assignee = currentUser()" in jql
     assert "(statusCategory != Done OR statusCategoryChangedDate >= -7d)" in jql
+    assert "updated >= -90d" in jql

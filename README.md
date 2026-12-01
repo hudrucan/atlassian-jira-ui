@@ -27,9 +27,11 @@ One `uvicorn` process serves the FastAPI backend and the built React frontend on
   render in Jira too); attachments open in an in-app viewer; assignee search by name with
   *Assign to me* on top; parent, child issues with progress, and issue links; logged vs
   estimated time and the work log (read-only — log work in Jira).
-- **Home: My work** — what's assigned to you across every project, by workflow step: in progress
-  (grouped by status, earliest step first), to do (most urgent first) and done this week (folded);
-  one Jira search. Below it, the last five Confluence pages you viewed.
+- **Home: My work** — what's assigned to you across every project: counts per workflow step
+  (Doing, Review, Waiting PO, Release, To do, Done this week; click one to focus the lists), *Needs
+  you* (unread direct notifications), then in progress grouped by status beside to do, and done this
+  week (folded). Work untouched for 90 days is left out. One Jira search. Below it, the last five
+  Confluence pages you viewed.
 - **Notifications** — a bell with your unread count, built from Jira activity on issues you're
   assigned to, reported or watch (last 14 days), updated live: while a tab is open the backend
   checks Jira every 30s (5 min outside 8:00–20:00 Mon–Fri) with one tiny query and streams new

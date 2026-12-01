@@ -159,6 +159,7 @@ async def list_issues(
     next_page_token: str | None = Query(default=None, max_length=4096),
     involving: str | None = Query(default=None, pattern="^me$"),
     done_days: int | None = Query(default=None, ge=1, le=90),
+    updated_days: int | None = Query(default=None, ge=1, le=365),
 ):
     """List issues with optional filters, one page at a time.
 
@@ -166,6 +167,7 @@ async def list_issues(
     total): pass the previous page's `nextPageToken` to get the next one; it is null on the last.
     involving=me limits to issues the current user is assigned to, reported or watches.
     done_days=N keeps finished issues only if they were finished within the last N days.
+    updated_days=N leaves out issues nobody has touched for N days (stale work).
     """
     jql_parts = []
     if involving:
@@ -180,6 +182,8 @@ async def list_issues(
         jql_parts.append(f"issuetype = {jql_str(type)}")
     if done_days:
         jql_parts.append(f"(statusCategory != Done OR statusCategoryChangedDate >= -{done_days}d)")
+    if updated_days:
+        jql_parts.append(f"updated >= -{updated_days}d")
 
     jql = " AND ".join(jql_parts) if jql_parts else "created IS NOT EMPTY"
     jql_field = SORT_FIELD_MAP.get(sort_by, "updated")

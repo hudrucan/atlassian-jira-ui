@@ -48,6 +48,7 @@ describe("Feature: Home is my work", () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]).toContain("assignee=me");
     expect(calls[0]).toContain("done_days=7");
+    expect(calls[0]).toContain("updated_days=90"); // stale work stays off Home
     expect(calls[0]).not.toContain("project=");
   });
 
@@ -96,6 +97,48 @@ describe("Feature: Home is my work", () => {
     const rows = await within(await screen.findByTestId("my-work-in-progress")).findAllByTestId("my-work-issue");
     await user.click(rows[0]);
     await waitFor(() => expect(window.location.search).toContain("issue=BAH-2"));
+  });
+
+  it("Given my work, then the step cards count it and picking one focuses the lists on that step", async () => {
+    mockMyWork();
+    const user = userEvent.setup();
+    await openHome();
+    const doing = await screen.findByTestId("step-doing");
+    expect(doing).toHaveTextContent("Doing1");
+    expect(screen.getByTestId("step-po")).toHaveTextContent("Waiting PO1");
+    expect(screen.getByTestId("step-todo")).toHaveTextContent("To do2");
+    expect(screen.getByTestId("step-done")).toHaveTextContent(/Done this week\s*1$/);
+
+    await user.click(screen.getByTestId("step-po"));
+    const rows = within(screen.getByTestId("my-work-in-progress")).getAllByTestId("my-work-issue");
+    expect(rows.map((r) => r.textContent)).toEqual([expect.stringContaining("BAH-1")]);
+    expect(screen.queryByTestId("my-work-to-do")).not.toBeInTheDocument();
+
+    await user.click(screen.getByTestId("step-po")); // again: all steps
+    expect(screen.getByTestId("my-work-to-do")).toBeInTheDocument();
+  });
+
+  it("Given unread direct notifications, then Needs you lists them and opens one on click", async () => {
+    mockMyWork();
+    const base = fetchMock().getMockImplementation()!;
+    const mention = {
+      id: "c:9:1", type: "mention", direct: true, epochMs: Date.now() - 3_600_000, timestamp: new Date().toISOString(),
+      actor: { accountId: "q", displayName: "Riley Chen", avatarUrl: "" },
+      issue: { key: "BAH-91", summary: "Chat: disable screenshots", type: "Story", status: "In Review", statusCategory: "indeterminate" },
+      commentId: "1",
+    };
+    globalThis.fetch = vi.fn((url: string | URL | Request, init?: RequestInit) =>
+      /\/api\/notifications\?/.test(String(url))
+        ? Promise.resolve({ ok: true, json: () => Promise.resolve({ events: [mention], nextCursor: null }) } as Response)
+        : base(url, init));
+    const user = userEvent.setup();
+    await openHome();
+
+    const item = await within(await screen.findByTestId("needs-you")).findByTestId("needs-you-item");
+    expect(item).toHaveTextContent("Riley Chen mentioned you");
+    expect(item).toHaveTextContent("BAH-91");
+    await user.click(item);
+    await waitFor(() => expect(window.location.search).toContain("issue=BAH-91"));
   });
 
   it("Given nothing is assigned to me, then Home says so (no Jira-style project or sprint widgets)", async () => {

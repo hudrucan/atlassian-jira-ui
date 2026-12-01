@@ -1,74 +1,32 @@
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useContext, useMemo, useState } from "react";
+import type { ReactNode } from "react";
 import { ErrorDisplay, LoadingSpinner } from "../../components/ui/Feedback";
 import { Icon } from "../../components/ui/Icon";
 import { IssueTypeIcon, PriorityIcon, StatusBadge } from "../../components/ui/StatusBadge";
 import { API, CACHE_LIST, CACHE_STATIC } from "../../lib/api";
 import { timeAgo } from "../../lib/format";
 import { LinkRouterContext } from "../../lib/links";
-import type { ConfluenceSearchPage, Issue, View } from "../../types";
-
-export const HOME_CONFLUENCE_COUNT = 5;
-
-/** The last few Confluence pages viewed; opens them in Taskara's reader. */
-function RecentConfluencePages({ onViewAll }: { onViewAll: () => void }) {
-  const open = useContext(LinkRouterContext);
-  const { data, isLoading, isError } = useQuery({
-    queryKey: ["home-confluence"],
-    queryFn: async () => {
-      const res = await fetch(`${API}/api/confluence/recent?limit=${HOME_CONFLUENCE_COUNT}`);
-      if (!res.ok) throw new Error(`${res.status}`);
-      return res.json() as Promise<ConfluenceSearchPage>;
-    },
-    staleTime: CACHE_LIST,
-  });
-  const pages = (data?.results ?? []).slice(0, HOME_CONFLUENCE_COUNT);
-
-  return (
-    <div data-testid="home-confluence">
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold uppercase tracking-wider text-zinc-300">Recent Confluence pages</h3>
-        <button onClick={onViewAll} className="text-xs text-blue-400 hover:text-blue-300 cursor-pointer">View all</button>
-      </div>
-      {isLoading ? (
-        <p className="text-sm text-zinc-500">Loading…</p>
-      ) : isError ? (
-        <p className="text-sm text-zinc-500">Couldn't load Confluence pages.</p>
-      ) : pages.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-zinc-800 px-4 py-3 text-sm text-zinc-500">No recently viewed pages.</p>
-      ) : (
-        <div className="divide-y divide-zinc-800 rounded-lg border border-zinc-700">
-          {pages.map((p) => (
-            <button
-              key={p.id}
-              onClick={() => open?.({ kind: "page", id: p.id })}
-              className="flex w-full min-w-0 items-center gap-3 px-4 py-2.5 text-left text-sm transition-colors hover:bg-zinc-800 cursor-pointer"
-              data-testid="home-confluence-page"
-            >
-              <Icon name="file-text" className="h-4 w-4 shrink-0 text-blue-400" />
-              <span className="flex-1 truncate text-zinc-200" title={p.title}>{p.title}</span>
-              <span className="hidden shrink-0 truncate text-xs text-zinc-500 sm:inline sm:max-w-40">{p.space.name || p.space.key}</span>
-              {p.lastModified && <span className="shrink-0 text-xs text-zinc-500">{timeAgo(Date.parse(p.lastModified))}</span>}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
+import type { ConfluenceSearchPage, Issue, NotificationEvent, View } from "../../types";
+import { ActorAvatar, describe, fetchNotificationPage } from "../notifications/NotificationBell";
+import { isRead, useReadState } from "../notifications/readState";
 
 /* ── Home: My work ──
- * What is assigned to me, across every project, laid out by where it is in the workflow: in
- * progress (grouped by status, earliest step first), to do (most urgent first), and what I
- * finished this week. One Jira search; the issue opens in the panel.
+ * What is assigned to me, across every project: a row of counts per workflow step (click one to
+ * focus the lists on it), what needs me (unread direct notifications, from the bell's own data),
+ * then the work itself — in progress grouped by status (earliest step first) beside to do (most
+ * urgent first) and what I finished this week — and the Confluence pages I read last.
+ * One Jira search; everything else comes from data the app already has.
  */
 
 export const DONE_DAYS = 7;
+/** Work nobody has touched for this long is stale and left off Home (it's still in the List). */
+export const STALE_DAYS = 90;
 const MAX_ISSUES = 100;
-/** Issues shown per status before "+N more", so one long column doesn't bury the rest. */
+/** Issues shown per status before "+N more", so one long status doesn't bury the rest. */
 export const GROUP_PREVIEW = 5;
-
-type Category = "new" | "indeterminate" | "done";
+export const HOME_CONFLUENCE_COUNT = 5;
+const NEEDS_YOU_COUNT = 6;
 
 /** Rough workflow position from a status name (Jira doesn't expose the order): lower comes first. */
 export function stepRank(name: string, category: string): number {
@@ -81,6 +39,26 @@ export function stepRank(name: string, category: string): number {
   if (/progress|develop|doing|implement/.test(n)) return 0;
   return 1;
 }
+
+export type Step = "doing" | "review" | "po" | "release" | "todo" | "done";
+
+export function stepOf(issue: Issue): Step {
+  const category = issue.status?.category || "new";
+  if (category === "new") return "todo";
+  if (category === "done") return "done";
+  const rank = stepRank(issue.status?.name || "", category);
+  return rank <= 1 ? "doing" : rank <= 3 ? "review" : rank === 4 ? "po" : "release";
+}
+
+// A small dot tells the steps apart (no coloured borders).
+const STEPS: { id: Step; label: string; short?: string; dot: string }[] = [
+  { id: "doing", label: "Doing", dot: "bg-blue-500" },
+  { id: "review", label: "Review", dot: "bg-purple-500" },
+  { id: "po", label: "Waiting PO", dot: "bg-amber-500" },
+  { id: "release", label: "Release", dot: "bg-teal-500" },
+  { id: "todo", label: "To do", dot: "bg-zinc-500" },
+  { id: "done", label: "Done this week", short: "Done", dot: "bg-green-500" },
+];
 
 interface StatusGroup {
   status: string;
@@ -103,12 +81,9 @@ function groupByStatus(issues: Issue[], priorityRank: (name?: string) => number)
   return ordered;
 }
 
+/* ── Pieces ── */
+
 function IssueRow({ issue, onSelect, showStatus }: { issue: Issue; onSelect: (key: string) => void; showStatus?: boolean }) {
-  const updated = (
-    <span className="shrink-0 text-xs text-zinc-500 sm:w-14 sm:text-right" title={new Date(issue.updated).toLocaleString()}>
-      {timeAgo(Date.parse(issue.updated))}
-    </span>
-  );
   return (
     <button
       onClick={() => onSelect(issue.key)}
@@ -124,35 +99,177 @@ function IssueRow({ issue, onSelect, showStatus }: { issue: Issue; onSelect: (ke
       {showStatus && <span className="hidden shrink-0 sm:inline"><StatusBadge status={issue.status?.name} category={issue.status?.category} /></span>}
       <span className="ml-auto flex shrink-0 items-center gap-3 sm:ml-0">
         <PriorityIcon priority={issue.priority?.name} />
-        {updated}
+        <span className="text-xs text-zinc-500 sm:w-14 sm:text-right" title={new Date(issue.updated).toLocaleString()}>{timeAgo(Date.parse(issue.updated))}</span>
       </span>
     </button>
   );
 }
 
-function Section({ title, count, children, testId }: { title: string; count: number; children: React.ReactNode; testId: string }) {
+function Section({ title, count, action, children, testId }: { title: string; count?: number; action?: ReactNode; children: ReactNode; testId: string }) {
   return (
-    <section data-testid={testId}>
-      <h3 className="mb-2 flex items-baseline gap-2 text-sm font-semibold uppercase tracking-wider text-zinc-300">
-        {title} <span className="text-xs font-normal normal-case tracking-normal text-zinc-500">{count}</span>
-      </h3>
+    <section className="min-w-0" data-testid={testId}>
+      <div className="mb-2 flex items-baseline justify-between gap-2">
+        <h3 className="flex items-baseline gap-2 text-sm font-semibold uppercase tracking-wider text-zinc-300">
+          {title} {count !== undefined && <span className="text-xs font-normal normal-case tracking-normal text-zinc-500">{count}</span>}
+        </h3>
+        {action}
+      </div>
       {children}
     </section>
   );
 }
 
-export function DashboardPage({ onSetView, onSelectIssue }: { onSetView: (v: View) => void; onSelectIssue: (key: string) => void }) {
+function StepCards({ counts, active, onPick }: { counts: Record<Step, number>; active: Step | null; onPick: (s: Step | null) => void }) {
+  return (
+    <div className="grid grid-cols-3 gap-2 sm:gap-3 lg:grid-cols-6" role="group" aria-label="Work by step">
+      {STEPS.map((s) => {
+        const on = active === s.id;
+        return (
+          <button
+            key={s.id}
+            onClick={() => onPick(on ? null : s.id)}
+            aria-pressed={on}
+            className={`rounded-lg border px-3 py-2.5 text-left transition-colors cursor-pointer sm:px-4 sm:py-3 ${
+              on ? "border-blue-500 bg-blue-600/10" : "border-zinc-700 bg-zinc-900/60 hover:border-zinc-600 hover:bg-zinc-800/60"
+            }`}
+            data-testid={`step-${s.id}`}
+          >
+            <span className="flex min-w-0 items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+              <span className={`h-2 w-2 shrink-0 rounded-full ${s.dot}`} aria-hidden="true" />
+              <span className="truncate">
+                {s.short ? <><span className="sm:hidden">{s.short}</span><span className="hidden sm:inline">{s.label}</span></> : s.label}
+              </span>
+            </span>
+            <span className="mt-0.5 block text-2xl font-semibold tabular-nums text-zinc-100">{counts[s.id]}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Unread direct notifications (mentions, replies, assignments…), straight from the bell's feed. */
+function NeedsYou({ onSelectIssue, onOpenPage }: { onSelectIssue: (key: string) => void; onOpenPage: (id: string) => void }) {
+  // The bell (always in the header) loads and refreshes this feed; Home only reads it.
+  const { data } = useInfiniteQuery({
+    queryKey: ["notifications"],
+    queryFn: fetchNotificationPage,
+    initialPageParam: "",
+    getNextPageParam: (last) => last.nextCursor || undefined,
+    enabled: false,
+  });
+  const { read, markRead } = useReadState();
+  const now = Date.now();
+  const unread = (data?.pages ?? []).flatMap((p) => p.events).filter((e) => e.direct && !isRead(e, read));
+  const shown = unread.slice(0, NEEDS_YOU_COUNT);
+
+  const open = (e: NotificationEvent) => {
+    markRead(e.id);
+    if (e.page) onOpenPage(e.page.id);
+    else if (e.issue) onSelectIssue(e.issue.key);
+  };
+
+  return (
+    <Section title="Needs you" count={unread.length} testId="needs-you">
+      {shown.length === 0 ? (
+        <p className="rounded-lg border border-dashed border-zinc-800 px-4 py-3 text-sm text-zinc-500">You're all caught up.</p>
+      ) : (
+        <div className="divide-y divide-zinc-800 overflow-hidden rounded-lg border border-zinc-700">
+          {shown.map((e) => (
+            <button
+              key={e.id}
+              onClick={() => open(e)}
+              className="flex w-full min-w-0 items-start gap-3 px-4 py-2.5 text-left transition-colors hover:bg-zinc-800 cursor-pointer"
+              data-testid="needs-you-item"
+            >
+              <ActorAvatar name={e.actor?.displayName} url={e.actor?.avatarUrl} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm text-zinc-300">
+                  <span className="font-medium text-zinc-100">{e.actor?.displayName || "Someone"}</span> {describe(e)}
+                </span>
+                <span className="block truncate text-xs text-zinc-500">
+                  {e.page ? <>Confluence · {e.page.title}</> : e.issue ? <><span className="font-mono text-blue-400">{e.issue.key}</span> · {e.issue.summary}</> : null}
+                </span>
+              </span>
+              <span className="shrink-0 text-[11px] text-zinc-500">{timeAgo(e.epochMs, now)}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </Section>
+  );
+}
+
+/** The last few Confluence pages viewed; opens them in Taskara's reader. */
+function RecentConfluencePages({ onViewAll }: { onViewAll: () => void }) {
+  const open = useContext(LinkRouterContext);
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ["home-confluence"],
+    queryFn: async () => {
+      const res = await fetch(`${API}/api/confluence/recent?limit=${HOME_CONFLUENCE_COUNT}`);
+      if (!res.ok) throw new Error(`${res.status}`);
+      return res.json() as Promise<ConfluenceSearchPage>;
+    },
+    staleTime: CACHE_LIST,
+  });
+  const pages = (data?.results ?? []).slice(0, HOME_CONFLUENCE_COUNT);
+
+  return (
+    <div data-testid="home-confluence">
+      <Section
+        title="Recent Confluence pages"
+        testId="home-confluence-section"
+        action={<button onClick={onViewAll} className="text-xs text-blue-400 hover:text-blue-300 cursor-pointer">View all</button>}
+      >
+        {isLoading ? (
+          <p className="text-sm text-zinc-500">Loading…</p>
+        ) : isError ? (
+          <p className="text-sm text-zinc-500">Couldn't load Confluence pages.</p>
+        ) : pages.length === 0 ? (
+          <p className="rounded-lg border border-dashed border-zinc-800 px-4 py-3 text-sm text-zinc-500">No recently viewed pages.</p>
+        ) : (
+          <div className="divide-y divide-zinc-800 overflow-hidden rounded-lg border border-zinc-700">
+            {pages.map((p) => (
+              <button
+                key={p.id}
+                onClick={() => open?.({ kind: "page", id: p.id })}
+                className="flex w-full min-w-0 items-center gap-3 px-4 py-2.5 text-left text-sm transition-colors hover:bg-zinc-800 cursor-pointer"
+                data-testid="home-confluence-page"
+              >
+                <Icon name="file-text" className="h-4 w-4 shrink-0 text-blue-400" />
+                <span className="min-w-0 flex-1 truncate text-zinc-200" title={p.title}>{p.title}</span>
+                <span className="hidden shrink-0 truncate text-xs text-zinc-500 sm:inline sm:max-w-48">{p.space.name || p.space.key}</span>
+                {p.lastModified && <span className="w-14 shrink-0 text-right text-xs text-zinc-500">{timeAgo(Date.parse(p.lastModified))}</span>}
+              </button>
+            ))}
+          </div>
+        )}
+      </Section>
+    </div>
+  );
+}
+
+/* ── Page ── */
+
+export function DashboardPage({ onSetView, onSelectIssue, onOpenPage }: {
+  onSetView: (v: View) => void;
+  onSelectIssue: (key: string) => void;
+  onOpenPage: (pageId: string) => void;
+}) {
   const { data, isLoading, error } = useQuery({
     queryKey: ["my-work"],
     queryFn: async () => {
-      const params = new URLSearchParams({ assignee: "me", done_days: String(DONE_DAYS), max_results: String(MAX_ISSUES), sort_by: "updated", sort_order: "DESC" });
+      const params = new URLSearchParams({
+        assignee: "me", done_days: String(DONE_DAYS), updated_days: String(STALE_DAYS),
+        max_results: String(MAX_ISSUES), sort_by: "updated", sort_order: "DESC",
+      });
       const res = await fetch(`${API}/api/issues?${params}`);
       if (!res.ok) throw new Error(`${res.status}`);
       return res.json() as Promise<{ issues: Issue[]; nextPageToken?: string | null }>;
     },
     staleTime: CACHE_LIST,
   });
-  // Jira lists priorities most urgent first; that order ranks the to-do list.
+  // Jira lists priorities most urgent first; that order ranks each status's issues.
   const { data: priorities } = useQuery({
     queryKey: ["priorities"],
     queryFn: async () => {
@@ -162,19 +279,30 @@ export function DashboardPage({ onSetView, onSelectIssue }: { onSetView: (v: Vie
     },
     staleTime: CACHE_STATIC,
   });
+  const [focus, setFocus] = useState<Step | null>(null);
   const [showDone, setShowDone] = useState(false);
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
-  const { inProgress, toDo, done } = useMemo(() => {
+  const { counts, inProgress, toDo, done } = useMemo(() => {
     const order = new Map((priorities ?? []).map((p, i) => [p.name, i]));
     const rank = (name?: string) => (name && order.has(name) ? order.get(name)! : order.size);
-    const by = (c: Category) => (data?.issues ?? []).filter((i) => (i.status?.category || "new") === c);
-    const doneIssues = by("done").sort((a, b) => Date.parse(b.updated) - Date.parse(a.updated));
-    return { inProgress: groupByStatus(by("indeterminate"), rank), toDo: groupByStatus(by("new"), rank), done: doneIssues };
-  }, [data, priorities]);
+    const issues = data?.issues ?? [];
+    const c = { doing: 0, review: 0, po: 0, release: 0, todo: 0, done: 0 } as Record<Step, number>;
+    for (const i of issues) c[stepOf(i)]++;
+    const visible = focus ? issues.filter((i) => stepOf(i) === focus) : issues;
+    const cat = (k: string) => visible.filter((i) => (i.status?.category || "new") === k);
+    return {
+      counts: c,
+      inProgress: groupByStatus(cat("indeterminate"), rank),
+      toDo: groupByStatus(cat("new"), rank),
+      done: cat("done").sort((a, b) => Date.parse(b.updated) - Date.parse(a.updated)),
+    };
+  }, [data, priorities, focus]);
   const inProgressCount = inProgress.reduce((n, g) => n + g.issues.length, 0);
   const toDoCount = toDo.reduce((n, g) => n + g.issues.length, 0);
+  const total = Object.values(counts).reduce((a, b) => a + b, 0);
+  const doneOpen = showDone || focus === "done";
 
-  const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const groupList = (groups: StatusGroup[]) => (
     <div className="divide-y divide-zinc-800 overflow-hidden rounded-lg border border-zinc-700">
       {groups.map((g) => {
@@ -205,32 +333,40 @@ export function DashboardPage({ onSetView, onSelectIssue }: { onSetView: (v: Vie
   );
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6" data-testid="dashboard-page">
-      <div className="mb-5">
+    <div className="mx-auto w-full max-w-[1800px] space-y-6 px-4 py-6 sm:px-6 lg:px-8" data-testid="dashboard-page">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 className="text-xl font-bold text-zinc-100">My work</h2>
-        <p className="mt-0.5 text-sm text-zinc-500" data-testid="my-work-summary">
-          {data ? `${inProgressCount} in progress · ${toDoCount} to do · ${done.length} done this week` : "Assigned to you, across projects"}
+        <p className="text-sm text-zinc-500" data-testid="my-work-summary">
+          {data
+            ? `${counts.doing + counts.review + counts.po + counts.release} in progress · ${counts.todo} to do · ${counts.done} done this week`
+            : new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}
         </p>
       </div>
 
-      {/* One column: my work first, recent Confluence pages after it. */}
-      <div className="space-y-6">
-        <div className="min-w-0 space-y-6">
-          {isLoading ? (
-            <LoadingSpinner message="Loading your work…" />
-          ) : error ? (
-            <ErrorDisplay error={error as Error} />
-          ) : inProgressCount + toDoCount + done.length === 0 ? (
-            <p className="rounded-lg border border-dashed border-zinc-700 px-4 py-6 text-center text-sm text-zinc-500" data-testid="my-work-empty">
-              Nothing is assigned to you right now.
-            </p>
-          ) : (
-            <>
-              {inProgressCount > 0 && <Section title="In progress" count={inProgressCount} testId="my-work-in-progress">{groupList(inProgress)}</Section>}
+      {data && <StepCards counts={counts} active={focus} onPick={setFocus} />}
+
+      <NeedsYou onSelectIssue={onSelectIssue} onOpenPage={onOpenPage} />
+
+      {isLoading ? (
+        <LoadingSpinner message="Loading your work…" />
+      ) : error ? (
+        <ErrorDisplay error={error as Error} />
+      ) : total === 0 ? (
+        <p className="rounded-lg border border-dashed border-zinc-700 px-4 py-6 text-center text-sm text-zinc-500" data-testid="my-work-empty">
+          Nothing is assigned to you right now.
+        </p>
+      ) : (
+        // Wide screens: in progress beside to do / done; narrower: stacked.
+        <div className="grid items-start gap-6 lg:grid-cols-2">
+          {inProgressCount > 0 && (
+            <Section title="In progress" count={inProgressCount} testId="my-work-in-progress">{groupList(inProgress)}</Section>
+          )}
+          {(toDoCount > 0 || done.length > 0) && (
+            <div className="min-w-0 space-y-6">
               {toDoCount > 0 && <Section title="To do" count={toDoCount} testId="my-work-to-do">{groupList(toDo)}</Section>}
               {done.length > 0 && (
                 <Section title="Done this week" count={done.length} testId="my-work-done">
-                  {showDone ? (
+                  {doneOpen ? (
                     <div className="divide-y divide-zinc-800 overflow-hidden rounded-lg border border-zinc-700">
                       {done.map((i) => <IssueRow key={i.id} issue={i} onSelect={onSelectIssue} showStatus />)}
                     </div>
@@ -241,15 +377,16 @@ export function DashboardPage({ onSetView, onSelectIssue }: { onSetView: (v: Vie
                   )}
                 </Section>
               )}
-              {data?.nextPageToken && (
-                <p className="text-xs text-zinc-500">Showing the {MAX_ISSUES} most recently updated. Use the List with the Me filter for the rest.</p>
-              )}
-            </>
+            </div>
           )}
+          <p className="text-xs text-zinc-500 lg:col-span-2">
+            {data?.nextPageToken ? `Showing the ${MAX_ISSUES} most recently updated. ` : ""}
+            Work untouched for {STALE_DAYS} days is left out; the List with the Me filter shows everything.
+          </p>
         </div>
+      )}
 
-        <RecentConfluencePages onViewAll={() => onSetView("confluence")} />
-      </div>
+      <RecentConfluencePages onViewAll={() => onSetView("confluence")} />
     </div>
   );
 }

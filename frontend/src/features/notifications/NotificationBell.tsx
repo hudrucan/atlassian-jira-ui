@@ -18,7 +18,15 @@ import { useNotificationStream } from "./stream";
 export const POLL_MS = 60_000;
 const DAY_MS = 86_400_000;
 
-function describe(e: NotificationEvent): string {
+/** One page of the feed (shared by the bell and Home's "Needs you"). */
+export async function fetchNotificationPage({ pageParam }: { pageParam: string }): Promise<NotificationPage> {
+  const url = `${API}/api/notifications?limit=20${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ""}`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${res.status}`);
+  return res.json();
+}
+
+export function describe(e: NotificationEvent): string {
   switch (e.type) {
     case "mention": return "mentioned you";
     case "reply": return "replied to your comment";
@@ -42,7 +50,7 @@ function describe(e: NotificationEvent): string {
 }
 
 /** Avatar with an initial fallback (some avatars, e.g. app/bot accounts, don't load). */
-function ActorAvatar({ name, url }: { name?: string; url?: string }) {
+export function ActorAvatar({ name, url }: { name?: string; url?: string }) {
   const [broken, setBroken] = useState(false);
   if (url && !broken) {
     return <img src={url} alt="" onError={() => setBroken(true)} className="mt-0.5 h-7 w-7 shrink-0 rounded-full bg-zinc-800" />;
@@ -80,12 +88,7 @@ export function NotificationBell({ onOpen, onOpenPage }: {
 
   const query = useInfiniteQuery({
     queryKey: ["notifications"],
-    queryFn: async ({ pageParam }) => {
-      const url = `${API}/api/notifications?limit=20${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ""}`;
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`${res.status}`);
-      return res.json() as Promise<NotificationPage>;
-    },
+    queryFn: fetchNotificationPage,
     initialPageParam: "",
     getNextPageParam: (last) => last.nextCursor || undefined,
     staleTime: POLL_MS / 2,

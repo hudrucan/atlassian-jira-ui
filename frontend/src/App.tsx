@@ -371,7 +371,7 @@ export default function App() {
             </div>
           )}
           {view === "dashboard" && (
-            <DashboardPage onSetView={setView} onSelectIssue={setSelectedIssueKey} />
+            <DashboardPage onSetView={setView} onSelectIssue={setSelectedIssueKey} onOpenPage={openPageFromNotification} />
           )}
           {view === "list" && <ListView project={project} filters={filters} onIssuesLoaded={setIssuesForFilters} onSelectIssue={setSelectedIssueKey} selectedIssueIds={selectedIssueIds} onSelectionChange={setSelectedIssueIds} />}
           {view === "board" && (
