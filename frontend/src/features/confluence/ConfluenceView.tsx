@@ -148,7 +148,7 @@ function PageList({ selectedId, onSelect }: { selectedId: string | null; onSelec
   );
 }
 
-async function fetchPage(pageId: string): Promise<ConfluencePage> {
+export async function fetchPage(pageId: string): Promise<ConfluencePage> {
   const res = await fetch(`${API}/api/confluence/pages/${pageId}`);
   if (!res.ok) throw new Error(res.status === 404 ? "Page not found (or no access)" : `${res.status}`);
   return res.json() as Promise<ConfluencePage>;

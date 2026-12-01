@@ -109,6 +109,22 @@ describe("Feature: Confluence (read-only)", () => {
       expect(window.location.pathname + window.location.search).toBe("/confluence?page=42");
     });
 
+    it("Given a page is open, then the breadcrumb shows Confluence, its space and title (not the Jira project), and Confluence goes back to the list", async () => {
+      localStorage.setItem("jira-ui-project", JSON.stringify("PROJ"));
+      mockConfluence();
+      const { user, list } = await openConfluence();
+      await user.click((await within(list).findAllByTestId("confluence-page-item"))[0]);
+      await screen.findByTestId("confluence-page");
+
+      const crumbs = screen.getByRole("navigation", { name: "Breadcrumb" });
+      await waitFor(() => expect(crumbs).toHaveTextContent("Home/Confluence/Engineering/Chat design"));
+      expect(crumbs).not.toHaveTextContent("PROJ");
+
+      await user.click(within(crumbs).getByRole("button", { name: "Confluence" }));
+      await waitFor(() => expect(window.location.search).not.toContain("page="));
+      expect(screen.queryByTestId("confluence-page")).not.toBeInTheDocument();
+    });
+
     it("Given a page with a macro, a Jira smart link and an image, then they render as a placeholder, the issue key and the proxied image", async () => {
       mockConfluence();
       window.history.replaceState(null, "", "/confluence?page=42");

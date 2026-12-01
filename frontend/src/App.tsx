@@ -323,7 +323,15 @@ export default function App() {
       </header>
 
       {/* Breadcrumbs */}
-      <Breadcrumbs view={view} project={project} projects={projects} selectedIssueKey={selectedIssueKey} onNavigate={setView} />
+      <Breadcrumbs
+        view={view}
+        project={project}
+        projects={projects}
+        selectedIssueKey={selectedIssueKey}
+        confluencePageId={confluencePage}
+        onNavigate={setView}
+        onConfluenceHome={() => setConfluencePage(null)}
+      />
 
       {/* Sidebar + Main */}
       <div className="relative flex flex-1 overflow-hidden">

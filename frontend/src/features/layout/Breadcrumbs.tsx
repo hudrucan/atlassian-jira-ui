@@ -1,3 +1,5 @@
+import { useQuery } from "@tanstack/react-query";
+import { fetchPage } from "../confluence/ConfluenceView";
 import type { View } from "../../types";
 
 /* ── Breadcrumbs (13.3) ── */
@@ -7,14 +9,25 @@ export function Breadcrumbs({
   project,
   projects,
   selectedIssueKey,
+  confluencePageId,
   onNavigate,
+  onConfluenceHome,
 }: {
   view: View;
   project: string;
   projects: { key: string; name: string; id: string; avatarUrl?: string }[] | undefined;
   selectedIssueKey: string | null;
+  confluencePageId?: string | null;
   onNavigate: (view: View) => void;
+  /** Back to Confluence's Recent/search list (no page open). */
+  onConfluenceHome?: () => void;
 }) {
+  // The page the reader has open (shared cache entry; this never fetches on its own).
+  const { data: page } = useQuery({
+    queryKey: ["confluence-page", confluencePageId],
+    queryFn: () => fetchPage(confluencePageId!),
+    enabled: false,
+  });
   const projectName = projects?.find((p) => p.key === project)?.name;
   const viewLabels: Record<string, string> = {
     dashboard: "Dashboard",
@@ -31,13 +44,19 @@ export function Breadcrumbs({
   // Home always first
   crumbs.push({ label: "Home", onClick: () => onNavigate("dashboard") });
 
-  // Project context
-  if (project && projectName) {
+  // Jira project context: only where the view is about that project.
+  if ((view === "list" || view === "board") && project && projectName) {
     crumbs.push({ label: `${project} — ${projectName}` });
   }
 
   // Current view (if not dashboard)
-  if (view !== "dashboard") {
+  if (view === "confluence") {
+    crumbs.push({ label: "Confluence", onClick: onConfluenceHome ?? (() => onNavigate("confluence")) });
+    if (confluencePageId && page?.id === confluencePageId) {
+      if (page.space?.name || page.space?.key) crumbs.push({ label: page.space.name || page.space.key });
+      crumbs.push({ label: page.title });
+    }
+  } else if (view !== "dashboard") {
     crumbs.push({ label: viewLabels[view] || view, onClick: () => onNavigate(view) });
   }
 
