@@ -23,7 +23,8 @@ self.addEventListener("push", (event) => {
       tag: message.tag,
       data: message.data || {},
       icon: "/icon-192.png",
-      badge: "/icon-192.png",
+      // Android draws the status-bar badge from alpha only: a white glyph on transparent.
+      badge: "/badge-96.png",
     });
   })());
 });
