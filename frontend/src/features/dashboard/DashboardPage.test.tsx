@@ -12,6 +12,7 @@ function myIssues() {
     id: key, key, summary: `Summary of ${key}`, status: { name: status, category }, priority: { name: priority, iconUrl: "" },
     assignee: { accountId: "me", displayName: "Me", avatarUrl: "" }, type: { id: "1", name: type, iconUrl: "" },
     updated: new Date(Date.now() - updatedHoursAgo * 3_600_000).toISOString(),
+    dueDate: null as string | null,
   });
   return [
     issue("BAH-1", "Ready for PO review", "indeterminate", "Medium", 1),
@@ -22,13 +23,14 @@ function myIssues() {
   ];
 }
 
-function mockMyWork(issues = myIssues()) {
+function mockMyWork(issues = myIssues(), { activity = {} as Record<string, object>, feed = [] as object[] } = {}) {
   const base = fetchMock().getMockImplementation()!;
   globalThis.fetch = vi.fn((url: string | URL | Request, init?: RequestInit) => {
     const u = String(url);
-    if (u.includes("/api/issues?") && u.includes("done_days=")) {
-      return Promise.resolve({ ok: true, json: () => Promise.resolve({ issues, nextPageToken: null }) } as Response);
-    }
+    const json = (body: unknown) => Promise.resolve({ ok: true, json: () => Promise.resolve(body) } as Response);
+    if (u.includes("/api/issues?") && u.includes("done_days=")) return json({ issues, nextPageToken: null });
+    if (u.includes("/api/issues/activity?")) return json(activity);
+    if (/\/api\/notifications\?/.test(u)) return json({ events: feed, nextCursor: null });
     return base(url, init);
   });
 }
@@ -139,6 +141,39 @@ describe("Feature: Home is my work", () => {
     expect(item).toHaveTextContent("BAH-91");
     await user.click(item);
     await waitFor(() => expect(window.location.search).toContain("issue=BAH-91"));
+  });
+
+  it("Given due dates, activity and Agent run comments, then rows show them, with one activity call for all rows", async () => {
+    const issues = myIssues();
+    const isoDay = (offset: number) => { const d = new Date(); d.setDate(d.getDate() + offset); return d.toLocaleDateString("en-CA"); };
+    issues[1].dueDate = isoDay(-2); // BAH-2: overdue
+    issues[0].dueDate = isoDay(1);  // BAH-1: due tomorrow
+    const agentRun = {
+      id: "c:1:9", type: "comment", direct: true, epochMs: Date.now() - 3_600_000, timestamp: new Date().toISOString(),
+      actor: { accountId: "bot", displayName: "Agent run Bot", avatarUrl: "" },
+      issue: { key: "BAH-1", summary: "x", type: "Story", status: "", statusCategory: "" },
+      excerpt: "QA passed All required tests passed on run 501.",
+    };
+    const person = (n: string) => ({ accountId: n, displayName: `${n} Person`, avatarUrl: "" });
+    mockMyWork(issues, {
+      activity: { "BAH-2": { since: new Date(Date.now() - 9 * 86_400_000).toISOString(), people: ["Ann", "Ben", "Cat", "Dan", "Eve", "Fay"].map(person) } },
+      feed: [agentRun],
+    });
+    await openHome();
+
+    const row = async (key: string) => (await screen.findAllByTestId("my-work-issue")).find((r) => r.textContent!.includes(key))!;
+    expect(within(await row("BAH-2")).getByTestId("due-chip")).toHaveTextContent("Overdue 2d");
+    expect(within(await row("BAH-1")).getByTestId("due-chip")).toHaveTextContent("Due in 1d");
+    await waitFor(async () => expect(within(await row("BAH-2")).getByTestId("since-chip")).toHaveTextContent("9d in status"));
+    await waitFor(async () => expect(within(await row("BAH-1")).getByTestId("agent-run-chip")).toHaveTextContent("QA passed"));
+
+    const stack = within(await row("BAH-2")).getByTestId("people-stack");
+    expect(stack).toHaveTextContent("+2"); // four avatars, then +2
+    expect(stack).toHaveAttribute("aria-label", expect.stringContaining("Ann Person"));
+
+    const calls = fetchCalls().map(([u]) => String(u)).filter((u) => u.includes("/api/issues/activity?"));
+    expect(calls).toHaveLength(1); // one call for every row
+    expect(new URL(calls[0], "http://x").searchParams.getAll("ids")).toEqual(["BAH-1", "BAH-2", "BAH-3", "BAH-4", "BAH-5"]);
   });
 
   it("Given nothing is assigned to me, then Home says so (no Jira-style project or sprint widgets)", async () => {

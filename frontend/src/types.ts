@@ -18,6 +18,8 @@ export interface Issue {
   assignee: { accountId: string; displayName: string; avatarUrl: string } | null;
   type: { id?: string; name: string; iconUrl: string };
   updated: string;
+  /** yyyy-mm-dd, when set in Jira. */
+  dueDate?: string | null;
 }
 
 export interface TimeTracking {

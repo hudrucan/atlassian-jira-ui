@@ -1,6 +1,7 @@
 """Issue endpoints."""
 
 import asyncio
+from datetime import datetime, timezone
 import logging
 import re
 from fastapi import APIRouter, HTTPException, Path, Query, Request
@@ -8,6 +9,7 @@ from pydantic import BaseModel
 import httpx
 from slowapi import Limiter
 from slowapi.util import get_remote_address
+from .. import ttl_cache
 from ..deps import authed_jira_request
 from ..config import get_settings
 
@@ -228,6 +230,98 @@ def _transition_target(t: dict) -> dict:
 ISSUE_KEY_RE = re.compile(r"^[A-Z][A-Z0-9_]*-\d+$")
 CATEGORY_RANK = {"new": 0, "indeterminate": 1, "done": 2}
 BULK_LIMIT = 50
+
+
+ACTIVITY_LIMIT = 100
+ACTIVITY_TTL = 120
+ACTIVITY_PEOPLE = 6
+
+
+@router.get("/activity")
+async def issue_activity(request: Request, ids: list[str] = Query(min_length=1, max_length=ACTIVITY_LIMIT)):
+    """Per issue: when it last changed status, and who has worked on it (newest first).
+
+    {issueId: {"since": ISO | absent, "people": [{accountId, displayName, avatarUrl}]}}
+    "Worked on" = commented, moved its status or reassigned it, or reported it (like Jira's avatars
+    in "For you"). Two Jira calls side by side (a bulk changelog limited to status/assignee and one
+    search for comments); the raw ~400KB is reduced to a few KB here, and cached for two minutes.
+    """
+    clean = sorted({i for i in ids if i.isdigit()})
+    if not clean:
+        raise HTTPException(status_code=400, detail="ids must be numeric issue ids")
+
+    async def changelog() -> list[dict]:
+        logs: list[dict] = []
+        token: str | None = None
+        while True:
+            body: dict = {"issueIdsOrKeys": clean, "fieldIds": ["status", "assignee"], "maxResults": 1000}
+            if token:
+                body["nextPageToken"] = token
+            data = await authed_jira_request(request, "POST", "/changelog/bulkfetch", json=body) or {}
+            logs += data.get("issueChangeLogs", [])
+            token = data.get("nextPageToken")
+            if not token:
+                return logs
+
+    async def comments() -> list[dict]:
+        data = await authed_jira_request(
+            request, "GET", "/search/jql",
+            params={"jql": f"id in ({','.join(clean)})", "maxResults": ACTIVITY_LIMIT, "fields": "comment,reporter"},
+        ) or {}
+        return data.get("issues", [])
+
+    async def load() -> dict[str, dict]:
+        logs, issues = await asyncio.gather(changelog(), comments())
+        seen: dict[str, dict[str, tuple[int, dict]]] = {i: {} for i in clean}  # issue -> person -> (latest ms, user)
+        since: dict[str, int] = {}
+
+        def touch(issue_id: str, user: dict | None, when_ms: int) -> None:
+            if not user or not user.get("accountId") or issue_id not in seen:
+                return
+            prev = seen[issue_id].get(user["accountId"])
+            if not prev or when_ms > prev[0]:
+                seen[issue_id][user["accountId"]] = (when_ms, user)
+
+        for log in logs:
+            issue_id = str(log.get("issueId"))
+            for h in log.get("changeHistories", []):
+                created = h.get("created")
+                if not isinstance(created, (int, float)):
+                    continue
+                touch(issue_id, h.get("author"), int(created))
+                if any(item.get("fieldId") == "status" or item.get("field") == "status" for item in h.get("items", [])):
+                    since[issue_id] = max(since.get(issue_id, 0), int(created))
+        for issue in issues:
+            issue_id = str(issue.get("id"))
+            fields = issue.get("fields") or {}
+            touch(issue_id, fields.get("reporter"), 0)
+            for c in (fields.get("comment") or {}).get("comments", []):
+                created = _parse_jira_time(c.get("created"))
+                touch(issue_id, c.get("author"), created)
+
+        out: dict[str, dict] = {}
+        for issue_id, people in seen.items():
+            ranked = sorted(people.values(), key=lambda p: -p[0])[:ACTIVITY_PEOPLE]
+            entry: dict = {"people": [_format_user(u) for _, u in ranked]}
+            if issue_id in since:
+                entry["since"] = datetime.fromtimestamp(since[issue_id] / 1000, tz=timezone.utc).isoformat()
+            out[issue_id] = entry
+        return out
+
+    try:
+        return await ttl_cache.cached(f"activity:{','.join(clean)}", ACTIVITY_TTL, load)
+    except httpx.HTTPStatusError as e:
+        raise HTTPException(status_code=e.response.status_code, detail="Jira request failed") from e
+
+
+def _parse_jira_time(value: str | None) -> int:
+    """Jira timestamp (2026-11-30T10:15:00.000+0700) -> epoch ms; 0 when missing or odd."""
+    if not value:
+        return 0
+    try:
+        return int(datetime.strptime(value, "%Y-%m-%dT%H:%M:%S.%f%z").timestamp() * 1000)
+    except ValueError:
+        return 0
 
 
 @router.get("/transitions")

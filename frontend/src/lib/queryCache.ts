@@ -23,6 +23,7 @@ export const PERSISTED_QUERY_KEYS = new Set([
   "issues",
   "issue-types",
   "my-work",
+  "issue-activity",
   "home-confluence",
   "notifications",
   "notifications-read",

@@ -60,6 +60,107 @@ const STEPS: { id: Step; label: string; short?: string; dot: string }[] = [
   { id: "done", label: "Done this week", short: "Done", dot: "bg-green-500" },
 ];
 
+/* ── Extra context per issue (no extra Jira calls except one bulk "status since") ── */
+
+export type AgentRunStage = "implementing" | "pr-ready" | "qa-passed" | "qa-exception";
+
+const AGENT_RUN: { stage: AgentRunStage; match: RegExp; label: string; tone: string }[] = [
+  { stage: "qa-exception", match: /QA exception|QA failed/i, label: "QA exception", tone: "bg-amber-500" },
+  { stage: "qa-passed", match: /^QA passed/i, label: "QA passed", tone: "bg-green-500" },
+  { stage: "pr-ready", match: /Automated implementation complete/i, label: "PR ready", tone: "bg-blue-500" },
+  { stage: "implementing", match: /Automated implementation started/i, label: "Implementing", tone: "bg-zinc-400" },
+];
+
+/** Latest Agent run step per issue, read from the bot's comments already in the notifications feed. */
+export function agentRunStages(events: NotificationEvent[]): Map<string, AgentRunStage> {
+  const out = new Map<string, AgentRunStage>();
+  for (const e of [...events].sort((a, b) => b.epochMs - a.epochMs)) {
+    const key = e.issue?.key;
+    if (!key || out.has(key) || e.type !== "comment" && e.type !== "mention") continue;
+    const text = (e.excerpt || "").replace(/^[^A-Za-z]+/, "");
+    const hit = AGENT_RUN.find((a) => a.match.test(text));
+    if (hit) out.set(key, hit.stage);
+  }
+  return out;
+}
+
+const DAY_MS = 86_400_000;
+
+/** Whole days from today to a yyyy-mm-dd date (negative: overdue). */
+export function daysUntil(date: string, now = new Date()): number {
+  const [y, m, d] = date.split("-").map(Number);
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  return Math.round((new Date(y, m - 1, d).getTime() - today) / DAY_MS);
+}
+
+function DueChip({ date }: { date: string }) {
+  const days = daysUntil(date);
+  const [text, tone] =
+    days < 0 ? [`Overdue ${-days}d`, "text-red-400"]
+      : days === 0 ? ["Due today", "text-amber-400"]
+        : days <= 2 ? [`Due in ${days}d`, "text-amber-400"]
+          : [`Due ${new Date(date + "T00:00:00").toLocaleDateString(undefined, { day: "numeric", month: "short" })}`, "text-zinc-500"];
+  return <span className={`shrink-0 text-xs ${tone}`} title={`Due ${date}`} data-testid="due-chip">{text}</span>;
+}
+
+function AgentRunChip({ stage }: { stage: AgentRunStage }) {
+  const a = AGENT_RUN.find((x) => x.stage === stage)!;
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-zinc-700 px-1.5 py-0.5 text-[11px] text-zinc-300" title={`Agent run: ${a.label}`} data-testid="agent-run-chip">
+      <span className={`h-1.5 w-1.5 rounded-full ${a.tone}`} aria-hidden="true" />
+      {a.label}
+    </span>
+  );
+}
+
+/** Days in the current status; shown from 3 days on, highlighted from a week. */
+function SinceChip({ since }: { since: string }) {
+  const days = Math.floor((Date.now() - Date.parse(since)) / DAY_MS);
+  if (days < 3) return null;
+  return (
+    <span className={`shrink-0 text-xs ${days >= 7 ? "text-amber-400" : "text-zinc-500"}`} title={`In this status since ${new Date(since).toLocaleDateString()}`} data-testid="since-chip">
+      {days}d in status
+    </span>
+  );
+}
+
+type Person = { accountId: string; displayName: string; avatarUrl: string };
+
+interface RowExtras {
+  agentRun?: AgentRunStage;
+  since?: string;
+  people?: Person[];
+}
+
+const STACK_MAX = 4;
+
+function PersonAvatar({ p }: { p: Person }) {
+  const [broken, setBroken] = useState(false);
+  const ring = "h-6 w-6 shrink-0 rounded-full ring-2 ring-zinc-950";
+  return p.avatarUrl && !broken ? (
+    <img src={p.avatarUrl} alt="" title={p.displayName} onError={() => setBroken(true)} className={`${ring} bg-zinc-800`} />
+  ) : (
+    <span title={p.displayName} className={`${ring} flex items-center justify-center bg-zinc-700 text-[10px] font-medium text-zinc-200`}>
+      {(p.displayName || "?").split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase()}
+    </span>
+  );
+}
+
+/** Who has worked on the issue (commented, moved or reassigned it, reported it), newest first. */
+function PeopleStack({ people }: { people: Person[] }) {
+  if (!people.length) return null;
+  const shown = people.slice(0, STACK_MAX);
+  const more = people.length - shown.length;
+  return (
+    <span className="hidden shrink-0 items-center -space-x-1.5 sm:flex" aria-label={`Worked on by ${people.map((p) => p.displayName).join(", ")}`} data-testid="people-stack">
+      {shown.map((p) => <PersonAvatar key={p.accountId} p={p} />)}
+      {more > 0 && (
+        <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-zinc-800 px-1 text-[10px] text-zinc-300 ring-2 ring-zinc-950">+{more}</span>
+      )}
+    </span>
+  );
+}
+
 interface StatusGroup {
   status: string;
   category: string;
@@ -83,11 +184,12 @@ function groupByStatus(issues: Issue[], priorityRank: (name?: string) => number)
 
 /* ── Pieces ── */
 
-function IssueRow({ issue, onSelect, showStatus }: { issue: Issue; onSelect: (key: string) => void; showStatus?: boolean }) {
+function IssueRow({ issue, onSelect, showStatus, extras }: { issue: Issue; onSelect: (key: string) => void; showStatus?: boolean; extras?: RowExtras }) {
+  const done = issue.status?.category === "done";
   return (
     <button
       onClick={() => onSelect(issue.key)}
-      // Phones: key, priority and age on top, the summary below (two lines). Wider: one line.
+      // Phones: key, chips, priority and age on top, the summary below (two lines). Wider: one line.
       className="flex w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-left text-sm transition-colors hover:bg-zinc-800 cursor-pointer sm:flex-nowrap"
       data-testid="my-work-issue"
     >
@@ -96,10 +198,14 @@ function IssueRow({ issue, onSelect, showStatus }: { issue: Issue; onSelect: (ke
       <span className="order-last line-clamp-2 w-full text-zinc-200 sm:order-none sm:w-auto sm:min-w-0 sm:flex-1 sm:truncate" title={issue.summary}>
         {issue.summary}
       </span>
+      {extras?.agentRun && !done && <AgentRunChip stage={extras.agentRun} />}
+      {issue.dueDate && !done && <DueChip date={issue.dueDate} />}
+      {extras?.since && !done && <SinceChip since={extras.since} />}
       {showStatus && <span className="hidden shrink-0 sm:inline"><StatusBadge status={issue.status?.name} category={issue.status?.category} /></span>}
+      {extras?.people && <PeopleStack people={extras.people} />}
       <span className="ml-auto flex shrink-0 items-center gap-3 sm:ml-0">
         <PriorityIcon priority={issue.priority?.name} />
-        <span className="text-xs text-zinc-500 sm:w-14 sm:text-right" title={new Date(issue.updated).toLocaleString()}>{timeAgo(Date.parse(issue.updated))}</span>
+        <span className="text-xs text-zinc-500 sm:w-14 sm:text-right" title={`Updated ${new Date(issue.updated).toLocaleString()}`}>{timeAgo(Date.parse(issue.updated))}</span>
       </span>
     </button>
   );
@@ -149,18 +255,10 @@ function StepCards({ counts, active, onPick }: { counts: Record<Step, number>; a
 }
 
 /** Unread direct notifications (mentions, replies, assignments…), straight from the bell's feed. */
-function NeedsYou({ onSelectIssue, onOpenPage }: { onSelectIssue: (key: string) => void; onOpenPage: (id: string) => void }) {
-  // The bell (always in the header) loads and refreshes this feed; Home only reads it.
-  const { data } = useInfiniteQuery({
-    queryKey: ["notifications"],
-    queryFn: fetchNotificationPage,
-    initialPageParam: "",
-    getNextPageParam: (last) => last.nextCursor || undefined,
-    enabled: false,
-  });
+function NeedsYou({ events, onSelectIssue, onOpenPage }: { events: NotificationEvent[]; onSelectIssue: (key: string) => void; onOpenPage: (id: string) => void }) {
   const { read, markRead } = useReadState();
   const now = Date.now();
-  const unread = (data?.pages ?? []).flatMap((p) => p.events).filter((e) => e.direct && !isRead(e, read));
+  const unread = events.filter((e) => e.direct && !isRead(e, read));
   const shown = unread.slice(0, NEEDS_YOU_COUNT);
 
   const open = (e: NotificationEvent) => {
@@ -279,6 +377,32 @@ export function DashboardPage({ onSetView, onSelectIssue, onOpenPage }: {
     },
     staleTime: CACHE_STATIC,
   });
+  // The bell (always in the header) loads and refreshes this feed; Home only reads it.
+  const { data: feed } = useInfiniteQuery({
+    queryKey: ["notifications"],
+    queryFn: fetchNotificationPage,
+    initialPageParam: "",
+    getNextPageParam: (last) => last.nextCursor || undefined,
+    enabled: false,
+  });
+  const events = useMemo(() => (feed?.pages ?? []).flatMap((p) => p.events), [feed]);
+  const agentRun = useMemo(() => agentRunStages(events), [events]);
+  // When each issue entered its status and who worked on it: fetched after the list shows (it
+  // never blocks it), one backend call for all of them.
+  const ids = useMemo(() => (data?.issues ?? []).map((i) => i.id).sort(), [data]);
+  const { data: activity } = useQuery({
+    queryKey: ["issue-activity", ids.join(",")],
+    queryFn: async () => {
+      const params = new URLSearchParams();
+      ids.forEach((id) => params.append("ids", id));
+      const res = await fetch(`${API}/api/issues/activity?${params}`);
+      if (!res.ok) throw new Error(`${res.status}`);
+      return res.json() as Promise<Record<string, { since?: string; people: Person[] }>>;
+    },
+    enabled: ids.length > 0,
+    staleTime: CACHE_LIST,
+  });
+  const extras = (i: Issue): RowExtras => ({ agentRun: agentRun.get(i.key), since: activity?.[i.id]?.since, people: activity?.[i.id]?.people });
   const [focus, setFocus] = useState<Step | null>(null);
   const [showDone, setShowDone] = useState(false);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -316,7 +440,7 @@ export function DashboardPage({ onSetView, onSelectIssue, onOpenPage }: {
               <span className="text-xs text-zinc-500">{g.issues.length}</span>
             </div>
             <div className="divide-y divide-zinc-800/60">
-              {shown.map((i) => <IssueRow key={i.id} issue={i} onSelect={onSelectIssue} />)}
+              {shown.map((i) => <IssueRow key={i.id} issue={i} onSelect={onSelectIssue} extras={extras(i)} />)}
               {hidden > 0 && (
                 <button
                   onClick={() => setExpanded((prev) => new Set(prev).add(g.status))}
@@ -345,7 +469,7 @@ export function DashboardPage({ onSetView, onSelectIssue, onOpenPage }: {
 
       {data && <StepCards counts={counts} active={focus} onPick={setFocus} />}
 
-      <NeedsYou onSelectIssue={onSelectIssue} onOpenPage={onOpenPage} />
+      <NeedsYou events={events} onSelectIssue={onSelectIssue} onOpenPage={onOpenPage} />
 
       {isLoading ? (
         <LoadingSpinner message="Loading your work…" />
@@ -368,7 +492,7 @@ export function DashboardPage({ onSetView, onSelectIssue, onOpenPage }: {
                 <Section title="Done this week" count={done.length} testId="my-work-done">
                   {doneOpen ? (
                     <div className="divide-y divide-zinc-800 overflow-hidden rounded-lg border border-zinc-700">
-                      {done.map((i) => <IssueRow key={i.id} issue={i} onSelect={onSelectIssue} showStatus />)}
+                      {done.map((i) => <IssueRow key={i.id} issue={i} onSelect={onSelectIssue} showStatus extras={extras(i)} />)}
                     </div>
                   ) : (
                     <button onClick={() => setShowDone(true)} className="text-xs text-blue-400 hover:text-blue-300 cursor-pointer">

@@ -262,3 +262,40 @@ async def test_list_issues_done_days_keeps_only_recently_finished(client):
     assert "assignee = currentUser()" in jql
     assert "(statusCategory != Done OR statusCategoryChangedDate >= -7d)" in jql
     assert "updated >= -90d" in jql
+
+
+@pytest.mark.asyncio
+async def test_activity_gives_status_since_and_people_newest_first_and_is_cached(client):
+    """Given changelogs and comments, then each issue gets its last status change and who worked on it."""
+    alice = {"accountId": "a", "displayName": "Alice", "avatarUrls": {"48x48": "https://x/a.png"}}
+    bob = {"accountId": "b", "displayName": "Bob", "avatarUrls": {"48x48": ""}}
+    carol = {"accountId": "c", "displayName": "Carol", "avatarUrls": {"48x48": ""}}
+    changelog = {"issueChangeLogs": [{"issueId": "10", "changeHistories": [
+        {"created": 1_700_000_000_000, "author": alice, "items": [{"fieldId": "status"}]},
+        {"created": 1_700_500_000_000, "author": bob, "items": [{"fieldId": "assignee"}]},
+    ]}]}
+    search = {"issues": [{"id": "10", "fields": {"reporter": carol, "comment": {"comments": [
+        {"created": "2023-11-25T00:00:00.000+0000", "author": alice},
+    ]}}}]}
+
+    async def jira(request, method, path, **kw):
+        return changelog if path == "/changelog/bulkfetch" else search
+
+    with patch("app.routers.issues.authed_jira_request", new_callable=AsyncMock, side_effect=jira) as mock:
+        first = (await client.get("/api/issues/activity?ids=10")).json()
+        again = (await client.get("/api/issues/activity?ids=10")).json()
+
+    assert first["10"]["since"] == "2023-11-14T22:13:20+00:00"  # the status change, not the reassignment
+    assert [p["displayName"] for p in first["10"]["people"]] == ["Alice", "Bob", "Carol"]  # comment, reassign, reporter
+    assert first["10"]["people"][0] == {"accountId": "a", "displayName": "Alice", "avatarUrl": "https://x/a.png"}
+    assert again == first and mock.await_count == 2  # one changelog + one search; the repeat is cached
+    assert mock.await_args_list[0].kwargs.get("json", {}).get("fieldIds") == ["status", "assignee"] or \
+        mock.await_args_list[1].kwargs.get("json", {}).get("fieldIds") == ["status", "assignee"]
+
+
+@pytest.mark.asyncio
+async def test_activity_rejects_non_numeric_ids(client):
+    with patch("app.routers.issues.authed_jira_request", new_callable=AsyncMock) as mock:
+        resp = await client.get("/api/issues/activity?ids=PROJ-1")
+    assert resp.status_code == 400
+    mock.assert_not_called()
