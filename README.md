@@ -56,8 +56,9 @@ One `uvicorn` process serves the FastAPI backend and the built React frontend on
   Back/Forward, refresh and bookmarks work. No keyboard shortcuts (Esc still closes things).
 - **Fast reopen** — lists (projects, issues, board, Home, notifications) are kept in the
   browser for a day, so opening the app shows them at once and only stale ones refetch; issue
-  details and comments are always loaded fresh. *↻* in the header, or pulling down on a phone,
-  refetches everything on screen. A new build drops the saved lists.
+  details and comments are always loaded fresh. *↻* in the header, pulling down on a phone, or a
+  browser reload refetches everything on screen (a thin bar shows progress; the page stays usable).
+  A new build drops the saved lists.
 
 Things it deliberately leaves to Jira: workflow screens with required fields, custom
 fields, watchers, history, creating projects, admin.

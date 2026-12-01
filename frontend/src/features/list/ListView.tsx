@@ -195,15 +195,30 @@ export function ListView({ project, filters, onIssuesLoaded, onSelectIssue,  sel
           ))}
         </tbody>
       </table>
+      {/* Next page loading: placeholder rows shaped like issues, where they will appear */}
+      {isFetchingNextPage && (
+        <div aria-label="Loading more issues" role="status" data-testid="list-loading-more">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="flex animate-pulse items-center gap-4 border-b border-zinc-900 px-4 py-3.5 sm:px-6">
+              <div className="h-3.5 w-3.5 rounded bg-zinc-800" />
+              <div className="h-3 w-20 rounded bg-zinc-800" />
+              <div className="hidden h-3 w-16 rounded bg-zinc-800 sm:block" />
+              <div className="h-3 flex-1 rounded bg-zinc-800" style={{ maxWidth: `${[60, 45, 52][i]}%` }} />
+              <div className="hidden h-5 w-20 rounded-full bg-zinc-800 sm:block" />
+            </div>
+          ))}
+        </div>
+      )}
       <div ref={sentinelRef} className="flex items-center justify-center gap-3 px-4 py-4 text-sm text-zinc-500" data-testid="list-footer">
         {hasNextPage ? (
-          <button
-            onClick={() => fetchNextPage()}
-            disabled={isFetchingNextPage}
-            className="rounded-md border border-zinc-700 px-3 py-1 text-sm transition-colors hover:bg-zinc-800 disabled:cursor-default disabled:opacity-60 cursor-pointer"
-          >
-            {isFetchingNextPage ? "Loading more…" : `${issues.length} loaded · Load more`}
-          </button>
+          !isFetchingNextPage && (
+            <button
+              onClick={() => fetchNextPage()}
+              className="rounded-md border border-zinc-700 px-3 py-1 text-sm transition-colors hover:bg-zinc-800 cursor-pointer"
+            >
+              {`${issues.length} loaded · Load more`}
+            </button>
+          )
         ) : (
           <span>{issues.length} {issues.length === 1 ? "issue" : "issues"}</span>
         )}

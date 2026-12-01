@@ -19,7 +19,13 @@ const queryClient = new QueryClient({
 });
 
 // Show the last session's lists at once; only stale ones refetch (pull down / ↻ forces a refresh).
-restoreQueryCache(queryClient).finally(() => {
+// A browser reload (⌘R, Chrome's pull-to-refresh) means "get fresh data": still show the saved
+// lists at once, but treat them as stale so everything on screen refetches.
+const isReload = (performance.getEntriesByType?.("navigation")[0] as PerformanceNavigationTiming | undefined)?.type === "reload";
+
+restoreQueryCache(queryClient).then((restored) => {
+  if (restored && isReload) queryClient.invalidateQueries({ refetchType: "none" });
+}).finally(() => {
   persistQueryCache(queryClient);
   createRoot(document.getElementById("root")!).render(
     <StrictMode>

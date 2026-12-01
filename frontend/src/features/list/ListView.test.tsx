@@ -274,6 +274,25 @@ describe("Feature: The list grows as you scroll", () => {
     expect(last).toContain("next_page_token=tok-2");
   });
 
+  it("Given the next page is loading, then placeholder rows show where the issues will appear", async () => {
+    mockTwoPages();
+    const inner = fetchMock().getMockImplementation()!;
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => { release = r; });
+    fetchMock().mockImplementation((url: string | URL | Request, init?: RequestInit) =>
+      String(url).includes("next_page_token=tok-2") ? gate.then(() => inner(url, init)) : inner(url, init));
+    const user = userEvent.setup();
+    render(<App />, { wrapper: createWrapper() });
+    await screen.findByText("PROJ-1");
+
+    await user.click(screen.getByRole("button", { name: "3 loaded · Load more" }));
+    expect(await screen.findByTestId("list-loading-more")).toBeInTheDocument();
+
+    release();
+    expect(await screen.findByText("PROJ-10")).toBeInTheDocument();
+    expect(screen.queryByTestId("list-loading-more")).not.toBeInTheDocument();
+  });
+
   it("Given Jira has more issues, when the end of the list scrolls into view, then the next page loads", async () => {
     mockTwoPages();
     const observers: IntersectionObserverCallback[] = [];

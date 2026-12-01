@@ -25,6 +25,7 @@ import { useTheme } from "./lib/hooks";
 import { JiraHostContext } from "./lib/jira";
 import { useOfflineQueue } from "./lib/offline";
 import { PULL_THRESHOLD, usePullToRefresh, useRefreshAll } from "./lib/refresh";
+import { PullIndicator, TopProgress } from "./components/ui/Progress";
 import { isFilters, isString, usePersistentState } from "./lib/storage";
 import { parseRoute, useRouteSync } from "./lib/router";
 import { LinkRouterContext, type InternalTarget } from "./lib/links";
@@ -73,7 +74,19 @@ export default function App() {
   const [selectedIssueIds, setSelectedIssueIds] = useState<Set<string>>(new Set());
   const { refresh, refreshing } = useRefreshAll();
   const [mainEl, setMainEl] = useState<HTMLElement | null>(null);
-  const pull = usePullToRefresh(mainEl, refresh);
+  // Manual refresh (↻ or pull): a top progress bar while it runs, a brief "Updated" after.
+  const [updatedAt, setUpdatedAt] = useState(0);
+  const [pulled, setPulled] = useState(false);
+  const manualRefresh = useCallback((fromPull = false) => {
+    setPulled(fromPull);
+    return refresh().then(() => { setPulled(false); setUpdatedAt(Date.now()); });
+  }, [refresh]);
+  useEffect(() => {
+    if (!updatedAt) return;
+    const t = setTimeout(() => setUpdatedAt(0), 1500);
+    return () => clearTimeout(t);
+  }, [updatedAt]);
+  const pull = usePullToRefresh(mainEl, () => manualRefresh(true));
 
   // Open Confluence page (read-only view); lives in the URL like the open issue.
   const [confluencePage, setConfluencePage] = useState<string | null>(urlRoute.page ?? null);
@@ -236,7 +249,7 @@ export default function App() {
           </div>
           <div className="flex shrink-0 items-center gap-2">
             <button
-              onClick={() => refresh()}
+              onClick={() => manualRefresh()}
               disabled={refreshing}
               className={`${HEADER_BTN} border border-zinc-700 bg-zinc-900 px-2 text-xs text-zinc-500 hover:border-zinc-600 hover:text-zinc-400 disabled:cursor-default`}
               aria-label="Refresh"
@@ -309,7 +322,17 @@ export default function App() {
       <Breadcrumbs view={view} project={project} projects={projects} selectedIssueKey={selectedIssueKey} onNavigate={setView} />
 
       {/* Sidebar + Main */}
-      <div className="flex flex-1 overflow-hidden">
+      <div className="relative flex flex-1 overflow-hidden">
+        <TopProgress active={refreshing} />
+        {updatedAt > 0 && (
+          <div
+            className="pointer-events-none fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-full border border-zinc-700 bg-zinc-900 px-3 py-1 text-xs text-zinc-300 shadow-lg"
+            role="status"
+            data-testid="refresh-toast"
+          >
+            Updated
+          </div>
+        )}
         <Sidebar
           open={sidebarOpen}
           onClose={() => setSidebarOpen(false)}
@@ -321,17 +344,17 @@ export default function App() {
           onCreateIssue={() => setShowCreateModal(true)}
         />
         <main ref={setMainEl} className="relative flex-1 overflow-auto overscroll-y-contain">
-          {(pull > 0 || refreshing) && (
+          {(pull > 0 || (pulled && refreshing)) && (
             <div
-              className="pointer-events-none absolute left-1/2 top-0 z-30 flex h-8 w-8 -translate-x-1/2 items-center justify-center rounded-full border border-zinc-700 bg-zinc-900 text-zinc-300 shadow-lg"
-              style={{ transform: `translate(-50%, ${refreshing ? 12 : pull - 24}px)`, opacity: refreshing ? 1 : Math.min(1, pull / PULL_THRESHOLD) }}
+              className="pointer-events-none absolute left-1/2 top-0 z-30"
+              style={{
+                transform: `translate(-50%, ${pulled && refreshing ? 16 : Math.min(pull, PULL_THRESHOLD * 1.2) - 32}px)`,
+                opacity: pulled && refreshing ? 1 : Math.min(1, pull / (PULL_THRESHOLD * 0.6)),
+              }}
               data-testid="pull-indicator"
               aria-hidden="true"
             >
-              <Icon
-                name="refresh"
-                className={`h-4 w-4 ${refreshing ? "animate-spin" : pull >= PULL_THRESHOLD ? "text-blue-400" : ""}`}
-              />
+              <PullIndicator progress={pull / PULL_THRESHOLD} refreshing={pulled && refreshing} />
             </div>
           )}
           {view === "dashboard" && (
