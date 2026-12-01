@@ -13,7 +13,7 @@ TYPES = [
 
 @pytest.mark.asyncio
 async def test_type_icon_is_proxied_from_own_site(client):
-    """Given an issue type with a site avatar, then its bytes come back as an image, and types are cached."""
+    """Given an issue type with a site avatar, then its bytes come back as an image; types and bytes are cached."""
     upstream = httpx.Response(200, headers={"content-type": "image/svg+xml"}, content=b"<svg/>")
     with patch("app.routers.issuetypes.authed_jira_request", new_callable=AsyncMock, return_value=TYPES) as types, \
          patch("app.icons.authed_jira_stream", new_callable=AsyncMock, return_value=upstream) as stream:
@@ -25,6 +25,7 @@ async def test_type_icon_is_proxied_from_own_site(client):
     assert "sandbox" in resp.headers["content-security-policy"]
     assert stream.call_args.args[1] == "/rest/api/2/universal_avatar/view/type/issuetype/avatar/10307?size=medium"
     assert types.await_count == 1
+    assert stream.await_count == 1  # the second request is served from the icon cache
 
 
 @pytest.mark.asyncio

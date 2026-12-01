@@ -54,3 +54,12 @@ def _clear_ttl_cache():
     ttl_cache.invalidate()
     yield
     ttl_cache.invalidate()
+
+
+@pytest.fixture(autouse=True)
+def _clear_icon_cache():
+    """Proxied icon bytes are cached per process; start every test without them."""
+    from app import icons
+    icons._icons.clear()
+    yield
+    icons._icons.clear()

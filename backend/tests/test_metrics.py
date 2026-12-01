@@ -21,6 +21,10 @@ def test_label_collapses_ids_and_api_prefixes():
     assert metrics.label("GET", "/wiki/api/v2/pages/12345") == "GET /wiki/pages/{id}"
     assert metrics.label("GET", "/rest/api/3/project/PROJ/role") == "GET /project/{key}/role"
     assert metrics.label("POST", "/rest/api/3/search/jql") == "POST /search/jql"
+    assert (
+        metrics.label("GET", "/rest/api/2/universal_avatar/view/type/issuetype/avatar/10307")
+        == "GET /universal_avatar/view/type/issuetype/avatar/{id}"
+    )
 
 
 @pytest.mark.asyncio

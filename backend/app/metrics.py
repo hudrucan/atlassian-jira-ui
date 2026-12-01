@@ -16,6 +16,8 @@ _status_totals: Counter[str] = Counter()
 # (monotonic time, label, status code, duration in ms) for the last WINDOW_SECONDS.
 _recent: deque[tuple[float, str, int, float]] = deque()
 
+# REST v2/v3 (icons are served from /rest/api/2), Agile and Confluence prefixes.
+_API_PREFIX = re.compile(r"^(/rest/api/\d+|/rest/agile/1\.0|/wiki/api/v2|/wiki/rest/api)(?=/|$)")
 _ISSUE_KEY = re.compile(r"/[A-Z][A-Z0-9_]+-\d+(?=/|$)")
 _NUMBER = re.compile(r"/\d+(?=/|$)")
 _UUID = re.compile(r"/[0-9a-fA-F-]{36}(?=/|$)")
@@ -25,10 +27,7 @@ _PROJECT_KEY = re.compile(r"(/project(?:/search)?/)[A-Z][A-Z0-9_]+(?=/|$)")
 def label(method: str, path: str) -> str:
     """'GET /rest/api/3/issue/ABC-1/comment' -> 'GET /issue/{key}/comment' (ids collapsed)."""
     path = path.split("?", 1)[0]
-    for prefix in ("/rest/api/3", "/rest/agile/1.0", "/wiki/api/v2", "/wiki/rest/api"):
-        if path.startswith(prefix):
-            path = ("/agile" if "agile" in prefix else "/wiki" if "wiki" in prefix else "") + path[len(prefix):]
-            break
+    path = _API_PREFIX.sub(lambda m: "/agile" if "agile" in m.group(0) else "/wiki" if "wiki" in m.group(0) else "", path, count=1)
     path = _ISSUE_KEY.sub("/{key}", path)
     path = _UUID.sub("/{uuid}", path)
     path = _NUMBER.sub("/{id}", path)
