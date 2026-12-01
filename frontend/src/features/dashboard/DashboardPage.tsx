@@ -162,7 +162,7 @@ function StepCards({ counts, active, onPick }: { counts: Record<Step, number>; a
 }
 
 /** Unread direct notifications (mentions, replies, assignments…), straight from the bell's feed. */
-function NeedsYou({ events, onSelectIssue, onOpenPage }: { events: NotificationEvent[]; onSelectIssue: (key: string) => void; onOpenPage: (id: string) => void }) {
+function NeedsYou({ events, onSelectIssue, onOpenPage }: { events: NotificationEvent[]; onSelectIssue: (key: string) => void; onOpenPage: (id: string, commentId?: string) => void }) {
   const { read, markRead } = useReadState();
   const now = Date.now();
   const unread = events.filter((e) => e.direct && !isRead(e, read));
@@ -170,7 +170,7 @@ function NeedsYou({ events, onSelectIssue, onOpenPage }: { events: NotificationE
 
   const open = (e: NotificationEvent) => {
     markRead(e.id);
-    if (e.page) onOpenPage(e.page.id);
+    if (e.page) onOpenPage(e.page.id, e.commentId);
     else if (e.issue) onSelectIssue(e.issue.key);
   };
 
@@ -259,7 +259,7 @@ function RecentConfluencePages({ onViewAll }: { onViewAll: () => void }) {
 export function DashboardPage({ onSetView, onSelectIssue, onOpenPage }: {
   onSetView: (v: View) => void;
   onSelectIssue: (key: string) => void;
-  onOpenPage: (pageId: string) => void;
+  onOpenPage: (pageId: string, commentId?: string) => void;
 }) {
   const { data, isLoading, error } = useQuery({
     queryKey: ["my-work"],

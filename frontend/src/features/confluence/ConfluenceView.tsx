@@ -26,7 +26,14 @@ import { AttachmentViewer } from "../issue/AttachmentViewer";
 
 const PAGE_SIZE = 25;
 
-export function ConfluenceView({ pageId, onOpenPage }: { pageId: string | null; onOpenPage: (id: string | null) => void }) {
+/** A comment to scroll to and highlight (from a notification); the nonce re-triggers for the same id. */
+export type FocusComment = { id: string; nonce: number } | null;
+
+export function ConfluenceView({ pageId, onOpenPage, focusComment = null }: {
+  pageId: string | null;
+  onOpenPage: (id: string | null) => void;
+  focusComment?: FocusComment;
+}) {
   // Desktop: the page list can be folded away to read full width (remembered); with no page open it always shows.
   const [listOpen, setListOpen] = usePersistentState("jira-ui-confluence-list-open", true, (v) => typeof v === "boolean");
   const showList = listOpen || !pageId;
@@ -40,7 +47,7 @@ export function ConfluenceView({ pageId, onOpenPage }: { pageId: string | null; 
       </aside>
       <section className={`${pageId ? "block" : "hidden md:block"} min-h-0 min-w-0 flex-1 overflow-y-auto`}>
         {pageId ? (
-          <PageReader key={pageId} pageId={pageId} onBack={() => onOpenPage(null)} listOpen={showList} onToggleList={() => setListOpen(!showList)} />
+          <PageReader key={pageId} pageId={pageId} focusComment={focusComment} onBack={() => onOpenPage(null)} listOpen={showList} onToggleList={() => setListOpen(!showList)} />
         ) : (
           <div className="flex h-full flex-col items-center justify-center px-6 text-center text-sm text-zinc-500">
             <Icon name="file-text" className="mb-3 h-10 w-10 text-zinc-700" />
@@ -338,11 +345,13 @@ function TreeItem({
 
 function PageReader({
   pageId,
+  focusComment,
   onBack,
   listOpen,
   onToggleList,
 }: {
   pageId: string;
+  focusComment: FocusComment;
   onBack: () => void;
   listOpen: boolean;
   onToggleList: () => void;
@@ -403,7 +412,7 @@ function PageReader({
             {page.version.number ? ` · v${page.version.number}` : ""}
           </p>
           {page.adf ? <AdfRenderer node={page.adf} /> : <p className="text-sm italic text-zinc-600">This page is empty.</p>}
-          <PageComments pageId={page.id} />
+          <PageComments pageId={page.id} focusComment={focusComment} />
         </article>
         {viewerId && attachments.some((a) => a.id === viewerId) && (
           <AttachmentViewer
@@ -420,7 +429,7 @@ function PageReader({
 
 /* ── Page comments (read-only) ── */
 
-function PageComments({ pageId }: { pageId: string }) {
+function PageComments({ pageId, focusComment }: { pageId: string; focusComment: FocusComment }) {
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["confluence-comments", pageId],
     queryFn: async () => {
@@ -434,6 +443,23 @@ function PageComments({ pageId }: { pageId: string }) {
   const inline = data?.inline ?? [];
   const count = (list: ConfluenceComment[]) => list.reduce((n, c) => n + 1 + (c.replies?.length ?? 0), 0);
 
+  // Opened from a notification: once the comments are in, scroll to that one and highlight it briefly.
+  // (All of a page's comments come in one response, so there is nothing more to load.)
+  const [highlightId, setHighlightId] = useState<string | null>(null);
+  const handledNonce = useRef<number | null>(null);
+  const focusLoaded = !!focusComment && [...footer, ...inline].some((c) => c.id === focusComment.id || c.replies?.some((r) => r.id === focusComment.id));
+  useEffect(() => {
+    if (!focusComment || !focusLoaded || handledNonce.current === focusComment.nonce) return;
+    handledNonce.current = focusComment.nonce;
+    setHighlightId(focusComment.id);
+    requestAnimationFrame(() => document.getElementById(`cf-comment-${focusComment.id}`)?.scrollIntoView?.({ behavior: "smooth", block: "center" }));
+  }, [focusComment, focusLoaded]);
+  useEffect(() => {
+    if (!highlightId) return;
+    const t = setTimeout(() => setHighlightId(null), 2500);
+    return () => clearTimeout(t);
+  }, [highlightId]);
+
   return (
     <section className="mt-10 border-t border-zinc-800 pt-6" data-testid="confluence-comments">
       <h2 className="mb-3 text-sm font-semibold text-zinc-200">Comments{data ? ` (${count(footer)})` : ""}</h2>
@@ -445,14 +471,14 @@ function PageComments({ pageId }: { pageId: string }) {
       )}
       {data && footer.length === 0 && <p className="text-xs text-zinc-500" data-testid="confluence-no-comments">No comments.</p>}
       <ul className="space-y-3">
-        {footer.map((c) => <CommentThread key={c.id} comment={c} />)}
+        {footer.map((c) => <CommentThread key={c.id} comment={c} highlightId={highlightId} />)}
       </ul>
 
       {inline.length > 0 && (
         <>
           <h2 className="mb-3 mt-8 text-sm font-semibold text-zinc-200">Inline comments ({count(inline)})</h2>
           <ul className="space-y-3" data-testid="confluence-inline-comments">
-            {inline.map((c) => <CommentThread key={c.id} comment={c} />)}
+            {inline.map((c) => <CommentThread key={c.id} comment={c} highlightId={highlightId} />)}
           </ul>
         </>
       )}
@@ -461,7 +487,7 @@ function PageComments({ pageId }: { pageId: string }) {
   );
 }
 
-function CommentThread({ comment: c }: { comment: ConfluenceComment }) {
+function CommentThread({ comment: c, highlightId }: { comment: ConfluenceComment; highlightId: string | null }) {
   return (
     <li className={c.resolved ? "opacity-60" : undefined} data-testid="confluence-comment">
       {c.selection && (
@@ -469,11 +495,11 @@ function CommentThread({ comment: c }: { comment: ConfluenceComment }) {
           {c.selection}
         </blockquote>
       )}
-      <CommentCard comment={c} resolved={c.resolved} />
+      <CommentCard comment={c} resolved={c.resolved} highlighted={highlightId === c.id} />
       {!!c.replies?.length && (
         <ul className="ml-4 mt-2 space-y-2 border-l-2 border-zinc-800 pl-3 sm:ml-8">
           {c.replies.map((r) => (
-            <li key={r.id}><CommentCard comment={r} /></li>
+            <li key={r.id}><CommentCard comment={r} highlighted={highlightId === r.id} /></li>
           ))}
         </ul>
       )}
@@ -481,9 +507,13 @@ function CommentThread({ comment: c }: { comment: ConfluenceComment }) {
   );
 }
 
-function CommentCard({ comment: c, resolved }: { comment: ConfluenceComment; resolved?: boolean }) {
+function CommentCard({ comment: c, resolved, highlighted = false }: { comment: ConfluenceComment; resolved?: boolean; highlighted?: boolean }) {
   return (
-    <div className="rounded-lg border border-zinc-800 bg-zinc-900/50 p-3">
+    <div
+      id={`cf-comment-${c.id}`}
+      className={`scroll-mt-4 rounded-lg border bg-zinc-900/50 p-3 transition-colors duration-700 ${highlighted ? "border-blue-500 ring-2 ring-blue-500/30" : "border-zinc-800"}`}
+      data-highlighted={highlighted || undefined}
+    >
       <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
         {c.author?.avatarUrl && <img src={c.author.avatarUrl} alt="" className="h-5 w-5 rounded-full" />}
         <span className="font-medium text-zinc-200">{c.author?.displayName || "Unknown"}</span>

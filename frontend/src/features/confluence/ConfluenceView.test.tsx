@@ -225,6 +225,20 @@ describe("Feature: Confluence (read-only)", () => {
       expect(within(section).queryByRole("button", { name: /reply|comment/i })).not.toBeInTheDocument();
     });
 
+    it("Given Taskara opened from a push on ?page=…&comment=…, then that reply is scrolled to and highlighted", async () => {
+      const spy = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
+      mockConfluence();
+      window.history.replaceState(null, "", "/confluence?page=42&comment=r1");
+      render(<App />, { wrapper: createWrapper() });
+      const section = await screen.findByTestId("confluence-comments");
+      await waitFor(() => {
+        const highlighted = section.querySelector("[data-highlighted]");
+        expect(highlighted).toHaveTextContent("Thanks!");
+      });
+      await waitFor(() => expect(spy.mock.contexts.some((el) => (el as Element).id === "cf-comment-r1")).toBe(true));
+      spy.mockRestore();
+    });
+
     it("Given a page without comments, then it says so", async () => {
       mockConfluence();
       window.history.replaceState(null, "", "/confluence?page=43");

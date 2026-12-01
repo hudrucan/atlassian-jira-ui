@@ -34,14 +34,14 @@ self.addEventListener("notificationclick", (event) => {
     const client = windows[0];
     if (client) {
       await client.focus();
-      if (data.pageId) client.postMessage({ type: "taskara-open-notification", pageId: data.pageId });
+      if (data.pageId) client.postMessage({ type: "taskara-open-notification", pageId: data.pageId, commentId: data.commentId || undefined });
       else if (data.key) client.postMessage({ type: "taskara-open-notification", key: data.key, commentId: data.commentId || undefined });
       return;
     }
     // Taskara was closed: the URL carries the comment so the panel scrolls to it once loaded.
     const comment = data.commentId ? `&comment=${encodeURIComponent(data.commentId)}` : "";
     const url = data.pageId
-      ? `/confluence?page=${encodeURIComponent(data.pageId)}`
+      ? `/confluence?page=${encodeURIComponent(data.pageId)}${comment}`
       : data.key ? `/list?issue=${encodeURIComponent(data.key)}${comment}` : "/";
     await self.clients.openWindow(url);
   })());

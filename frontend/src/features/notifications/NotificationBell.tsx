@@ -75,7 +75,7 @@ function groupLabel(epochMs: number, now: number): string {
 export function NotificationBell({ onOpen, onOpenPage }: {
   onOpen: (issueKey: string, commentId?: string) => void;
   /** A Confluence notification: open the page in the reader. */
-  onOpenPage: (pageId: string) => void;
+  onOpenPage: (pageId: string, commentId?: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = usePersistentState<"direct" | "all">("jira-ui-notifications-tab", "direct", (v) => v === "direct" || v === "all");
@@ -150,7 +150,7 @@ export function NotificationBell({ onOpen, onOpenPage }: {
   const openEvent = (e: NotificationEvent) => {
     markRead(e.id);
     setOpen(false);
-    if (e.page) onOpenPage(e.page.id);
+    if (e.page) onOpenPage(e.page.id, e.commentId);
     else if (e.issue) onOpen(e.issue.key, e.commentId);
   };
 

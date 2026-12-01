@@ -35,6 +35,12 @@ import type { Filters, Issue, View } from "./types";
 /** Header controls share one height so the row lines up. */
 const HEADER_BTN = "flex h-[30px] shrink-0 items-center rounded-md transition-colors cursor-pointer";
 
+/** `?comment=123` from a push tapped while Taskara was closed (see public/push-sw.js). */
+function urlComment(): string | null {
+  const id = new URLSearchParams(window.location.search).get("comment");
+  return id && /^[\w-]{1,40}$/.test(id) ? id : null;
+}
+
 export default function App() {
   const [theme, toggleTheme] = useTheme();
 
@@ -70,8 +76,13 @@ export default function App() {
   // Comment to scroll to when an issue is opened from a notification (nonce re-triggers for the same id).
   // Opened cold from a push (`?issue=KEY-1&comment=123`, see public/push-sw.js): start focused on it.
   const [focusComment, setFocusComment] = useState<{ id: string; nonce: number } | null>(() => {
-    const id = new URLSearchParams(window.location.search).get("comment");
-    return urlRoute.issue && id && /^[\w-]{1,40}$/.test(id) ? { id, nonce: Date.now() } : null;
+    const id = urlComment();
+    return urlRoute.issue && id ? { id, nonce: Date.now() } : null;
+  });
+  // The same for a Confluence page's comment; tied to its page so it never leaks into another one.
+  const [focusPageComment, setFocusPageComment] = useState<{ pageId: string; id: string; nonce: number } | null>(() => {
+    const id = urlComment();
+    return !urlRoute.issue && urlRoute.page && id ? { pageId: urlRoute.page, id, nonce: Date.now() } : null;
   });
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -115,8 +126,9 @@ export default function App() {
     setSelectedIssueKey(key);
     setFocusComment(commentId ? { id: commentId, nonce: Date.now() } : null);
   }, []);
-  const openPageFromNotification = useCallback((pageId: string) => {
+  const openPageFromNotification = useCallback((pageId: string, commentId?: string) => {
     setSelectedIssueKey(null);
+    setFocusPageComment(commentId ? { pageId, id: commentId, nonce: Date.now() } : null);
     setView("confluence");
     setConfluencePage(pageId);
   }, [setView]);
@@ -127,7 +139,7 @@ export default function App() {
     if (!sw) return;
     const onMessage = (e: MessageEvent) => {
       if (e.data?.type !== "taskara-open-notification") return;
-      if (typeof e.data.pageId === "string") openPageFromNotification(e.data.pageId);
+      if (typeof e.data.pageId === "string") openPageFromNotification(e.data.pageId, e.data.commentId);
       else if (typeof e.data.key === "string") openFromNotification(e.data.key, e.data.commentId);
     };
     sw.addEventListener("message", onMessage);
@@ -381,7 +393,7 @@ export default function App() {
           {view === "board" && (
             <BoardView project={project} filters={filters} onIssuesLoaded={setIssuesForFilters} onSelectIssue={setSelectedIssueKey} isOnline={isOnline} queueMutation={queueMutation} />
           )}
-          {view === "confluence" && <ConfluenceView pageId={confluencePage} onOpenPage={setConfluencePage} />}
+          {view === "confluence" && <ConfluenceView pageId={confluencePage} onOpenPage={setConfluencePage} focusComment={focusPageComment?.pageId === confluencePage ? focusPageComment : null} />}
           {view === "about" && <AboutPage />}
           {view === "settings" && <SettingsPage />}
         </main>
