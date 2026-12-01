@@ -41,6 +41,10 @@ export const PRIORITY_DOT: Record<string, string> = {
   Lowest: "bg-zinc-500",
 };
 
+/** Optical nudge (px) for Jira's single-chevron icons: geometrically centred, but a thin "^" reads
+ *  high and a "v" low next to a round avatar. */
+const PRIORITY_NUDGE: Record<string, number> = { High: 1, Low: -1 };
+
 /** Jira's own icon for the priority (incl. custom ones like P0–P3), proxied by the backend;
  *  a colour dot while priorities load or when there is no icon. */
 export function PriorityIcon({ priority }: { priority: string }) {
@@ -63,6 +67,7 @@ export function PriorityIcon({ priority }: { priority: string }) {
         alt={label}
         title={priority}
         className="h-4 w-4 shrink-0"
+        style={PRIORITY_NUDGE[priority] ? { transform: `translateY(${PRIORITY_NUDGE[priority]}px)` } : undefined}
         onError={() => setBroken(true)}
       />
     );
