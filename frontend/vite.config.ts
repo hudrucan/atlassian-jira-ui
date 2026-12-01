@@ -46,6 +46,8 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ["**/*.{js,css,html,ico,png,svg,woff,woff2}"],
+        // Web Push (push + notificationclick handlers), see public/push-sw.js.
+        importScripts: ["push-sw.js"],
         // Never answer direct API navigations (e.g. an attachment opened in a new tab) with the SPA shell.
         navigateFallbackDenylist: [/^\/api\//],
         runtimeCaching: [

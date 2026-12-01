@@ -19,7 +19,7 @@ from . import metrics, notify_watch
 from .config import get_settings
 from .jira_client import close_client
 from .routers import projects, issues, boards, search, priorities, labels, sprints
-from .routers import comments, attachments, users, notifications, confluence, issuetypes
+from .routers import comments, attachments, users, notifications, confluence, issuetypes, push
 from .routers import settings as settings_router
 from .spa import mount_frontend, resolve_dist
 from .version import __version__
@@ -86,6 +86,7 @@ app.include_router(attachments.router)
 app.include_router(attachments.upload_router)
 app.include_router(users.router)
 app.include_router(notifications.router)
+app.include_router(push.router)
 app.include_router(confluence.router)
 
 

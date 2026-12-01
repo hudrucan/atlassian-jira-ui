@@ -102,6 +102,16 @@ export default function App() {
     setSelectedIssueKey(key);
     setFocusComment(commentId ? { id: commentId, nonce: Date.now() } : null);
   }, []);
+  // A push notification was clicked while Taskara was open (see public/push-sw.js).
+  useEffect(() => {
+    const sw = "serviceWorker" in navigator ? navigator.serviceWorker : undefined;
+    if (!sw) return;
+    const onMessage = (e: MessageEvent) => {
+      if (e.data?.type === "taskara-open-notification" && typeof e.data.key === "string") openFromNotification(e.data.key, e.data.commentId);
+    };
+    sw.addEventListener("message", onMessage);
+    return () => sw.removeEventListener("message", onMessage);
+  }, [openFromNotification]);
   const handleCloseCreateModal = useCallback(() => setShowCreateModal(false), []);
 
   // Jira connection (host for "open in Jira" links; whether the API token is configured)

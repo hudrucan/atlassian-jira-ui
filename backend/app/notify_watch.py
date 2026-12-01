@@ -1,6 +1,6 @@
 """Background watcher: notices new Jira activity on my issues and tells open tabs at once.
 
-Runs only while someone listens (an open tab's stream). Each tick is one light Jira search for the
+Runs only while someone listens: an open tab's stream, or a device subscribed to push. Each tick is one light Jira search for the
 most recently updated issue involving me; only when that moves does it build the events (the same
 code as the bell's feed) and broadcast the new ones. Outside working hours it ticks less often.
 """
@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 
 from . import notify_hub
 from .deps import authed_jira_request
-from .routers import notifications
+from .routers import notifications, push
 
 logger = logging.getLogger(__name__)
 
@@ -80,6 +80,10 @@ class Watcher:
         notifications.invalidate_newest_page()
         if fresh:
             notify_hub.broadcast("notifications", {"events": fresh})
+            try:
+                await push.push_events(fresh, notifications.get_read_state())
+            except Exception as e:  # a push service hiccup must not stall the watcher
+                logger.warning("Push failed: %s", e)
         return fresh
 
     async def _events(self, start: datetime, now: datetime) -> tuple[datetime, list[dict]]:
@@ -88,10 +92,10 @@ class Watcher:
 
     async def run(self) -> None:
         while True:
-            if notify_hub.listener_count() == 0:
-                notify_hub.listener_added.clear()
+            if notify_hub.listener_count() == 0 and not push.has_subscriptions():
+                notify_hub.wake.clear()
                 self.checked_at = None  # re-baseline after an idle period
-                await notify_hub.listener_added.wait()
+                await notify_hub.wake.wait()
                 continue
             try:
                 await self.check()

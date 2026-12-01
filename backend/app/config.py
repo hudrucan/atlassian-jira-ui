@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     # Empty → backend/.state. Never committed.
     state_dir: str = ""
 
+    # VAPID "sub" claim sent to push services (a contact for the push service operator).
+    vapid_subject: str = "mailto:taskara@example.com"
+
     @property
     def site_url(self) -> str:
         """Site root (Jira at /rest/…, Confluence at /wiki/…)."""

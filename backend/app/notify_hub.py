@@ -9,14 +9,14 @@ from typing import Any
 QUEUE_SIZE = 50
 
 _listeners: set[asyncio.Queue] = set()
-# Set when someone starts listening, so an idle watcher wakes up at once.
-listener_added = asyncio.Event()
+# Set when someone starts listening (a tab's stream, a push subscription): an idle watcher wakes up.
+wake = asyncio.Event()
 
 
 def subscribe() -> asyncio.Queue:
     queue: asyncio.Queue = asyncio.Queue(maxsize=QUEUE_SIZE)
     _listeners.add(queue)
-    listener_added.set()
+    wake.set()
     return queue
 
 

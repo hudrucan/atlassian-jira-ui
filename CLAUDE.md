@@ -11,7 +11,9 @@ See README.md for setup and day-to-day commands.
   `authed_jira_stream`, `require_credentials`) → `app/jira_client.py`. Every outgoing call is counted
   (`app/metrics.py`, `GET /api/metrics`) — check it after changes that add requests or polling.
   `app/notify_watch.py` is the only background Jira poller (runs while a notification stream is open);
-  local state that must survive restarts goes through `app/state_store.py` (`backend/.state/`, gitignored). Auth is the API token from
+  local state that must survive restarts goes through `app/state_store.py` (`backend/.state/`, gitignored).
+  Web Push is `app/webpush.py` (VAPID + RFC 8291 on `cryptography`, no pywebpush) and `routers/push.py`;
+  the service worker loads `frontend/public/push-sw.js` via workbox `importScripts`. Auth is the API token from
   `backend/.env` only — no OAuth, sessions or login (removed from upstream; don't reintroduce).
 - `frontend/` — React 19 + Vite + Tailwind 4 + TanStack Query + TipTap. Built to `frontend/dist`,
   served by the backend on :5173. `src/App.tsx` is only the shell; code lives in `src/types.ts`,

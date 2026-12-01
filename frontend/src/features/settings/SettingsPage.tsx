@@ -1,9 +1,10 @@
 import { Icon } from "../../components/ui/Icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-
 import { LoadingSpinner } from "../../components/ui/Feedback";
 import { API } from "../../lib/api";
+import { usePush } from "../notifications/push";
+import type { PushStatus } from "../notifications/push";
 
 /* ── Settings Page ───────────────────────────────────────────────── */
 export function SettingsPage() {
@@ -193,6 +194,9 @@ export function SettingsPage() {
         </div>
       </section>
 
+      {/* Push notifications (this device) */}
+      <PushSettings />
+
       {/* App Preferences */}
       <section className="rounded-lg border border-zinc-700 bg-zinc-900/50 p-5">
         <h2 className="text-lg font-semibold text-zinc-200 mb-4">App Preferences</h2>
@@ -222,3 +226,45 @@ export function SettingsPage() {
     </div>
   );
 }
+
+const PUSH_STATUS_TEXT: Record<PushStatus, string> = {
+  unsupported: "This browser can't receive push notifications here (it needs HTTPS and a service worker).",
+  "ios-needs-install": "On iPhone/iPad, add Taskara to the Home Screen (Share → Add to Home Screen) and turn push on from there.",
+  denied: "Notifications are blocked for this site in the browser's settings.",
+  off: "Off on this device.",
+  on: "On for this device.",
+};
+
+function PushSettings() {
+  const push = usePush();
+  const btn = "rounded-md px-3 py-1.5 text-sm font-medium transition-colors disabled:opacity-50 cursor-pointer";
+  return (
+    <section className="rounded-lg border border-zinc-700 bg-zinc-900/50 p-5 mb-6" data-testid="push-settings">
+      <h2 className="text-lg font-semibold text-zinc-200 mb-1">Push notifications</h2>
+      <p className="mb-3 text-sm text-zinc-500">
+        Mentions, replies, assignments and comments on your issues, even when Taskara is closed. The lock screen shows the
+        issue key, who did what and a short excerpt.
+      </p>
+      <p className="mb-3 text-sm text-zinc-300" data-testid="push-status">{push.status ? PUSH_STATUS_TEXT[push.status] : "Checking…"}</p>
+      <div className="flex flex-wrap gap-2">
+        {push.status === "off" && (
+          <button onClick={push.enable} disabled={push.busy} className={`${btn} bg-blue-600 text-white hover:bg-blue-500`}>
+            Turn on for this device
+          </button>
+        )}
+        {push.status === "on" && (
+          <>
+            <button onClick={push.sendTest} disabled={push.busy} className={`${btn} border border-zinc-700 text-zinc-300 hover:bg-zinc-800`}>
+              Send a test
+            </button>
+            <button onClick={push.disable} disabled={push.busy} className={`${btn} border border-zinc-700 text-zinc-400 hover:bg-zinc-800`}>
+              Turn off
+            </button>
+          </>
+        )}
+      </div>
+      {push.error && <p className="mt-2 text-sm text-red-400" role="alert">{push.error}</p>}
+    </section>
+  );
+}
+

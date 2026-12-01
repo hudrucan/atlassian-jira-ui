@@ -39,6 +39,12 @@ One `uvicorn` process serves the FastAPI backend and the built React frontend on
   end marker; clicking one opens the issue and scrolls to the comment.
   (Atlassian's own notification inbox isn't available to API tokens, so @mentions on issues
   you don't watch are not picked up.)
+- **Push notifications** — *Settings → Push notifications → Turn on for this device* (per
+  browser/device). New *direct* activity (mentions, replies, assignments, comments on your
+  issues) is pushed even when Taskara is closed: `KEY · who did what` plus a short excerpt;
+  clicking opens the issue. Needs HTTPS (or `localhost`); on iPhone/iPad, add Taskara to the Home
+  Screen first. Pushes come from this Mac's backend, so the Mac must be awake. Nothing extra to
+  install: VAPID keys and subscriptions are kept in `backend/.state/`.
 - **Confluence (read-only)** — recently viewed pages and search (loaded as you scroll), the
   space's page tree, and a page reader with images, tables, smart links and comments; macros
   show a placeholder. The page list can be hidden for a wider reader. Links to Jira
