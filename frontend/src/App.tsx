@@ -371,15 +371,7 @@ export default function App() {
             </div>
           )}
           {view === "dashboard" && (
-            <DashboardPage
-              projects={projects}
-              project={project}
-              onSelectProject={setProject}
-              onSetView={setView}
-              onCreateIssue={() => setShowCreateModal(true)}
-              onOpenSearch={() => setCommandPaletteOpen(true)}
-              onSelectIssue={setSelectedIssueKey}
-            />
+            <DashboardPage onSetView={setView} onSelectIssue={setSelectedIssueKey} />
           )}
           {view === "list" && <ListView project={project} filters={filters} onIssuesLoaded={setIssuesForFilters} onSelectIssue={setSelectedIssueKey} selectedIssueIds={selectedIssueIds} onSelectionChange={setSelectedIssueIds} />}
           {view === "board" && (

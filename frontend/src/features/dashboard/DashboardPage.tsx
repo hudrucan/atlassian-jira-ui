@@ -1,11 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
-import { useContext } from "react";
-import { LoadingSpinner } from "../../components/ui/Feedback";
+import { useContext, useMemo, useState } from "react";
+import { ErrorDisplay, LoadingSpinner } from "../../components/ui/Feedback";
 import { Icon } from "../../components/ui/Icon";
-import { OpenInJira } from "../../components/ui/OpenInJira";
-import { StatusBadge } from "../../components/ui/StatusBadge";
-import { ProjectAvatar, ProjectSearchInput, useProjectPicker } from "../projects/ProjectPicker";
-import { API, CACHE_LIST } from "../../lib/api";
+import { IssueTypeIcon, PriorityIcon, StatusBadge } from "../../components/ui/StatusBadge";
+import { API, CACHE_LIST, CACHE_STATIC } from "../../lib/api";
 import { timeAgo } from "../../lib/format";
 import { LinkRouterContext } from "../../lib/links";
 import type { ConfluenceSearchPage, Issue, View } from "../../types";
@@ -59,228 +57,199 @@ function RecentConfluencePages({ onViewAll }: { onViewAll: () => void }) {
   );
 }
 
-/* ── Dashboard Landing Page (13.4) ── */
+/* ── Home: My work ──
+ * What is assigned to me, across every project, laid out by where it is in the workflow: in
+ * progress (grouped by status, earliest step first), to do (most urgent first), and what I
+ * finished this week. One Jira search; the issue opens in the panel.
+ */
 
-/** Sprints left "active" in Jira long after their end date are noise, not work in progress. */
-export const STALE_SPRINT_DAYS = 14;
+export const DONE_DAYS = 7;
+const MAX_ISSUES = 100;
+/** Issues shown per status before "+N more", so one long column doesn't bury the rest. */
+export const GROUP_PREVIEW = 5;
 
-export function DashboardPage({
-  projects,
-  project,
-  onSelectProject,
-  onSetView,
-  onCreateIssue,
-  onOpenSearch,
-  onSelectIssue,
-}: {
-  projects: { key: string; name: string; id: string; avatarUrl?: string }[] | undefined;
-  /** Selected project: active sprints are limited to its boards. */
-  project: string;
-  onSelectProject: (key: string) => void;
-  onSetView: (v: View) => void;
-  onCreateIssue: () => void;
-  onOpenSearch: () => void;
-  onSelectIssue?: (key: string) => void;
-}) {
-  const picker = useProjectPicker(projects, 6);
-  const projectName = projects?.find((p) => p.key === project)?.name;
-  const { data: sprintsData, isLoading: sprintsQueryLoading } = useQuery({
-    queryKey: ["dashboard-sprints", project],
+type Category = "new" | "indeterminate" | "done";
+
+/** Rough workflow position from a status name (Jira doesn't expose the order): lower comes first. */
+export function stepRank(name: string, category: string): number {
+  const n = name.toLowerCase();
+  if (category === "new") return /ready/.test(n) ? 0 : /backlog/.test(n) ? 2 : 1;
+  if (/release|controlled|deploy|launch/.test(n)) return 5;
+  if (/\bpo\b|signoff|sign-off|approv|accept/.test(n)) return 4;
+  if (/qa|test|verif/.test(n)) return 3;
+  if (/review/.test(n)) return 2;
+  if (/progress|develop|doing|implement/.test(n)) return 0;
+  return 1;
+}
+
+interface StatusGroup {
+  status: string;
+  category: string;
+  issues: Issue[];
+}
+
+function groupByStatus(issues: Issue[], priorityRank: (name?: string) => number): StatusGroup[] {
+  const groups = new Map<string, StatusGroup>();
+  for (const issue of issues) {
+    const status = issue.status?.name || "—";
+    const g = groups.get(status) ?? { status, category: issue.status?.category || "", issues: [] };
+    g.issues.push(issue);
+    groups.set(status, g);
+  }
+  const ordered = [...groups.values()].sort((a, b) => stepRank(a.status, a.category) - stepRank(b.status, b.category) || a.status.localeCompare(b.status));
+  for (const g of ordered) {
+    g.issues.sort((a, b) => priorityRank(a.priority?.name) - priorityRank(b.priority?.name) || Date.parse(b.updated) - Date.parse(a.updated));
+  }
+  return ordered;
+}
+
+function IssueRow({ issue, onSelect, showStatus }: { issue: Issue; onSelect: (key: string) => void; showStatus?: boolean }) {
+  const updated = (
+    <span className="shrink-0 text-xs text-zinc-500 sm:w-14 sm:text-right" title={new Date(issue.updated).toLocaleString()}>
+      {timeAgo(Date.parse(issue.updated))}
+    </span>
+  );
+  return (
+    <button
+      onClick={() => onSelect(issue.key)}
+      // Phones: key, priority and age on top, the summary below (two lines). Wider: one line.
+      className="flex w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-left text-sm transition-colors hover:bg-zinc-800 cursor-pointer sm:flex-nowrap"
+      data-testid="my-work-issue"
+    >
+      <IssueTypeIcon type={issue.type} />
+      <span className="shrink-0 font-mono text-xs text-blue-400 sm:w-[5.5rem]">{issue.key}</span>
+      <span className="order-last line-clamp-2 w-full text-zinc-200 sm:order-none sm:w-auto sm:min-w-0 sm:flex-1 sm:truncate" title={issue.summary}>
+        {issue.summary}
+      </span>
+      {showStatus && <span className="hidden shrink-0 sm:inline"><StatusBadge status={issue.status?.name} category={issue.status?.category} /></span>}
+      <span className="ml-auto flex shrink-0 items-center gap-3 sm:ml-0">
+        <PriorityIcon priority={issue.priority?.name} />
+        {updated}
+      </span>
+    </button>
+  );
+}
+
+function Section({ title, count, children, testId }: { title: string; count: number; children: React.ReactNode; testId: string }) {
+  return (
+    <section data-testid={testId}>
+      <h3 className="mb-2 flex items-baseline gap-2 text-sm font-semibold uppercase tracking-wider text-zinc-300">
+        {title} <span className="text-xs font-normal normal-case tracking-normal text-zinc-500">{count}</span>
+      </h3>
+      {children}
+    </section>
+  );
+}
+
+export function DashboardPage({ onSetView, onSelectIssue }: { onSetView: (v: View) => void; onSelectIssue: (key: string) => void }) {
+  const { data, isLoading, error } = useQuery({
+    queryKey: ["my-work"],
     queryFn: async () => {
-      const res = await fetch(`${API}/api/sprints?state=active&project=${encodeURIComponent(project)}`);
-      if (!res.ok) return { sprints: [] };
-      return res.json() as Promise<{ sprints: { id: number; name: string; state: string; startDate: string; endDate: string; goal: string; boardId: number; boardName: string }[] }>;
+      const params = new URLSearchParams({ assignee: "me", done_days: String(DONE_DAYS), max_results: String(MAX_ISSUES), sort_by: "updated", sort_order: "DESC" });
+      const res = await fetch(`${API}/api/issues?${params}`);
+      if (!res.ok) throw new Error(`${res.status}`);
+      return res.json() as Promise<{ issues: Issue[]; nextPageToken?: string | null }>;
     },
-    enabled: !!project,
     staleTime: CACHE_LIST,
   });
-  const sprintsLoading = !!project && sprintsQueryLoading;
-
-  const { data: recentIssues, isLoading: issuesLoading } = useQuery({
-    queryKey: ["dashboard-recent-issues", "involving-me"],
+  // Jira lists priorities most urgent first; that order ranks the to-do list.
+  const { data: priorities } = useQuery({
+    queryKey: ["priorities"],
     queryFn: async () => {
-      // Only issues I'm assigned to, reported or watch — not whatever changed last across the site.
-      const res = await fetch(`${API}/api/issues?sort_by=updated&sort_order=DESC&max_results=5&involving=me`);
-      if (!res.ok) return { issues: [], total: 0 };
-      return res.json() as Promise<{ issues: Issue[]; total: number }>;
+      const res = await fetch(`${API}/api/priorities`);
+      if (!res.ok) throw new Error(`${res.status}`);
+      return res.json() as Promise<{ id: string; name: string }[]>;
     },
+    staleTime: CACHE_STATIC,
   });
+  const [showDone, setShowDone] = useState(false);
 
-  const staleBefore = Date.now() - STALE_SPRINT_DAYS * 86_400_000;
-  const activeSprints = (sprintsData?.sprints ?? []).filter(
-    (s) => s.state === "active" && !(s.endDate && new Date(s.endDate).getTime() < staleBefore),
+  const { inProgress, toDo, done } = useMemo(() => {
+    const order = new Map((priorities ?? []).map((p, i) => [p.name, i]));
+    const rank = (name?: string) => (name && order.has(name) ? order.get(name)! : order.size);
+    const by = (c: Category) => (data?.issues ?? []).filter((i) => (i.status?.category || "new") === c);
+    const doneIssues = by("done").sort((a, b) => Date.parse(b.updated) - Date.parse(a.updated));
+    return { inProgress: groupByStatus(by("indeterminate"), rank), toDo: groupByStatus(by("new"), rank), done: doneIssues };
+  }, [data, priorities]);
+  const inProgressCount = inProgress.reduce((n, g) => n + g.issues.length, 0);
+  const toDoCount = toDo.reduce((n, g) => n + g.issues.length, 0);
+
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const groupList = (groups: StatusGroup[]) => (
+    <div className="divide-y divide-zinc-800 overflow-hidden rounded-lg border border-zinc-700">
+      {groups.map((g) => {
+        const open = expanded.has(g.status);
+        const shown = open ? g.issues : g.issues.slice(0, GROUP_PREVIEW);
+        const hidden = g.issues.length - shown.length;
+        return (
+          <div key={g.status} data-testid="my-work-group">
+            <div className="flex items-center gap-2 bg-zinc-900/60 px-4 py-1.5">
+              <StatusBadge status={g.status} category={g.category} />
+              <span className="text-xs text-zinc-500">{g.issues.length}</span>
+            </div>
+            <div className="divide-y divide-zinc-800/60">
+              {shown.map((i) => <IssueRow key={i.id} issue={i} onSelect={onSelectIssue} />)}
+              {hidden > 0 && (
+                <button
+                  onClick={() => setExpanded((prev) => new Set(prev).add(g.status))}
+                  className="w-full px-4 py-2 text-left text-xs text-blue-400 transition-colors hover:bg-zinc-800 hover:text-blue-300 cursor-pointer"
+                >
+                  +{hidden} more
+                </button>
+              )}
+            </div>
+          </div>
+        );
+      })}
+    </div>
   );
 
-  if (sprintsLoading && issuesLoading) {
-    return <LoadingSpinner message="Loading dashboard…" />;
-  }
-
   return (
-    <div className="mx-auto max-w-5xl px-4 sm:px-6 py-6 space-y-6" data-testid="dashboard-page">
-      <div>
-        <h2 className="text-xl font-bold text-zinc-100">Welcome to Taskara</h2>
-        <p className="mt-1 text-sm text-zinc-400">Quick overview of your work</p>
+    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6" data-testid="dashboard-page">
+      <div className="mb-5">
+        <h2 className="text-xl font-bold text-zinc-100">My work</h2>
+        <p className="mt-0.5 text-sm text-zinc-500" data-testid="my-work-summary">
+          {data ? `${inProgressCount} in progress · ${toDoCount} to do · ${done.length} done this week` : "Assigned to you, across projects"}
+        </p>
       </div>
 
-      {/* Quick Actions */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        {([
-          { id: "create", label: "Create issue", icon: "plus", onClick: onCreateIssue },
-          { id: "search", label: "Search", icon: "search", onClick: onOpenSearch },
-          { id: "board", label: "Board", icon: "board", onClick: () => onSetView("board") },
-          { id: "confluence", label: "Confluence", icon: "file-text", onClick: () => onSetView("confluence") },
-        ] as const).map((a) => (
-          <button
-            key={a.id}
-            onClick={a.onClick}
-            className="group flex items-center gap-3 rounded-lg border border-zinc-800 bg-zinc-900/60 px-3 py-3 text-sm text-zinc-300 transition-colors hover:border-blue-600/60 hover:bg-blue-600/10 hover:text-zinc-100 cursor-pointer"
-            data-testid={`quick-action-${a.id}`}
-          >
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-zinc-800 text-zinc-400 transition-colors group-hover:bg-blue-600/20 group-hover:text-blue-300">
-              <Icon name={a.icon} />
-            </span>
-            <span className="truncate">{a.label}</span>
-          </button>
-        ))}
-      </div>
-
-      {/* Active Sprints — only the selected project's boards */}
-      <div>
-        <h3 className="mb-3 text-sm font-semibold text-zinc-300 uppercase tracking-wider">
-          Active sprints{projectName ? <span className="ml-1.5 normal-case tracking-normal text-zinc-500">· {projectName}</span> : null}
-        </h3>
-        {!project ? (
-          <p className="rounded-lg border border-dashed border-zinc-800 px-4 py-3 text-sm text-zinc-500" data-testid="empty-sprints-dashboard">
-            Pick a project to see its active sprints.
-          </p>
-        ) : sprintsLoading ? (
-          <LoadingSpinner message="Loading sprints…" />
-        ) : activeSprints.length === 0 ? (
-          <p className="flex items-center gap-2 rounded-lg border border-dashed border-zinc-800 px-4 py-3 text-sm text-zinc-500" data-testid="empty-sprints-dashboard">
-            <Icon name="sprint" className="h-4 w-4 shrink-0" />
-            No active sprints in {projectName ?? project}.
-          </p>
-        ) : (
-          <div className="grid gap-3 sm:grid-cols-2">
-            {activeSprints.map((sprint) => {
-              const start = sprint.startDate ? new Date(sprint.startDate) : null;
-              const end = sprint.endDate ? new Date(sprint.endDate) : null;
-              const now = new Date();
-              const totalDays = start && end ? Math.max(1, Math.ceil((end.getTime() - start.getTime()) / 86400000)) : 1;
-              const elapsed = start ? Math.max(0, Math.ceil((now.getTime() - start.getTime()) / 86400000)) : 0;
-              const pct = Math.min(100, Math.round((elapsed / totalDays) * 100));
-              return (
-                <button
-                  key={sprint.id}
-                  onClick={() => onSetView("board")}
-                  className="rounded-lg border border-zinc-700 bg-zinc-800/50 p-4 text-left hover:border-zinc-600 hover:bg-zinc-800 transition-colors cursor-pointer w-full"
-                >
-                  <div className="flex items-center justify-between mb-2">
-                    <h4 className="font-medium text-zinc-200">
-                      {sprint.name}
-                      {sprint.boardId && (() => {
-                        const pk = (sprint as unknown as Record<string, string>).projectKey || "";
-                        const typeKey = (sprint as unknown as Record<string, string>).projectTypeKey || "";
-                        if (!pk) return null;
-                        let boardPath: string;
-                        if (typeKey === "business") boardPath = `/jira/core/projects/${pk}/board`;
-                        else if (typeKey === "software-classic") boardPath = `/jira/software/c/projects/${pk}/boards/${sprint.boardId}`;
-                        else boardPath = `/jira/software/projects/${pk}/boards/${sprint.boardId}`;
-                        return <OpenInJira path={boardPath} className="text-xs ml-2" />;
-                      })()}
-                    </h4>
-                    {end && end.getTime() < now.getTime() ? (
-                      <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-xs text-amber-300" title="Past its end date but not closed in Jira">Overdue</span>
-                    ) : (
-                      <span className="rounded-full bg-green-500/15 px-2 py-0.5 text-xs text-green-300">Active</span>
-                    )}
-                  </div>
-                  {sprint.goal && <p className="text-xs text-zinc-400 mb-2">{sprint.goal}</p>}
-                  <div className="mt-2">
-                    <div className="flex justify-between text-xs text-zinc-500 mb-1">
-                      <span>{start?.toLocaleDateString()}</span>
-                      <span>{pct}% elapsed</span>
-                      <span>{end?.toLocaleDateString()}</span>
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="min-w-0 space-y-6">
+          {isLoading ? (
+            <LoadingSpinner message="Loading your work…" />
+          ) : error ? (
+            <ErrorDisplay error={error as Error} />
+          ) : inProgressCount + toDoCount + done.length === 0 ? (
+            <p className="rounded-lg border border-dashed border-zinc-700 px-4 py-6 text-center text-sm text-zinc-500" data-testid="my-work-empty">
+              Nothing is assigned to you right now.
+            </p>
+          ) : (
+            <>
+              {inProgressCount > 0 && <Section title="In progress" count={inProgressCount} testId="my-work-in-progress">{groupList(inProgress)}</Section>}
+              {toDoCount > 0 && <Section title="To do" count={toDoCount} testId="my-work-to-do">{groupList(toDo)}</Section>}
+              {done.length > 0 && (
+                <Section title="Done this week" count={done.length} testId="my-work-done">
+                  {showDone ? (
+                    <div className="divide-y divide-zinc-800 overflow-hidden rounded-lg border border-zinc-700">
+                      {done.map((i) => <IssueRow key={i.id} issue={i} onSelect={onSelectIssue} showStatus />)}
                     </div>
-                    <div className="h-1.5 rounded-full bg-zinc-700">
-                      <div className="h-full rounded-full bg-blue-600 transition-all" style={{ width: `${pct}%` }} />
-                    </div>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      {/* Recent Issues */}
-      <div>
-        <h3 className="mb-3 text-sm font-semibold text-zinc-300 uppercase tracking-wider" title="Assigned to you, reported by you, or watched">My recent issues</h3>
-        {issuesLoading ? (
-          <LoadingSpinner message="Loading issues…" />
-        ) : (!recentIssues || recentIssues.issues.length === 0) ? (
-          <div className="rounded-lg border border-dashed border-zinc-700 p-6 text-center" data-testid="empty-issues-dashboard">
-            <Icon name="inbox" className="mx-auto mb-2 h-7 w-7 text-zinc-600" />
-            <p className="text-sm text-zinc-400">No issues found</p>
-            <button
-              onClick={onCreateIssue}
-              className="mt-3 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-500 cursor-pointer"
-            >
-              Create your first issue
-            </button>
-          </div>
-        ) : (
-          <div className="divide-y divide-zinc-800 rounded-lg border border-zinc-700">
-            {recentIssues.issues.map((issue) => (
-              <button
-                key={issue.id}
-                onClick={() => { onSelectIssue?.(issue.key); }}
-                className="w-full flex items-center gap-3 px-4 py-2.5 text-sm hover:bg-zinc-800 transition-colors cursor-pointer text-left"
-              >
-                <span className="font-mono text-xs text-blue-400 shrink-0">{issue.key}</span>
-                <OpenInJira path={`/browse/${issue.key}`} className="text-xs" />
-                <span className="text-xs text-zinc-500 shrink-0">{projects?.find((p) => issue.key.startsWith(p.key + "-"))?.name || ""}</span>
-                <span className="flex-1 truncate text-zinc-200">{issue.summary}</span>
-                <StatusBadge status={issue.status?.name} category={issue.status?.category} />
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Recent Confluence pages */}
-      <RecentConfluencePages onViewAll={() => onSetView("confluence")} />
-
-      {/* Projects: recents + search, not every project in the site */}
-      <div>
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold uppercase tracking-wider text-zinc-300">
-            {picker.searching ? "Projects" : "Recent projects"}
-          </h3>
-          <div className="w-full sm:w-64">
-            <ProjectSearchInput value={picker.query} onChange={picker.setQuery} />
-          </div>
+                  ) : (
+                    <button onClick={() => setShowDone(true)} className="text-xs text-blue-400 hover:text-blue-300 cursor-pointer">
+                      Show {done.length} finished
+                    </button>
+                  )}
+                </Section>
+              )}
+              {data?.nextPageToken && (
+                <p className="text-xs text-zinc-500">Showing the {MAX_ISSUES} most recently updated. Use the List with the Me filter for the rest.</p>
+              )}
+            </>
+          )}
         </div>
-        {picker.items.length > 0 && (
-          <div className="divide-y divide-zinc-800 rounded-lg border border-zinc-700" data-testid="dashboard-projects">
-            {picker.items.map((p) => (
-              <button
-                key={p.key}
-                onClick={() => { onSelectProject(p.key); onSetView("list"); }}
-                aria-current={p.key === project ? "true" : undefined}
-                className={`flex w-full min-w-0 items-center gap-3 px-4 py-2.5 text-left text-sm transition-colors hover:bg-zinc-800 cursor-pointer ${p.key === project ? "bg-blue-600/10" : ""}`}
-              >
-                <ProjectAvatar p={p} size="sm" />
-                <span className="flex-1 truncate text-zinc-200" title={p.name}>{p.name}</span>
-                <span className="shrink-0 font-mono text-xs text-zinc-500">{p.key}</span>
-              </button>
-            ))}
-          </div>
-        )}
-        {!picker.pending && picker.items.length === 0 && (
-          <p className="text-sm text-zinc-500">{picker.searching ? "No projects match." : "No recent projects yet — search to find one."}</p>
-        )}
-        {picker.pending && <p className="text-sm text-zinc-600">{picker.query.trim() ? "Searching…" : "Loading…"}</p>}
+
+        <aside className="min-w-0">
+          <RecentConfluencePages onViewAll={() => onSetView("confluence")} />
+        </aside>
       </div>
     </div>
   );

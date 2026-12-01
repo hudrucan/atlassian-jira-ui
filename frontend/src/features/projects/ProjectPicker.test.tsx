@@ -76,15 +76,4 @@ describe("Feature: Recent projects with server-side search", () => {
 
     await waitFor(() => expect(JSON.parse(localStorage.getItem("jira-ui-recent-projects")!)[0]).toBe("BBB"));
   });
-
-  it("Given the Home page, then the projects list shows recents only, not every project", async () => {
-    localStorage.setItem("jira-ui-view", JSON.stringify("dashboard"));
-    useProjectMocks();
-    render(<App />, { wrapper: createWrapper() });
-
-    const grid = await screen.findByTestId("dashboard-projects");
-    await within(grid).findByText("Bravo");
-    expect(within(grid).queryByText("Alpha")).not.toBeInTheDocument();
-    expect(within(grid).queryByText("Delta")).not.toBeInTheDocument();
-  });
 });
