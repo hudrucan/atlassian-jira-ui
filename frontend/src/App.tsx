@@ -280,7 +280,7 @@ export default function App() {
             </nav>
         </div>
         {view !== "dashboard" && view !== "about" && view !== "settings" && view !== "confluence" && (
-          // One compact row on every width: selects share the space (labels truncate) below lg.
+          // One compact row on every width: each select is as wide as its label (long ones truncate).
           <div className="mt-2 flex items-center gap-2">
             <SearchableSelect
               value={project}
@@ -288,6 +288,7 @@ export default function App() {
               options={(projects || []).map((p) => ({ value: p.key, label: `${p.key} — ${p.name}` }))}
               placeholder="All Projects"
               className={FILTER_SLOT_CLASS}
+              fit
             />
             <FilterBar filters={filters} onChange={setFilters} issues={issuesForFilters} />
           </div>

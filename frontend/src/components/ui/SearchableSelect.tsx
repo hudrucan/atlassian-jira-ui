@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 
-/** Width behaviour of a filter dropdown in the header row: share the row below lg, natural width above. */
-export const FILTER_SLOT_CLASS = "min-w-0 flex-1 lg:flex-none";
+/** A filter dropdown in the header row: as wide as its label (capped, truncating), on every screen.
+ *  Pair with the `fit` prop. */
+export const FILTER_SLOT_CLASS = "min-w-0 max-w-[16rem]";
 
 export const FILTER_SELECT_CLASS =
   "w-full lg:w-auto rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-sm text-zinc-200 focus:border-blue-500 focus:outline-none";
@@ -16,6 +17,7 @@ export function SearchableSelect({
   options,
   placeholder = "Select...",
   className = "",
+  fit = false,
   ariaLabel,
   disabled = false,
   id,
@@ -32,6 +34,8 @@ export function SearchableSelect({
   options: { value: string; label: string }[];
   placeholder?: string;
   className?: string;
+  /** Size the button to its label (within the slot) instead of filling it. */
+  fit?: boolean;
   ariaLabel?: string;
   disabled?: boolean;
   id?: string;
@@ -144,7 +148,7 @@ export function SearchableSelect({
             if (!open) setTimeout(() => inputRef.current?.focus(), 0);
           }
         }}
-        className={`${tone ? `${TONED_SELECT_CLASS} ${tone}` : FILTER_SELECT_CLASS} ${className.includes("w-full") ? "w-full" : "w-full lg:w-auto"} flex items-center justify-between gap-1 text-left ${disabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}
+        className={`${tone ? `${TONED_SELECT_CLASS} ${tone}` : FILTER_SELECT_CLASS} ${fit ? "w-auto max-w-full" : className.includes("w-full") ? "w-full" : "w-full lg:w-auto"} flex items-center justify-between gap-1 text-left ${disabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}
       >
         <span className={`min-w-0 truncate ${tone ? "" : muted ? "text-zinc-400" : "text-zinc-200"}`} title={selectedLabel}>{selectedLabel}</span>
         <svg className={`h-3.5 w-3.5 shrink-0 ${tone ? "opacity-80" : "text-zinc-400"}`} fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">

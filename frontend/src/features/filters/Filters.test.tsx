@@ -102,7 +102,7 @@ describe("Feature: Filter dropdowns", () => {
       await screen.findByText("PROJ-1");
       await selectSearchableOption(user, screen, "Filter by status", "Done");
 
-      const clearBtn = screen.getByText("Clear filters");
+      const clearBtn = screen.getByRole("button", { name: "Clear filters" });
       await user.click(clearBtn);
 
       // After clearing, all filter dropdowns should show their placeholder text
@@ -112,7 +112,7 @@ describe("Feature: Filter dropdowns", () => {
         expect(screen.getByLabelText("Filter by assignee")).toHaveTextContent("All Assignees");
       });
       // Clear button should disappear when no filters active
-      expect(screen.queryByText("Clear filters")).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Clear filters" })).not.toBeInTheDocument();
     });
   });
 
@@ -121,7 +121,7 @@ describe("Feature: Filter dropdowns", () => {
       render(<App />, { wrapper: createWrapper() });
 
       await screen.findByText("PROJ-1");
-      expect(screen.queryByText("Clear filters")).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Clear filters" })).not.toBeInTheDocument();
     });
   });
 });

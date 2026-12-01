@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Icon } from "../../components/ui/Icon";
 import { FILTER_SLOT_CLASS, SearchableSelect } from "../../components/ui/SearchableSelect";
 import { ASSIGNEE_ME, ASSIGNEE_UNASSIGNED } from "../../lib/storage";
 import type { Filters, Issue } from "../../types";
@@ -41,11 +42,12 @@ export function FilterBar({
     return () => document.removeEventListener("mousedown", close);
   }, [popoverOpen]);
 
-  const selects = (slotClass: string) => (
+  const selects = (slotClass: string, fit: boolean) => (
     <>
       <SearchableSelect
         ariaLabel="Filter by type"
         className={slotClass}
+        fit={fit}
         value={filters.type}
         onChange={(v) => onChange({ ...filters, type: v })}
         options={types.map((t) => ({ value: t!, label: t! }))}
@@ -54,6 +56,7 @@ export function FilterBar({
       <SearchableSelect
         ariaLabel="Filter by status"
         className={slotClass}
+        fit={fit}
         value={filters.status}
         onChange={(v) => onChange({ ...filters, status: v })}
         options={statuses.map((s) => ({ value: s!, label: s! }))}
@@ -62,6 +65,7 @@ export function FilterBar({
       <SearchableSelect
         ariaLabel="Filter by assignee"
         className={slotClass}
+        fit={fit}
         value={filters.assignee}
         onChange={(v) => onChange({ ...filters, assignee: v })}
         options={assigneeOptions}
@@ -73,7 +77,7 @@ export function FilterBar({
   return (
     <>
       {/* sm+: inline in the row */}
-      <div className="hidden sm:contents">{selects(FILTER_SLOT_CLASS)}</div>
+      <div className="hidden sm:contents">{selects(FILTER_SLOT_CLASS, true)}</div>
       {/* phones: one "Filters" button + popover (rendered only while open) */}
       <div className="relative shrink-0 sm:hidden" ref={popoverRef}>
         <button
@@ -90,20 +94,21 @@ export function FilterBar({
           {activeCount > 0 && <span className="rounded-full bg-blue-600 px-1.5 text-[10px] leading-4 text-white">{activeCount}</span>}
         </button>
         {popoverOpen && (
-          // fixed + left/right insets: full phone width with a gutter; top stays at its natural spot under the button
-          <div className="fixed left-4 right-4 z-50 mt-1 flex flex-col gap-2 rounded-md border border-zinc-700 bg-zinc-900 p-2 shadow-xl" data-testid="filters-popover">
-            {selects("w-full")}
+          // fixed + right inset: a compact panel that never runs off a narrow screen; top stays under the button
+          <div className="fixed right-4 z-50 mt-1 flex w-64 max-w-[calc(100vw-2rem)] flex-col gap-2 rounded-md border border-zinc-700 bg-zinc-900 p-2 shadow-xl" data-testid="filters-popover">
+            {selects("w-full", false)}
           </div>
         )}
       </div>
       {hasFilters && (
         <button
           onClick={() => onChange({ status: "", type: "", assignee: "" })}
-          className="shrink-0 whitespace-nowrap rounded-md px-2 py-1 text-xs text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
+          className="inline-flex h-[34px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-zinc-700 bg-zinc-900 px-2.5 text-sm text-zinc-400 transition-colors hover:border-zinc-600 hover:text-zinc-200 cursor-pointer"
+          aria-label="Clear filters"
           title="Clear filters"
         >
-          <span className="lg:hidden" aria-hidden="true">✕</span>
-          <span className="hidden lg:inline">Clear filters</span>
+          <Icon name="x" className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">Clear</span>
         </button>
       )}
     </>
