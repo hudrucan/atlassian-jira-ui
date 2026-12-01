@@ -153,5 +153,6 @@ def test_confluence_push_names_the_page():
         "id": "cf:c:C1", "type": "mention", "actor": {"displayName": "Alice"}, "excerpt": "please check",
         "page": {"id": "P1", "title": "Design notes"}, "commentId": "C1",
     })
-    assert msg["title"] == "Design notes · Alice mentioned you"
+    assert msg["title"] == "Alice mentioned you"
+    assert msg["body"] == "Design notes\nplease check"
     assert msg["data"] == {"id": "cf:c:C1", "pageId": "P1", "commentId": "C1"}

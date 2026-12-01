@@ -81,14 +81,16 @@ async def test_push_is_encrypted_signed_and_gone_devices_are_dropped(client, pus
 def _event(i: str, *, direct=True, epoch=10**13, type="comment", excerpt="Please check the new flow before release, it changes the approval steps and the emails that go out to every approver in the org"):
     return {
         "id": i, "type": type, "direct": direct, "epochMs": epoch, "excerpt": excerpt, "commentId": "77",
-        "actor": {"displayName": "Alice"}, "issue": {"key": "PROJ-1"},
+        "actor": {"displayName": "Alice"}, "issue": {"key": "PROJ-1", "summary": "Approval flow"},
     }
 
 
-def test_lock_screen_text_is_key_actor_action_and_a_short_excerpt():
+def test_lock_screen_text_is_actor_action_then_issue_and_a_short_excerpt():
     msg = push.message_for(_event("c:1:77", type="mention"))
-    assert msg["title"] == "PROJ-1 · Alice mentioned you"
-    assert len(msg["body"]) <= push.BODY_CHARS and msg["body"].endswith("…")
+    assert msg["title"] == "Alice mentioned you"
+    subject, excerpt = msg["body"].split("\n")
+    assert subject == "PROJ-1 · Approval flow"
+    assert len(excerpt) <= push.BODY_CHARS and excerpt.endswith("…")
     assert msg["data"] == {"id": "c:1:77", "key": "PROJ-1", "commentId": "77"}
 
 

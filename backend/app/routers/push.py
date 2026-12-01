@@ -26,6 +26,7 @@ MAX_SUBSCRIPTIONS = 20
 PUSH_HOSTS = ("fcm.googleapis.com", "updates.push.services.mozilla.com")
 PUSH_HOST_SUFFIXES = (".push.apple.com", ".notify.windows.com")
 BODY_CHARS = 110
+SUBJECT_CHARS = 60
 TTL_SECONDS = 24 * 3600
 
 _client: httpx.AsyncClient | None = None
@@ -183,22 +184,25 @@ def _short(text: str, limit: int) -> str:
 
 
 def message_for(event: dict) -> dict:
-    """Lock-screen text: '<KEY or page> · <who> <did what>' and a short excerpt of the comment."""
+    """Lock-screen text. Title: who did what ('Alice mentioned you'), short enough that a phone
+    never cuts the action off. Body: what it's on ('KEY · summary' or the page) and an excerpt."""
     actor = (event.get("actor") or {}).get("displayName") or "Someone"
     excerpt = _short(event.get("excerpt") or "", BODY_CHARS)
     page = event.get("page")
     if page:
-        verb = "edited the page" if event.get("type") == "page" else _verb(event)
+        verb = "edited a page you follow" if event.get("type") == "page" else _verb(event)
         return {
-            "title": f"{_short(page.get('title', ''), 40)} · {actor} {verb}",
-            "body": excerpt,
+            "title": f"{actor} {verb}",
+            "body": "\n".join(x for x in (_short(page.get("title", ""), SUBJECT_CHARS), excerpt) if x),
             "tag": event.get("id"),
             "data": {"id": event.get("id"), "pageId": page.get("id"), "commentId": event.get("commentId")},
         }
-    key = (event.get("issue") or {}).get("key", "")
+    issue = event.get("issue") or {}
+    key = issue.get("key", "")
+    subject = _short(f"{key} · {issue['summary']}" if issue.get("summary") else key, SUBJECT_CHARS)
     return {
-        "title": f"{key} · {actor} {_verb(event)}",
-        "body": excerpt,
+        "title": f"{actor} {_verb(event)}",
+        "body": "\n".join(x for x in (subject, excerpt) if x),
         "tag": event.get("id", key),
         "data": {"id": event.get("id"), "key": key, "commentId": event.get("commentId")},
     }
