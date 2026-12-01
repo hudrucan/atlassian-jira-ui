@@ -205,7 +205,7 @@ export function DashboardPage({ onSetView, onSelectIssue }: { onSetView: (v: Vie
   );
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6" data-testid="dashboard-page">
+    <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6" data-testid="dashboard-page">
       <div className="mb-5">
         <h2 className="text-xl font-bold text-zinc-100">My work</h2>
         <p className="mt-0.5 text-sm text-zinc-500" data-testid="my-work-summary">
@@ -213,7 +213,8 @@ export function DashboardPage({ onSetView, onSelectIssue }: { onSetView: (v: Vie
         </p>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      {/* One column: my work first, recent Confluence pages after it. */}
+      <div className="space-y-6">
         <div className="min-w-0 space-y-6">
           {isLoading ? (
             <LoadingSpinner message="Loading your work…" />
@@ -247,9 +248,7 @@ export function DashboardPage({ onSetView, onSelectIssue }: { onSetView: (v: Vie
           )}
         </div>
 
-        <aside className="min-w-0">
-          <RecentConfluencePages onViewAll={() => onSetView("confluence")} />
-        </aside>
+        <RecentConfluencePages onViewAll={() => onSetView("confluence")} />
       </div>
     </div>
   );
