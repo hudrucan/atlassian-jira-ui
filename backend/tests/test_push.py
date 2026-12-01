@@ -78,6 +78,16 @@ async def test_push_is_encrypted_signed_and_gone_devices_are_dropped(client, pus
     assert [s["endpoint"] for s in push.subscriptions()] == [FCM]
 
 
+def test_test_push_looks_like_a_real_one():
+    """Given Send a test, then it has the real layout: who did what, then the ticket and an excerpt."""
+    msg = push.test_message()
+    assert msg["title"] == "Taskara mentioned you"
+    subject, excerpt = msg["body"].split("\n")
+    assert subject == "TEST-1 · Push notifications are on for this device"
+    assert excerpt.startswith("This is how mentions")
+    assert msg["data"] == {}  # no issue to open
+
+
 def _event(i: str, *, direct=True, epoch=10**13, type="comment", excerpt="Please check the new flow before release, it changes the approval steps and the emails that go out to every approver in the org"):
     return {
         "id": i, "type": type, "direct": direct, "epochMs": epoch, "excerpt": excerpt, "commentId": "77",

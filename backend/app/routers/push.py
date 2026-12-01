@@ -113,9 +113,19 @@ async def unsubscribe(body: Unsubscribe):
 
 @router.post("/test")
 async def test_push():
-    """Send a test notification to every subscribed device."""
-    sent = await send_all({"title": "Taskara", "body": "Push notifications are on for this device.", "tag": "taskara-test"})
+    """Send a test notification to every subscribed device, laid out like a real one."""
+    sent = await send_all(test_message())
     return {"sent": sent}
+
+
+def test_message() -> dict:
+    """A sample mention built by `message_for`, so the test shows the real layout; tapping it opens Taskara."""
+    msg = message_for({
+        "id": "taskara-test", "type": "mention", "actor": {"displayName": "Taskara"},
+        "issue": {"key": "TEST-1", "summary": "Push notifications are on for this device"},
+        "excerpt": "This is how mentions and comments arrive: who did what, the ticket, then a short excerpt of the comment.",
+    })
+    return {**msg, "tag": "taskara-test", "data": {}}
 
 
 async def _send(sub: dict, payload: bytes) -> bool:
