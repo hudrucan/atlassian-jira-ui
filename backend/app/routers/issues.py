@@ -178,7 +178,8 @@ async def list_issues(
     order = "ASC" if sort_order.upper() == "ASC" else "DESC"
     jql += f" ORDER BY {jql_field} {order}"
 
-    fields = "summary,description,status,priority,issuetype,assignee,reporter,project,labels,created,updated,duedate"
+    # No description: lists never show it, and its ADF is most of the payload (~25KB per issue).
+    fields = "summary,status,priority,issuetype,assignee,reporter,project,labels,created,updated,duedate"
     data = await authed_jira_request(
         request,
         "GET",

@@ -10,8 +10,9 @@ const queryClient = new QueryClient({
       staleTime: 2 * 60_000, // 2 min default — lists stay fresh-ish
       gcTime: 10 * 60_000, // 10 min garbage collection — keep cache around
       retry: 2,
-      refetchOnWindowFocus: "always", // refetch stale data on tab focus
-      refetchOnReconnect: "always",
+      // Refetch on tab focus / reconnect only when stale ("always" refetched every query on every focus).
+      refetchOnWindowFocus: true,
+      refetchOnReconnect: true,
     },
   },
 });

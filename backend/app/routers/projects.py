@@ -24,7 +24,8 @@ router = APIRouter(prefix="/api/projects", tags=["projects"])
 @router.get("")
 async def list_projects(request: Request):
     """List all accessible projects."""
-    data = await authed_jira_request(request, "GET", "/project", params={"expand": "description"})
+    # No expand=description: the UI never shows it, and it is most of the payload.
+    data = await authed_jira_request(request, "GET", "/project")
     return [
         {
             "id": p["id"],
@@ -32,7 +33,6 @@ async def list_projects(request: Request):
             "name": p["name"],
             "avatarUrl": p.get("avatarUrls", {}).get("48x48"),
             "style": p.get("style"),
-            "description": p.get("description", ""),
         }
         for p in (data or [])
     ]
