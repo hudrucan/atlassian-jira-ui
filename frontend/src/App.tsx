@@ -76,17 +76,13 @@ export default function App() {
   const [mainEl, setMainEl] = useState<HTMLElement | null>(null);
   // Manual refresh (↻ or pull): a top progress bar while it runs, a brief "Updated" after.
   const [updatedAt, setUpdatedAt] = useState(0);
-  const [pulled, setPulled] = useState(false);
-  const manualRefresh = useCallback((fromPull = false) => {
-    setPulled(fromPull);
-    return refresh().then(() => { setPulled(false); setUpdatedAt(Date.now()); });
-  }, [refresh]);
+  const manualRefresh = useCallback(() => refresh().then(() => setUpdatedAt(Date.now())), [refresh]);
   useEffect(() => {
     if (!updatedAt) return;
     const t = setTimeout(() => setUpdatedAt(0), 1500);
     return () => clearTimeout(t);
   }, [updatedAt]);
-  const pull = usePullToRefresh(mainEl, () => manualRefresh(true));
+  const pull = usePullToRefresh(mainEl, manualRefresh);
 
   // Open Confluence page (read-only view); lives in the URL like the open issue.
   const [confluencePage, setConfluencePage] = useState<string | null>(urlRoute.page ?? null);
@@ -344,17 +340,18 @@ export default function App() {
           onCreateIssue={() => setShowCreateModal(true)}
         />
         <main ref={setMainEl} className="relative flex-1 overflow-auto overscroll-y-contain">
-          {(pull > 0 || (pulled && refreshing)) && (
+          {/* Only while pulling; once released, the top progress bar shows the refresh. */}
+          {pull > 0 && (
             <div
               className="pointer-events-none absolute left-1/2 top-0 z-30"
               style={{
-                transform: `translate(-50%, ${pulled && refreshing ? 16 : Math.min(pull, PULL_THRESHOLD * 1.2) - 32}px)`,
-                opacity: pulled && refreshing ? 1 : Math.min(1, pull / (PULL_THRESHOLD * 0.6)),
+                transform: `translate(-50%, ${Math.min(pull, PULL_THRESHOLD * 1.2) - 32}px)`,
+                opacity: Math.min(1, pull / (PULL_THRESHOLD * 0.6)),
               }}
               data-testid="pull-indicator"
               aria-hidden="true"
             >
-              <PullIndicator progress={pull / PULL_THRESHOLD} refreshing={pulled && refreshing} />
+              <PullIndicator progress={pull / PULL_THRESHOLD} />
             </div>
           )}
           {view === "dashboard" && (
