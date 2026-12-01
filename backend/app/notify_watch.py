@@ -10,14 +10,16 @@ import logging
 import time
 from datetime import datetime, timedelta, timezone
 
-from . import notify_hub
+from . import confluence_activity, notify_hub
 from .deps import authed_jira_request
 from .routers import notifications, push
 
 logger = logging.getLogger(__name__)
 
 TICK_SECONDS = 30
-QUIET_TICK_SECONDS = 300
+CONFLUENCE_EVERY = 2  # Confluence is checked every other tick (60s in working hours)
+QUIET_TICK_SECONDS = 30
+CONFLUENCE_EVERY = 2  # Confluence is checked every other tick (60s in working hours)0
 WORK_HOURS = range(8, 20)  # local time, Monday–Friday
 MAX_SEEN = 2000
 MAX_BACKOFF_SECONDS = 600
@@ -32,6 +34,8 @@ def tick_seconds(now: datetime | None = None) -> int:
 class Watcher:
     def __init__(self) -> None:
         self.last_updated: str | None = None  # newest `updated` seen on issues involving me
+        self.last_confluence: str | None = None  # newest change in my Confluence scope
+        self.ticks = 0
         self.checked_at: datetime | None = None
         self.seen: dict[str, float] = {}  # event id -> when first seen
         self.failures = 0
@@ -61,10 +65,19 @@ class Watcher:
     async def check(self) -> list[dict]:
         """One tick. Returns the new events (also broadcast); [] when nothing changed."""
         now = datetime.now(timezone.utc)
-        newest = await self._newest_update()
         first = self.checked_at is None
+        newest = await self._newest_update()
         changed = newest is not None and newest != self.last_updated
-        since = (self.checked_at or now) - timedelta(minutes=2)  # overlap: Jira's index lags a little
+        if first or self.ticks % CONFLUENCE_EVERY == 0:
+            try:
+                conf = await confluence_activity.newest_update()
+            except Exception as e:  # Confluence trouble must not stop Jira notifications
+                logger.info("Confluence check skipped: %s", e)
+                conf = self.last_confluence
+            changed = changed or (conf is not None and conf != self.last_confluence)
+            self.last_confluence = conf
+        self.ticks += 1
+        since = (self.checked_at or now) - timedelta(minutes=2)  # overlap: search indexes lag a little
         self.checked_at, self.last_updated = now, newest
         if first or not changed:
             if first:
@@ -88,7 +101,7 @@ class Watcher:
 
     async def _events(self, start: datetime, now: datetime) -> tuple[datetime, list[dict]]:
         me = await notifications._account_id(None)  # type: ignore[arg-type]
-        return await notifications._window_events(None, me, start, now + timedelta(minutes=1), 50)  # type: ignore[arg-type]
+        return await notifications.window_events_all(None, me, start, now + timedelta(minutes=1), 50)  # type: ignore[arg-type]
 
     async def run(self) -> None:
         while True:

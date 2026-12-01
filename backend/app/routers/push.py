@@ -178,13 +178,25 @@ def _verb(event: dict) -> str:
     return f"updated {', '.join(fields[:3])}" if fields else "updated it"
 
 
+def _short(text: str, limit: int) -> str:
+    text = " ".join((text or "").split())
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
 def message_for(event: dict) -> dict:
-    """Lock-screen text: '<KEY> · <who> <did what>' and a short excerpt of the comment."""
+    """Lock-screen text: '<KEY or page> · <who> <did what>' and a short excerpt of the comment."""
     actor = (event.get("actor") or {}).get("displayName") or "Someone"
+    excerpt = _short(event.get("excerpt") or "", BODY_CHARS)
+    page = event.get("page")
+    if page:
+        verb = "edited the page" if event.get("type") == "page" else _verb(event)
+        return {
+            "title": f"{_short(page.get('title', ''), 40)} · {actor} {verb}",
+            "body": excerpt,
+            "tag": event.get("id"),
+            "data": {"id": event.get("id"), "pageId": page.get("id"), "commentId": event.get("commentId")},
+        }
     key = (event.get("issue") or {}).get("key", "")
-    excerpt = " ".join((event.get("excerpt") or "").split())
-    if len(excerpt) > BODY_CHARS:
-        excerpt = excerpt[: BODY_CHARS - 1].rstrip() + "…"
     return {
         "title": f"{key} · {actor} {_verb(event)}",
         "body": excerpt,
@@ -201,7 +213,7 @@ async def push_events(events: list[dict], read_state: dict) -> int:
     if not direct or not has_subscriptions():
         return 0
     if len(direct) > 3:
-        keys = list(dict.fromkeys((e.get("issue") or {}).get("key", "") for e in direct))
+        keys = list(dict.fromkeys((e.get("issue") or {}).get("key") or _short((e.get("page") or {}).get("title", ""), 30) for e in direct))
         return await send_all({
             "title": f"{len(direct)} new updates",
             "body": ", ".join(keys[:6]) + ("…" if len(keys) > 6 else ""),

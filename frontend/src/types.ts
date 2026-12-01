@@ -126,7 +126,7 @@ export type StatusCategory = "new" | "indeterminate" | "done";
 
 /* ── Notifications (derived from Jira activity, see backend routers/notifications.py) ── */
 
-export type NotificationType = "mention" | "reply" | "comment" | "assigned" | "status" | "attachment" | "update" | "created";
+export type NotificationType = "mention" | "reply" | "comment" | "assigned" | "status" | "attachment" | "update" | "created" | "page";
 
 export interface NotificationEvent {
   id: string;
@@ -134,7 +134,10 @@ export interface NotificationEvent {
   timestamp: string;
   epochMs: number;
   actor: JiraUser | null;
-  issue: { key: string; summary: string; type: string; status: string; statusCategory: string };
+  /** Jira activity: the issue. Confluence activity: `page` instead (source "confluence"). */
+  issue?: { key: string; summary: string; type: string; status: string; statusCategory: string };
+  page?: { id: string; title: string };
+  source?: "jira" | "confluence";
   direct: boolean;
   commentId?: string;
   excerpt?: string;

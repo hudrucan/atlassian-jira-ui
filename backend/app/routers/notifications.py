@@ -22,7 +22,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from .. import notify_hub, state_store
+from .. import confluence_activity, notify_hub, state_store
 from ..deps import authed_jira_request
 from .issues import _format_user
 
@@ -255,6 +255,23 @@ async def _window_events(request: Request, me: str, start: datetime, end: dateti
     return start, events
 
 
+async def window_events_all(request: Request, me: str, start: datetime, end: datetime, max_issues: int) -> tuple[datetime, list[dict]]:
+    """Jira and Confluence events in [start, end), newest first (fetched side by side).
+
+    If either source capped its results, the window starts at the later of the two starts, so
+    nothing between the window's start and its first event can be missing from a page.
+    """
+    (jira_start, jira_events), (conf_start, conf_events) = await asyncio.gather(
+        _window_events(request, me, start, end, max_issues),
+        confluence_activity.window_events(me, start, end),
+    )
+    effective = max(jira_start, conf_start)
+    floor_ms = int(effective.timestamp() * 1000)
+    events = [e for e in jira_events + conf_events if e["epochMs"] >= floor_ms]
+    events.sort(key=lambda e: (-e["epochMs"], e["id"]))
+    return effective, events
+
+
 def _ms_floor(t: datetime) -> datetime:
     """Window edges sit on whole milliseconds so cursor round-trips never skip an event."""
     return t.replace(microsecond=t.microsecond // 1000 * 1000)
@@ -290,7 +307,7 @@ async def list_notifications(
     max_issues: int = Query(default=50, ge=1, le=100),
     cursor: str | None = Query(default=None, max_length=40),
 ):
-    """One page of recent activity by others on issues that involve the current user.
+    """One page of recent activity by others on issues (and Confluence pages) that involve me.
 
     Pages are time windows walking back from now to `days` ago: the first covers the last
     `window_hours`; `nextCursor` is where the next one ends. A window with fewer than
@@ -317,7 +334,7 @@ async def list_notifications(
     span = timedelta(hours=window_hours)
     while True:
         requested = _ms_floor(max(end - span, horizon))
-        start, events = await _window_events(request, me, requested, end, max_issues)
+        start, events = await window_events_all(request, me, requested, end, max_issues)
         # Stop when the page is full enough, the horizon is reached, or Jira capped the issues
         # (widening again would return the same issues; the next page continues from there).
         if len(events) >= min_events or start <= horizon or start > requested:

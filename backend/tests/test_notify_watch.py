@@ -124,3 +124,29 @@ async def test_marking_read_tells_other_devices(client, listener):
     await client.post("/api/notifications/read", json={"ids": ["c:1:2"]})
     kind, data = listener.get_nowait()
     assert kind == "read" and data["ids"] == ["c:1:2"]
+
+
+@pytest.mark.asyncio
+async def test_confluence_change_is_noticed_and_broadcast(jira, listener):
+    """Given a new Confluence mention after the baseline, then the watcher broadcasts it."""
+    newest = iter(["t1#1", "t2#2"])  # checked on ticks 1 and 3 only
+    mention = {"id": "cf:c:C1", "source": "confluence", "type": "mention", "direct": True, "epochMs": 0,
+               "timestamp": datetime.now(timezone.utc).isoformat(), "actor": {"displayName": "Alice"},
+               "page": {"id": "P1", "title": "Design notes"}, "commentId": "C1", "excerpt": "please check"}
+    windows = iter([[], [mention]])
+
+    async def conf_window(me, start, end):
+        events = next(windows)
+        for e in events:
+            e["epochMs"] = int(end.timestamp() * 1000) - 60_000
+        return start, events
+
+    with patch("app.confluence_activity.newest_update", new_callable=AsyncMock, side_effect=lambda: next(newest)), \
+         patch("app.confluence_activity.window_events", new_callable=AsyncMock, side_effect=conf_window):
+        w = Watcher()
+        await w.check()                       # baseline (Confluence checked)
+        assert await w.check() == []          # odd tick: Confluence not checked, Jira unchanged
+        fresh = await w.check()               # Confluence moved
+    assert [e["id"] for e in fresh] == ["cf:c:C1"]
+    kind, data = listener.get_nowait()
+    assert kind == "notifications" and data["events"][0]["page"]["title"] == "Design notes"

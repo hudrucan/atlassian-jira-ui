@@ -10,6 +10,7 @@ See README.md for setup and day-to-day commands.
   mounts the built SPA (`app/spa.py`). Jira calls go through `app/deps.py` (`authed_jira_request`,
   `authed_jira_stream`, `require_credentials`) → `app/jira_client.py`. Every outgoing call is counted
   (`app/metrics.py`, `GET /api/metrics`) — check it after changes that add requests or polling.
+  Confluence activity for the bell is `app/confluence_activity.py` (one CQL per window, fails soft).
   `app/notify_watch.py` is the only background Jira poller (runs while a notification stream is open);
   local state that must survive restarts goes through `app/state_store.py` (`backend/.state/`, gitignored).
   Web Push is `app/webpush.py` (VAPID + RFC 8291 on `cryptography`, no pywebpush) and `routers/push.py`;

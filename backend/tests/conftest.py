@@ -72,3 +72,21 @@ def _temp_state_dir(tmp_path, monkeypatch):
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()
+
+
+@pytest.fixture(autouse=True)
+def _no_confluence_activity():
+    """Notification tests are about Jira unless they say otherwise: Confluence answers empty."""
+    with patch("app.confluence_activity.authed_jira_request", new_callable=AsyncMock, return_value={"results": []}) as mock:
+        yield mock
+
+
+@pytest.fixture(autouse=True)
+def _clear_notification_caches():
+    """The bell's page cache and my account id are per process; start every test without them."""
+    from app.routers import notifications
+    notifications._cache.clear()
+    notifications._me.clear()
+    yield
+    notifications._cache.clear()
+    notifications._me.clear()

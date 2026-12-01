@@ -45,9 +45,13 @@ self.addEventListener("notificationclick", (event) => {
     const client = windows[0];
     if (client) {
       await client.focus();
-      if (data.key) client.postMessage({ type: "taskara-open-notification", key: data.key, commentId: data.commentId || undefined });
+      if (data.pageId) client.postMessage({ type: "taskara-open-notification", pageId: data.pageId });
+      else if (data.key) client.postMessage({ type: "taskara-open-notification", key: data.key, commentId: data.commentId || undefined });
       return;
     }
-    await self.clients.openWindow(data.key ? `/list?issue=${encodeURIComponent(data.key)}` : "/");
+    const url = data.pageId
+      ? `/confluence?page=${encodeURIComponent(data.pageId)}`
+      : data.key ? `/list?issue=${encodeURIComponent(data.key)}` : "/";
+    await self.clients.openWindow(url);
   })());
 });

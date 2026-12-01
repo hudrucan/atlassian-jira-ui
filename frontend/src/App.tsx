@@ -111,16 +111,24 @@ export default function App() {
     setSelectedIssueKey(key);
     setFocusComment(commentId ? { id: commentId, nonce: Date.now() } : null);
   }, []);
+  const openPageFromNotification = useCallback((pageId: string) => {
+    setSelectedIssueKey(null);
+    setView("confluence");
+    setConfluencePage(pageId);
+  }, [setView]);
+
   // A push notification was clicked while Taskara was open (see public/push-sw.js).
   useEffect(() => {
     const sw = "serviceWorker" in navigator ? navigator.serviceWorker : undefined;
     if (!sw) return;
     const onMessage = (e: MessageEvent) => {
-      if (e.data?.type === "taskara-open-notification" && typeof e.data.key === "string") openFromNotification(e.data.key, e.data.commentId);
+      if (e.data?.type !== "taskara-open-notification") return;
+      if (typeof e.data.pageId === "string") openPageFromNotification(e.data.pageId);
+      else if (typeof e.data.key === "string") openFromNotification(e.data.key, e.data.commentId);
     };
     sw.addEventListener("message", onMessage);
     return () => sw.removeEventListener("message", onMessage);
-  }, [openFromNotification]);
+  }, [openFromNotification, openPageFromNotification]);
   const handleCloseCreateModal = useCallback(() => setShowCreateModal(false), []);
 
   // Jira connection (host for "open in Jira" links; whether the API token is configured)
@@ -254,7 +262,7 @@ export default function App() {
             >
               <Icon name="refresh" className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
             </button>
-            <NotificationBell onOpen={openFromNotification} />
+            <NotificationBell onOpen={openFromNotification} onOpenPage={openPageFromNotification} />
             <button
               onClick={() => setCommandPaletteOpen(true)}
               className={`${HEADER_BTN} gap-1.5 border border-zinc-700 bg-zinc-900 px-2.5 text-xs text-zinc-500 hover:border-zinc-600 hover:text-zinc-400`}

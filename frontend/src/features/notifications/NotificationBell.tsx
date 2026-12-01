@@ -25,6 +25,7 @@ function describe(e: NotificationEvent): string {
     case "comment": return "commented";
     case "assigned": return "assigned this to you";
     case "created": return "created this issue";
+    case "page": return "edited a page you follow";
     case "status": {
       const s = e.changes?.find((c) => c.field === "Status");
       return s ? `moved it to ${s.to ?? "—"}` : "changed the status";
@@ -63,7 +64,11 @@ function groupLabel(epochMs: number, now: number): string {
   return "Older";
 }
 
-export function NotificationBell({ onOpen }: { onOpen: (issueKey: string, commentId?: string) => void }) {
+export function NotificationBell({ onOpen, onOpenPage }: {
+  onOpen: (issueKey: string, commentId?: string) => void;
+  /** A Confluence notification: open the page in the reader. */
+  onOpenPage: (pageId: string) => void;
+}) {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = usePersistentState<"direct" | "all">("jira-ui-notifications-tab", "direct", (v) => v === "direct" || v === "all");
   const [unreadOnly, setUnreadOnly] = usePersistentState("jira-ui-notifications-unread-only", false, (v) => typeof v === "boolean");
@@ -142,7 +147,8 @@ export function NotificationBell({ onOpen }: { onOpen: (issueKey: string, commen
   const openEvent = (e: NotificationEvent) => {
     markRead(e.id);
     setOpen(false);
-    onOpen(e.issue.key, e.commentId);
+    if (e.page) onOpenPage(e.page.id);
+    else if (e.issue) onOpen(e.issue.key, e.commentId);
   };
 
   let lastGroup = "";
@@ -236,7 +242,14 @@ export function NotificationBell({ onOpen }: { onOpen: (issueKey: string, commen
                           <span className="font-medium text-zinc-100">{e.actor?.displayName || "Someone"}</span> {describe(e)}
                         </span>
                         <span className="block truncate text-xs text-zinc-500">
-                          <span className="font-mono text-blue-400">{e.issue.key}</span> · {e.issue.summary}
+                          {e.page ? (
+                            <>
+                              <Icon name="file-text" className="mr-1 inline h-3.5 w-3.5 -mt-0.5 text-blue-400" />
+                              <span className="text-blue-400">Confluence</span> · {e.page.title}
+                            </>
+                          ) : e.issue ? (
+                            <><span className="font-mono text-blue-400">{e.issue.key}</span> · {e.issue.summary}</>
+                          ) : null}
                         </span>
                         {e.excerpt && (
                           <span className="mt-1 line-clamp-2 border-l-2 border-zinc-700 pl-2 text-xs text-zinc-400">{e.excerpt}</span>

@@ -182,6 +182,38 @@ describe("Feature: Notifications bell", () => {
   });
 });
 
+describe("Feature: Confluence notifications", () => {
+  const PAGE_MENTION = event("cf:c:77", 1, {
+    type: "mention", source: "confluence", issue: undefined, commentId: "77",
+    page: { id: "5550001", title: "Q4 design review" }, excerpt: "@Dana Lee can you check the flow?",
+  });
+  const PAGE_EDIT = event("cf:p:5550002:4", 2, {
+    type: "page", source: "confluence", issue: undefined, direct: false, page: { id: "5550002", title: "Release notes" },
+  });
+
+  it("Given a Confluence mention and a page edit, then both show with the page title (the edit under All)", async () => {
+    mockNotifications([PAGE_MENTION, PAGE_EDIT]);
+    const { user, panel } = await openBell();
+    const mention = (await within(panel).findByText(/mentioned you/)).closest("button")!;
+    expect(mention).toHaveTextContent("Q4 design review");
+    expect(mention).toHaveTextContent("Confluence");
+    expect(within(panel).queryByText(/edited a page you follow/)).not.toBeInTheDocument(); // not direct
+
+    await user.click(within(panel).getByRole("tab", { name: "All" }));
+    expect(await within(panel).findByText(/edited a page you follow/)).toBeInTheDocument();
+  });
+
+  it("Given a Confluence notification, when clicked, then the page opens in the Confluence reader", async () => {
+    mockNotifications([PAGE_MENTION]);
+    const { user, panel } = await openBell();
+    await user.click(await within(panel).findByText(/mentioned you/));
+
+    await waitFor(() => expect(window.location.pathname + window.location.search).toBe("/confluence?page=5550001"));
+    const post = fetchCalls().find(([u, init]) => String(u).endsWith("/api/notifications/read") && init?.method === "POST");
+    expect(JSON.parse(String(post![1]!.body)).ids).toEqual(["cf:c:77"]);
+  });
+});
+
 describe("Feature: Live notifications (stream)", () => {
   class FakeEventSource {
     static last: FakeEventSource | null = null;
