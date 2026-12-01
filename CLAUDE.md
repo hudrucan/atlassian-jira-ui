@@ -40,6 +40,8 @@ launchctl kickstart -k gui/$(id -u)/local.taskara         # restart backend afte
 - Rich text: ADF ↔ TipTap conversion keeps unsupported nodes as preserved atoms — never drop
   content on save.
 - UI icons are inline SVG (`Icon`), not emoji.
+- Import the editor from `components/editor/LazyRichTextEditor` (TipTap loads on first use, not
+  with the app); `AdfRenderer` has no TipTap dependency and stays eager.
 
 ## Local gotchas
 

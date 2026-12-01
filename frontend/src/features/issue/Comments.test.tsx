@@ -62,7 +62,7 @@ describe("Feature: Issue comments", () => {
       const { user, panel } = await openIssuePanel();
       const comments = await within(panel).findAllByTestId("comment");
       await user.click(await within(comments[0]).findByLabelText("Edit comment"));
-      expect(within(comments[0]).getByLabelText("Rich text editor")).toBeInTheDocument();
+      expect(await within(comments[0]).findByLabelText("Rich text editor")).toBeInTheDocument();
       await user.click(within(comments[0]).getByText("Save"));
 
       await waitFor(() => {

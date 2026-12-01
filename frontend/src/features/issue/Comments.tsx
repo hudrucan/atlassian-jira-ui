@@ -3,7 +3,7 @@ import { Icon } from "../../components/ui/Icon";
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { AdfRenderer } from "../../components/editor/AdfRenderer";
-import { RichTextEditor } from "../../components/editor/RichTextEditor";
+import { RichTextEditor } from "../../components/editor/LazyRichTextEditor";
 import { adfIsBlank, adfIsEditable } from "../../components/editor/adf";
 import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
 import { API, CACHE_DETAIL, sendJson } from "../../lib/api";

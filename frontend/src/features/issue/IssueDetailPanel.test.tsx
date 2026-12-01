@@ -159,7 +159,8 @@ describe("Feature: Rich text description editing", () => {
       const panel = await screen.findByRole("dialog", { name: /Issue detail/ });
       await user.click(within(panel).getByLabelText("Edit description"));
 
-      const editor = within(panel).getByLabelText("Rich text editor");
+      // The editor loads on first use.
+      const editor = await within(panel).findByLabelText("Rich text editor");
       expect(editor).toBeInTheDocument();
 
       // Toolbar should be present with formatting buttons

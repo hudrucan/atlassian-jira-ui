@@ -5,7 +5,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 import { AdfRenderer, AttachmentViewerContext, AttachmentsContext } from "../../components/editor/AdfRenderer";
 import { InlineEditDate, InlineEditLabels, InlineEditSelect, InlineEditText } from "../../components/editor/InlineEdit";
-import { RichTextEditor } from "../../components/editor/RichTextEditor";
+import { RichTextEditor, preloadRichTextEditor } from "../../components/editor/LazyRichTextEditor";
 import { adfIsEditable } from "../../components/editor/adf";
 import { ErrorDisplay, LoadingSpinner } from "../../components/ui/Feedback";
 import { OpenInJira } from "../../components/ui/OpenInJira";
@@ -49,6 +49,11 @@ export function IssueDetailPanel({
   const [viewerId, setViewerId] = useState<string | null>(null);
   const openAttachment = useCallback((id: string) => setViewerId(id), []);
   const closeViewer = useCallback(() => setViewerId(null), []);
+  // Fetch the editor in the background once an issue is open, so Edit / Comment open instantly.
+  useEffect(() => {
+    const t = setTimeout(preloadRichTextEditor, 1500);
+    return () => clearTimeout(t);
+  }, []);
 
   const { data: issue, isLoading, error } = useQuery({
     queryKey: ["issue", issueKey],
