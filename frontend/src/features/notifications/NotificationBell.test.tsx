@@ -88,6 +88,15 @@ describe("Feature: Notifications bell", () => {
   });
 
   describe("Scenario: Navigating from a notification", () => {
+    it("Given Taskara was closed and a push is tapped, when it opens on ?issue=…&comment=…, then that comment is highlighted", async () => {
+      window.history.replaceState(null, "", "/list?issue=PROJ-1&comment=c1");
+      render(<App />, { wrapper: createWrapper() });
+      await waitFor(() => {
+        const highlighted = screen.getAllByTestId("comment").find((c) => c.dataset.highlighted);
+        expect(highlighted).toHaveTextContent("please check the screenshot");
+      });
+    });
+
     it("Given a mention notification, when clicked, then the issue opens and the comment is highlighted", async () => {
       mockNotifications([MENTION]);
       const { user, panel } = await openBell();

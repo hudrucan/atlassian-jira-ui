@@ -68,7 +68,11 @@ export default function App() {
   const [issuesForFilters, setIssuesForFilters] = useState<Issue[]>([]);
   const [selectedIssueKey, setSelectedIssueKey] = useState<string | null>(urlRoute.issue ?? null);
   // Comment to scroll to when an issue is opened from a notification (nonce re-triggers for the same id).
-  const [focusComment, setFocusComment] = useState<{ id: string; nonce: number } | null>(null);
+  // Opened cold from a push (`?issue=KEY-1&comment=123`, see public/push-sw.js): start focused on it.
+  const [focusComment, setFocusComment] = useState<{ id: string; nonce: number } | null>(() => {
+    const id = new URLSearchParams(window.location.search).get("comment");
+    return urlRoute.issue && id && /^[\w-]{1,40}$/.test(id) ? { id, nonce: Date.now() } : null;
+  });
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [selectedIssueIds, setSelectedIssueIds] = useState<Set<string>>(new Set());
