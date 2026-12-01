@@ -71,6 +71,7 @@ describe("Feature: Agent run timeline from the bot's comments", () => {
     const card = screen.getByTestId("agent-run-card");
     expect(within(card).getByTestId("agent-run-chip")).toHaveTextContent("QA exception");
     expect(within(card).getByRole("link", { name: /Run #500/ })).toHaveAttribute("href", RUN);
+    expect(within(card).getByRole("link", { name: /QA results/ })).toHaveAttribute("href", `${RUN}#qa-review-overview`);
 
     const [latest, older] = within(card).getAllByTestId("agent-run-step");
     expect(within(latest).getByText(/PR is merged, fixed in other Run/)).toBeInTheDocument();
@@ -79,10 +80,11 @@ describe("Feature: Agent run timeline from the bot's comments", () => {
 
     expect(within(older).getByText("×2")).toBeInTheDocument();
     expect(within(older).queryByTestId("agent-run-details")).not.toBeInTheDocument();
-    expect(within(card).getByTestId("agent-run-prs")).toHaveTextContent("PR #1234 (frontend)"); // latest PRs up top
+    expect(within(within(card).getByTestId("agent-run-prs")).getByRole("link", { name: /PR #1234.*frontend/ })).toBeInTheDocument(); // latest PRs up top
     await user.click(within(older).getByRole("button", { name: /Implementation complete/ }));
-    expect(within(older).getByRole("link", { name: /PR #1234 \(frontend\)/ })).toBeInTheDocument();
     expect(within(older).getByTitle("Copy branch name")).toHaveTextContent("agent/bah-1/run-500/t1");
+    expect(within(older).queryByRole("link", { name: /PR #1234/ })).not.toBeInTheDocument(); // not repeated
+    expect(within(card).getAllByRole("link", { name: /PR #1234/ })).toHaveLength(1);
   });
 
   it("Given no Agent run comments, then nothing is shown", () => {

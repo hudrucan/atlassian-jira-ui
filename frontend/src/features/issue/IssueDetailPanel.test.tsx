@@ -1260,7 +1260,7 @@ describe("Feature: Issue context in the panel (like Home's rows)", () => {
     const card = await within(panel).findByTestId("agent-run-card");
     expect(within(card).getByTestId("agent-run-chip")).toHaveTextContent("PR ready");
     expect(within(card).getByRole("link", { name: /Run #501/ })).toHaveAttribute("href", "https://agents.example/runs/501");
-    expect(within(within(card).getByTestId("agent-run-prs")).getByRole("link", { name: /PR #1235 \(frontend\)/ }))
+    expect(within(within(card).getByTestId("agent-run-prs")).getByRole("link", { name: /PR #1235.*frontend/ }))
       .toHaveAttribute("href", "https://github.com/acme/frontend/pull/1235");
   });
 
