@@ -1224,3 +1224,54 @@ describe("Feature: Assign to me", () => {
     expect(within(within(panel).getByRole("listbox")).queryByRole("option", { name: "Assign to me" })).not.toBeInTheDocument();
   });
 });
+
+describe("Feature: Issue context in the panel (like Home's rows)", () => {
+  const link = (text: string, href: string) => ({ type: "text", text, marks: [{ type: "link", attrs: { href } }] });
+  const botComment = {
+    id: "c9", author: { accountId: "bot", displayName: "Agent run Bot", avatarUrl: "" }, updateAuthor: null,
+    created: "2026-11-30T08:00:00.000+0000", updated: null, visibility: null, jsdPublic: true, parentId: null,
+    bodyAdf: { type: "doc", content: [
+      { type: "heading", content: [{ type: "text", text: "✅ Automated implementation complete" }] },
+      { type: "paragraph", content: [link("Run #501", "https://agents.example/runs/501")] },
+      { type: "paragraph", content: [link("PR #1235 (frontend)", "https://github.com/acme/frontend/pull/1235")] },
+    ] },
+  };
+
+  function mockContext() {
+    setupFetchMock({ issueDetail: { ...mockIssueDetail, dueDate: "2020-01-01" } });
+    const base = fetchMock().getMockImplementation()!;
+    globalThis.fetch = vi.fn((url: string | URL | Request, init?: RequestInit) => {
+      const u = String(url);
+      const json = (body: unknown) => Promise.resolve({ ok: true, json: () => Promise.resolve(body) } as Response);
+      if (/\/api\/issues\/PROJ-1\/comments/.test(u) && (!init?.method || init.method === "GET")) return json({ comments: [botComment], total: 1, startAt: 0 });
+      if (u.includes("/api/issues/activity?")) {
+        return json({ "10001": {
+          since: new Date(Date.now() - 5 * 86_400_000).toISOString(),
+          people: [{ accountId: "q", displayName: "Riley Chen", avatarUrl: "" }, { accountId: "bot", displayName: "Agent run Bot", avatarUrl: "" }],
+        } });
+      }
+      return base(url, init);
+    });
+  }
+
+  it("Given Agent run reported on the issue, then the panel shows its step, run and PR links", async () => {
+    mockContext();
+    const { panel } = await openIssuePanel();
+    const card = await within(panel).findByTestId("agent-run-card");
+    expect(within(card).getByTestId("agent-run-chip")).toHaveTextContent("PR ready");
+    expect(within(card).getByRole("link", { name: /Run #501/ })).toHaveAttribute("href", "https://agents.example/runs/501");
+    expect(within(card).getByRole("link", { name: /PR #1235 \(frontend\)/ })).toHaveAttribute("href", "https://github.com/acme/frontend/pull/1235");
+  });
+
+  it("Given activity and a past due date, then the panel shows days in status, who worked on it, and Overdue", async () => {
+    mockContext();
+    const { panel } = await openIssuePanel();
+    expect(await within(panel).findByTestId("since-chip")).toHaveTextContent("5d in status");
+    expect(within(panel).getByText("Worked on by")).toBeInTheDocument();
+    expect(within(panel).getByText("Riley Chen, Agent run Bot")).toBeInTheDocument();
+    expect(within(panel).getByTestId("due-chip")).toHaveTextContent(/^Overdue \d+d$/);
+    const calls = fetchCalls().filter(([u]) => String(u).includes("/api/issues/activity?"));
+    expect(calls).toHaveLength(1);
+    expect(String(calls[0][0])).toContain("ids=10001");
+  });
+});

@@ -14,6 +14,26 @@ import type { AdfNode, CommentPage, IssueComment } from "../../types";
 
 export const COMMENT_PAGE_SIZE = 50;
 
+/** The issue's comments (newest page first); shared by the comments section and the Agent run card. */
+export function useIssueComments(issueKey: string) {
+  return useInfiniteQuery({
+    queryKey: ["comments", issueKey],
+    queryFn: async ({ pageParam }) => {
+      const res = await fetch(`${API}/api/issues/${issueKey}/comments?start_at=${pageParam}&max_results=${COMMENT_PAGE_SIZE}`);
+      if (!res.ok) throw new Error(`${res.status}`);
+      return res.json() as Promise<CommentPage>;
+    },
+    initialPageParam: 0,
+    getNextPageParam: (last) => {
+      const loaded = last.comments?.length ?? 0;
+      const next = (last.startAt ?? 0) + loaded;
+      return loaded > 0 && next < last.total ? next : undefined;
+    },
+    enabled: !!issueKey,
+    staleTime: CACHE_DETAIL,
+  });
+}
+
 export function CommentCard({
   comment: c,
   issueKey,
@@ -111,22 +131,7 @@ export function CommentsSection({ issueKey, commentCount, focusComment }: { issu
 
   const me = useMyself();
 
-  const commentsQuery = useInfiniteQuery({
-    queryKey: ["comments", issueKey],
-    queryFn: async ({ pageParam }) => {
-      const res = await fetch(`${API}/api/issues/${issueKey}/comments?start_at=${pageParam}&max_results=${COMMENT_PAGE_SIZE}`);
-      if (!res.ok) throw new Error(`${res.status}`);
-      return res.json() as Promise<CommentPage>;
-    },
-    initialPageParam: 0,
-    getNextPageParam: (last) => {
-      const loaded = last.comments?.length ?? 0;
-      const next = (last.startAt ?? 0) + loaded;
-      return loaded > 0 && next < last.total ? next : undefined;
-    },
-    enabled: !!issueKey,
-    staleTime: CACHE_DETAIL,
-  });
+  const commentsQuery = useIssueComments(issueKey);
 
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ["comments", issueKey] });

@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import App from "../../App";
 import { _handleSettingsUrl } from "../../test/fetchMock";
-import { mockIssues, mockPriorities, mockProjects } from "../../test/fixtures";
+import { mockIssueDetail, mockIssues, mockPriorities, mockProjects } from "../../test/fixtures";
 import { createWrapper, fetchCalls, fetchMock } from "../../test/utils";
 
 /** Issues assigned to me: two in progress (different steps), two to do, one done this week. */
@@ -30,6 +30,8 @@ function mockMyWork(issues = myIssues(), { activity = {} as Record<string, objec
     const json = (body: unknown) => Promise.resolve({ ok: true, json: () => Promise.resolve(body) } as Response);
     if (u.includes("/api/issues?") && u.includes("done_days=")) return json({ issues, nextPageToken: null });
     if (u.includes("/api/issues/activity?")) return json(activity);
+    const detail = u.match(/\/api\/issues\/(BAH-\d+)$/);
+    if (detail) return json({ ...mockIssueDetail, id: detail[1], key: detail[1] });
     if (/\/api\/notifications\?/.test(u)) return json({ events: feed, nextCursor: null });
     return base(url, init);
   });
@@ -174,6 +176,19 @@ describe("Feature: Home is my work", () => {
     const calls = fetchCalls().map(([u]) => String(u)).filter((u) => u.includes("/api/issues/activity?"));
     expect(calls).toHaveLength(1); // one call for every row
     expect(new URL(calls[0], "http://x").searchParams.getAll("ids")).toEqual(["BAH-1", "BAH-2", "BAH-3", "BAH-4", "BAH-5"]);
+  });
+
+  it("Given Home loaded activity, when an issue opens from it, then the panel reuses it (no second activity call)", async () => {
+    const person = { accountId: "q", displayName: "Riley Chen", avatarUrl: "" };
+    mockMyWork(myIssues(), { activity: { "BAH-2": { since: new Date(Date.now() - 4 * 86_400_000).toISOString(), people: [person] } } });
+    const user = userEvent.setup();
+    await openHome();
+    const row = (await screen.findAllByTestId("my-work-issue")).find((r) => r.textContent!.includes("BAH-2"))!;
+    await waitFor(() => expect(within(row).getByTestId("people-stack")).toBeInTheDocument());
+    await user.click(row);
+    await waitFor(() => expect(window.location.search).toContain("issue=BAH-2"));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(fetchCalls().filter(([u]) => String(u).includes("/api/issues/activity?"))).toHaveLength(1);
   });
 
   it("Given nothing is assigned to me, then Home says so (no Jira-style project or sprint widgets)", async () => {

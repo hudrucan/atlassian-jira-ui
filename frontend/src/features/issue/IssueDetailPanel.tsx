@@ -2,7 +2,7 @@ import { Collapsible } from "../../components/ui/Collapsible";
 import { useAssignableUsers } from "../../lib/users";
 import { Icon } from "../../components/ui/Icon";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { AdfRenderer, AttachmentViewerContext, AttachmentsContext } from "../../components/editor/AdfRenderer";
 import { InlineEditDate, InlineEditLabels, InlineEditSelect, InlineEditText } from "../../components/editor/InlineEdit";
 import { RichTextEditor, preloadRichTextEditor } from "../../components/editor/LazyRichTextEditor";
@@ -11,6 +11,8 @@ import { ErrorDisplay, LoadingSpinner } from "../../components/ui/Feedback";
 import { OpenInJira } from "../../components/ui/OpenInJira";
 import { SearchableSelect } from "../../components/ui/SearchableSelect";
 import { IssueTypeIcon, PriorityIcon, StatusBadge, statusColor } from "../../components/ui/StatusBadge";
+import { AgentRunChip, DueChip, PeopleStack, SinceChip, agentRunFromComments, useIssueActivity } from "./IssueContext";
+import { useIssueComments } from "./Comments";
 import { AttachmentList } from "./Attachments";
 import { AttachmentViewer } from "./AttachmentViewer";
 import { ConfluenceLinks } from "./ConfluenceLinks";
@@ -112,6 +114,15 @@ export function IssueDetailPanel({
       queryClient.invalidateQueries({ queryKey: ["issues"] });
     },
   });
+
+  // Context like Home's rows: days in status and who worked on it (reused from Home's batch when
+  // opened from there), and the Agent run step with its run and PRs from the bot's comments.
+  const activity = useIssueActivity(issue?.id);
+  const commentPages = useIssueComments(issueKey);
+  const agentRun = useMemo(
+    () => agentRunFromComments((commentPages.data?.pages ?? []).flatMap((p) => p.comments ?? [])),
+    [commentPages.data],
+  );
 
   const [editingDescription, setEditingDescription] = useState(false);
 
@@ -223,7 +234,9 @@ export function IssueDetailPanel({
           <div className="flex flex-wrap gap-4 items-start">
             {/* Status transition */}
             <div>
-              <label className="block text-xs text-zinc-500 mb-1">Status</label>
+              <label className="mb-1 flex items-center gap-1.5 text-xs text-zinc-500">
+                Status {activity?.since && <SinceChip since={activity.since} min={1} />}
+              </label>
               {issue.transitions?.length > 0 ? (
                 <SearchableSelect
                   ariaLabel="Transition status"
@@ -263,6 +276,25 @@ export function IssueDetailPanel({
               <Icon name="chevron-down" className="h-3.5 w-3.5" />
             </button>
           </div>
+
+          {/* Agent run: latest step, run and PRs (from the bot's comments) */}
+          {agentRun && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-zinc-800 bg-zinc-900/50 px-3 py-2 text-xs" data-testid="agent-run-card">
+              <span className="font-medium text-zinc-400">Agent run</span>
+              <AgentRunChip stage={agentRun.stage} />
+              {agentRun.runUrl && (
+                <a href={agentRun.runUrl} target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:text-blue-300">
+                  Run #{agentRun.runUrl.match(/runs\/(\d+)/)?.[1]} ↗
+                </a>
+              )}
+              {agentRun.prs.map((pr) => (
+                <a key={pr.href} href={pr.href} target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:text-blue-300">
+                  {pr.text.length < 40 ? pr.text : `PR #${pr.href.match(/pull\/(\d+)/)?.[1]}`} ↗
+                </a>
+              ))}
+              {agentRun.at && <span className="ml-auto text-zinc-500">{new Date(agentRun.at).toLocaleDateString()}</span>}
+            </div>
+          )}
 
           {/* Description (ADF with rich text edit, or editable plain text) */}
           <div>
@@ -347,6 +379,17 @@ export function IssueDetailPanel({
               </div>
             </div>
 
+            {/* Who has worked on it */}
+            {activity?.people?.length ? (
+              <div className="sm:col-span-2">
+                <label className="block text-xs text-zinc-500 mb-1">Worked on by</label>
+                <div className="flex flex-wrap items-center gap-3">
+                  <PeopleStack people={activity.people} max={6} className="flex" />
+                  <span className="min-w-0 truncate text-xs text-zinc-400">{activity.people.map((p) => p.displayName).join(", ")}</span>
+                </div>
+              </div>
+            ) : null}
+
             {/* Labels (editable) */}
             <div>
               <label className="block text-xs text-zinc-500 mb-1">Labels</label>
@@ -358,7 +401,9 @@ export function IssueDetailPanel({
 
             {/* Due Date (editable) */}
             <div>
-              <label className="block text-xs text-zinc-500 mb-1">Due Date</label>
+              <label className="mb-1 flex items-center gap-1.5 text-xs text-zinc-500">
+                Due Date {issue.dueDate && issue.status?.category !== "done" && <DueChip date={issue.dueDate} quiet />}
+              </label>
               <InlineEditDate
                 value={issue.dueDate}
                 onSave={(v) => updateMutation.mutate({ duedate: v })}
