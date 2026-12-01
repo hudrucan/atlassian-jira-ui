@@ -26,6 +26,7 @@ export const PERSISTED_QUERY_KEYS = new Set([
   "dashboard-sprints",
   "home-confluence",
   "notifications",
+  "notifications-read",
 ]);
 
 export interface SavedCache {

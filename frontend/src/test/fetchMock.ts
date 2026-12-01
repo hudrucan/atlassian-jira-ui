@@ -18,10 +18,22 @@ export function setupFetchMock(overrides?: { issueDetail?: object; patchResponse
   const createRes = overrides?.createResponse || { id: "10004", key: "PROJ-4", self: "https://jira.example.com/rest/api/3/issue/10004" };
   const createErr = overrides?.createError || false;
 
+  // Notification read state, kept "server side" for this mock.
+  let readState = { before: Date.now() - 86_400_000, ids: [] as string[] };
+
   globalThis.fetch = vi.fn((url: string | URL | Request, init?: RequestInit) => {
     const urlStr = typeof url === "string" ? url : url.toString();
     const settingsResp = _handleSettingsUrl(urlStr);
     if (settingsResp) return Promise.resolve(settingsResp);
+    if (urlStr.match(/\/api\/notifications\/read(-all)?$/)) {
+      if (init?.method === "POST") {
+        const body = JSON.parse(String(init.body ?? "{}"));
+        readState = urlStr.endsWith("read-all")
+          ? { ...readState, before: Math.max(readState.before, body.before) }
+          : { ...readState, ids: [...body.ids.filter((i: string) => !readState.ids.includes(i)), ...readState.ids] };
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve(readState) } as Response);
+    }
     if (urlStr.match(/\/api\/projects\/[A-Z]+\/members/)) {
       return Promise.resolve({
         ok: true,

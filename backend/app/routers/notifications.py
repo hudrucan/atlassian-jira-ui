@@ -3,7 +3,8 @@
 Atlassian's notification inbox (the bell) isn't reachable with an API token, so the feed is
 derived from issues that involve the current user (assignee, reporter or watcher) and were
 updated recently: their comments and changelog become events, minus the user's own actions.
-Read/unread state lives in the browser. The feed is paged by time window (newest first), and
+Read/unread state is kept here (shared by every device): everything at or before `before` is read,
+plus individually opened event ids. The feed is paged by time window (newest first), and
 each page only asks Jira for what that window needs — nothing is loaded until it is scrolled to.
 
 "direct" marks what is about the user specifically: @mentions, replies to their comments,
@@ -17,7 +18,9 @@ from datetime import datetime, timedelta, timezone
 
 import httpx
 from fastapi import APIRouter, HTTPException, Query, Request
+from pydantic import BaseModel, Field
 
+from .. import state_store
 from ..deps import authed_jira_request
 from .issues import _format_user
 
@@ -317,3 +320,62 @@ async def list_notifications(
     }
     _cache[key] = (time.monotonic(), body)
     return body
+
+
+# ── Read state (shared by all devices) ──────────────────────────────────────
+
+READ_STATE = "notifications-read"
+MAX_READ_IDS = 500
+DAY_MS = 86_400_000
+
+
+def _now_ms() -> int:
+    return int(time.time() * 1000)
+
+
+def get_read_state() -> dict:
+    """{"before": epoch ms, "ids": [...]}; the first use treats only the last 24h as unread."""
+    state = state_store.load(READ_STATE, None)
+    if not isinstance(state, dict) or not isinstance(state.get("before"), int) or not isinstance(state.get("ids"), list):
+        state = {"before": _now_ms() - DAY_MS, "ids": []}
+        state_store.save(READ_STATE, state)
+    return state
+
+
+def is_read(event: dict, state: dict) -> bool:
+    return event.get("epochMs", 0) <= state["before"] or event.get("id") in state["ids"]
+
+
+class MarkRead(BaseModel):
+    ids: list[str] = Field(default_factory=list, max_length=MAX_READ_IDS)
+
+
+class MarkAllRead(BaseModel):
+    before: int = Field(ge=0)
+
+
+@router.get("/read")
+async def read_state():
+    return get_read_state()
+
+
+@router.post("/read")
+async def mark_read(body: MarkRead):
+    """Mark events read (adds to what other devices marked; never unmarks)."""
+    state = get_read_state()
+    new = [i[:100] for i in body.ids if i and i not in state["ids"]]
+    if new:
+        state["ids"] = (new + state["ids"])[:MAX_READ_IDS]
+        state_store.save(READ_STATE, state)
+    return state
+
+
+@router.post("/read-all")
+async def mark_all_read(body: MarkAllRead):
+    """Everything up to `before` is read; it only moves forward (and not past now)."""
+    state = get_read_state()
+    before = min(body.before, _now_ms() + 60_000)
+    if before > state["before"]:
+        state = {"before": before, "ids": state["ids"]}
+        state_store.save(READ_STATE, state)
+    return state

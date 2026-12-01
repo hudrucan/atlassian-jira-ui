@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import App from "../../App";
 import { createWrapper, fetchCalls, fetchMock } from "../../test/utils";
 import type { NotificationEvent } from "../../types";
-import { NOTIFICATIONS_READ_KEY } from "./NotificationBell";
+import { LEGACY_READ_KEY } from "./readState";
 
 const HOUR = 3_600_000;
 
@@ -36,7 +36,7 @@ function mockNotifications(page1: NotificationEvent[], page2: NotificationEvent[
   const base = fetchMock().getMockImplementation()!;
   globalThis.fetch = vi.fn((url: string | URL | Request, init?: RequestInit) => {
     const u = typeof url === "string" ? url : url.toString();
-    if (u.includes("/api/notifications")) {
+    if (u.includes("/api/notifications") && !u.includes("/api/notifications/read")) {
       const second = new URL(u, "http://x").searchParams.get("cursor") === "p2";
       const body = second
         ? { events: page2, nextCursor: null }
@@ -100,8 +100,9 @@ describe("Feature: Notifications bell", () => {
         expect(highlighted).toHaveTextContent("please check the screenshot");
       });
       expect(window.location.search).toBe("?issue=PROJ-1");
-      // opened → read
-      expect(JSON.parse(localStorage.getItem(NOTIFICATIONS_READ_KEY)!).ids).toContain(MENTION.id);
+      // opened → read, on the server (shared by every device)
+      const post = fetchCalls().find(([u, init]) => String(u).endsWith("/api/notifications/read") && init?.method === "POST");
+      expect(JSON.parse(String(post![1]!.body)).ids).toEqual([MENTION.id]);
     });
   });
 
@@ -116,6 +117,36 @@ describe("Feature: Notifications bell", () => {
       expect(document.title).toBe("Taskara");
       await user.click(within(panel).getByLabelText("Unread only"));
       expect(within(panel).getByTestId("notifications-empty")).toHaveTextContent(/all caught up/);
+    });
+
+    it("Given I marked all read on one device, when another device opens the app, then nothing is unread there either", async () => {
+      mockNotifications([MENTION, OLDER]);
+      const { user, panel } = await openBell();
+      await within(panel).findAllByTestId("notification-item");
+      await user.click(within(panel).getByRole("button", { name: "Mark all read" }));
+      await waitFor(() => expect(fetchCalls().some(([u, i]) => String(u).endsWith("/read-all") && i?.method === "POST")).toBe(true));
+
+      // A second "device": fresh app and cache, same server.
+      document.body.innerHTML = "";
+      render(<App />, { wrapper: createWrapper() });
+      await screen.findAllByText("PROJ-1");
+      await new Promise((r) => setTimeout(r, 50));
+      expect(screen.queryByTestId("notifications-badge")).not.toBeInTheDocument();
+    });
+
+    it("Given read state saved in this browser by an older version, then it is moved to the server once", async () => {
+      const before = Date.now() - 2 * HOUR;
+      localStorage.setItem(LEGACY_READ_KEY, JSON.stringify({ before, ids: [MENTION.id] }));
+      mockNotifications([MENTION, OLDER]);
+      render(<App />, { wrapper: createWrapper() });
+      await screen.findByText("PROJ-1");
+
+      await waitFor(() => expect(localStorage.getItem(LEGACY_READ_KEY)).toBeNull());
+      const posts = fetchCalls().filter(([u, i]) => String(u).includes("/api/notifications/read") && i?.method === "POST");
+      expect(posts.map(([u, i]) => [String(u).split("/").pop(), JSON.parse(String(i!.body))])).toEqual([
+        ["read-all", { before }],
+        ["read", { ids: [MENTION.id] }],
+      ]);
     });
 
     it("Given activity older than a day on first use, then it starts out read", async () => {

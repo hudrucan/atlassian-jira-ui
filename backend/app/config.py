@@ -25,6 +25,10 @@ class Settings(BaseSettings):
     # Empty → ../frontend/dist relative to the backend package, if it exists.
     frontend_dist: str = ""
 
+    # Local state that must survive restarts (notification read state, push subscriptions).
+    # Empty → backend/.state. Never committed.
+    state_dir: str = ""
+
     @property
     def site_url(self) -> str:
         """Site root (Jira at /rest/…, Confluence at /wiki/…)."""

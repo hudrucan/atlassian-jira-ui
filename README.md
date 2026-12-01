@@ -31,7 +31,8 @@ One `uvicorn` process serves the FastAPI backend and the built React frontend on
   selected project, recent projects with server-side search.
 - **Notifications** — a bell with your unread count, built from Jira activity on issues you're
   assigned to, reported or watch (last 14 days): @mentions, replies, comments, assignments,
-  status changes and other updates by others. *Direct* vs *All*, unread-only, mark all read;
+  status changes and other updates by others. *Direct* vs *All*, unread-only, mark all read (read
+  state is kept by the backend in `backend/.state/`, so every device agrees);
   older activity is fetched from Jira only as you scroll (a couple of days at a time), with an
   end marker; clicking one opens the issue and scrolls to the comment.
   (Atlassian's own notification inbox isn't available to API tokens, so @mentions on issues

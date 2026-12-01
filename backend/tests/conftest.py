@@ -63,3 +63,12 @@ def _clear_icon_cache():
     icons._icons.clear()
     yield
     icons._icons.clear()
+
+
+@pytest.fixture(autouse=True)
+def _temp_state_dir(tmp_path, monkeypatch):
+    """Local state files (read state, push subscriptions) go to a per-test temp dir."""
+    monkeypatch.setenv("STATE_DIR", str(tmp_path / "state"))
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()

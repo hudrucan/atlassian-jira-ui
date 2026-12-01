@@ -422,3 +422,6 @@ $RECYCLE.BIN/
 
 frontend/test-results/
 .claude/auto-context.md
+
+# Taskara local state (notification read state, push subscriptions)
+backend/.state/

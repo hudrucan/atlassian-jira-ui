@@ -1,34 +1,21 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../../components/ui/Icon";
 import { API } from "../../lib/api";
 import { timeAgo } from "../../lib/format";
 import { usePersistentState } from "../../lib/storage";
 import type { NotificationEvent, NotificationPage } from "../../types";
+import { isRead, useReadState } from "./readState";
 
 /* ── Notifications bell ──
  * Feed: /api/notifications (Jira activity on issues involving me), paged by time window: the
  * newest page (polled) covers roughly the last two days; older pages are fetched only when the
- * list is scrolled to them. Unread counts come from what is loaded. Read state is per browser:
- * everything at/before `before` is read, plus individually opened ids. First use treats only the
- * last 24h as unread.
+ * list is scrolled to them. Unread counts come from what is loaded. Read state is shared by all
+ * devices through the backend (see readState.ts).
  */
 
-export const NOTIFICATIONS_READ_KEY = "jira-ui-notifications-read";
 export const POLL_MS = 60_000;
 const DAY_MS = 86_400_000;
-const MAX_READ_IDS = 500;
-
-export interface ReadState {
-  before: number;
-  ids: string[];
-}
-
-const isReadState = (v: unknown): v is ReadState =>
-  !!v && typeof v === "object" && typeof (v as ReadState).before === "number" && Array.isArray((v as ReadState).ids);
-
-export const isRead = (e: Pick<NotificationEvent, "id" | "epochMs">, read: ReadState) =>
-  e.epochMs <= read.before || read.ids.includes(e.id);
 
 function describe(e: NotificationEvent): string {
   switch (e.type) {
@@ -79,7 +66,7 @@ export function NotificationBell({ onOpen }: { onOpen: (issueKey: string, commen
   const [open, setOpen] = useState(false);
   const [tab, setTab] = usePersistentState<"direct" | "all">("jira-ui-notifications-tab", "direct", (v) => v === "direct" || v === "all");
   const [unreadOnly, setUnreadOnly] = usePersistentState("jira-ui-notifications-unread-only", false, (v) => typeof v === "boolean");
-  const [read, setRead] = usePersistentState<ReadState>(NOTIFICATIONS_READ_KEY, { before: Date.now() - DAY_MS, ids: [] }, isReadState);
+  const { read, markRead, markAllRead: markAllReadBefore } = useReadState();
   const rootRef = useRef<HTMLDivElement>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
 
@@ -146,12 +133,8 @@ export function NotificationBell({ onOpen }: { onOpen: (issueKey: string, commen
     return () => io.disconnect();
   }, [open, hasNextPage, isFetchingNextPage, fetchNextPage, visible.length]);
 
-  const markRead = useCallback((id: string) => {
-    setRead((r) => (r.ids.includes(id) ? r : { ...r, ids: [id, ...r.ids].slice(0, MAX_READ_IDS) }));
-  }, [setRead]);
-
   // Everything up to now is read — including older pages that were never scrolled to.
-  const markAllRead = () => setRead({ before: Math.max(Date.now(), ...events.map((e) => e.epochMs)), ids: [] });
+  const markAllRead = () => markAllReadBefore(Math.max(Date.now(), ...events.map((e) => e.epochMs)));
 
   const openEvent = (e: NotificationEvent) => {
     markRead(e.id);
