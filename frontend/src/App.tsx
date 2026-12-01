@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { Icon } from "./components/ui/Icon";
 import { Logo } from "./components/ui/Logo";
@@ -70,9 +70,7 @@ export default function App() {
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showCreateProjectModal, setShowCreateProjectModal] = useState(false);
-  const [showCreateMenu, setShowCreateMenu] = useState(false);
   const [selectedIssueIds, setSelectedIssueIds] = useState<Set<string>>(new Set());
-  const createMenuRef = useRef<HTMLDivElement>(null);
   const { refresh, refreshing } = useRefreshAll();
   const [mainEl, setMainEl] = useState<HTMLElement | null>(null);
   const pull = usePullToRefresh(mainEl, refresh);
@@ -106,18 +104,6 @@ export default function App() {
   }, []);
   const handleCloseCreateModal = useCallback(() => setShowCreateModal(false), []);
   const handleCloseCreateProjectModal = useCallback(() => setShowCreateProjectModal(false), []);
-
-  // Close create menu on outside click
-  useEffect(() => {
-    if (!showCreateMenu) return;
-    const handler = (e: MouseEvent) => {
-      if (createMenuRef.current && !createMenuRef.current.contains(e.target as Node)) {
-        setShowCreateMenu(false);
-      }
-    };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, [showCreateMenu]);
 
   // Jira connection (host for "open in Jira" links; whether the API token is configured)
   // A failed request means the backend isn't up (yet) — not that Jira is unconfigured.
@@ -231,7 +217,7 @@ export default function App() {
             </button>
             <h1 className="flex items-center whitespace-nowrap text-lg font-bold">
               <button onClick={() => setView("dashboard")} className="flex items-center gap-2 hover:opacity-80 transition-opacity cursor-pointer" title="Go to Dashboard">
-                <Logo className="h-6 w-6" /> <span className="text-zinc-300">Taskara</span>
+                <Logo className="h-6 w-6" /> <span className="text-zinc-300 max-[339px]:hidden">Taskara</span>
               </button>
               <span className="ml-2 hidden text-xs font-normal text-zinc-600 xl:inline">v{APP_VERSION}</span>
               {!isOnline && (
@@ -240,40 +226,6 @@ export default function App() {
             </h1>
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            <div className="relative" ref={createMenuRef}>
-              <button
-                onClick={() => setShowCreateMenu(!showCreateMenu)}
-                className={`${HEADER_BTN} gap-1 whitespace-nowrap bg-blue-600 px-2.5 text-xs font-medium text-white hover:bg-blue-500`}
-                aria-label="Create"
-                aria-haspopup="true"
-                aria-expanded={showCreateMenu}
-                title="Create"
-              >
-                <span className="hidden sm:inline">+ Create</span>
-                <span className="sm:hidden">+</span>
-                <svg className="h-3 w-3 hidden sm:block" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 9l6 6 6-6" />
-                </svg>
-              </button>
-              {showCreateMenu && (
-                <div className="absolute right-0 mt-1 w-44 rounded-md border border-zinc-700 bg-zinc-900 shadow-lg z-50">
-                  <button
-                    onClick={() => { setShowCreateMenu(false); setShowCreateModal(true); }}
-                    className="w-full px-3 py-2 text-left text-sm text-zinc-200 hover:bg-zinc-800 rounded-t-md flex items-center gap-2 cursor-pointer"
-                    aria-label="Create issue"
-                  >
-                    <Icon name="file-text" className="h-4 w-4" /> Issue
-                  </button>
-                  <button
-                    onClick={() => { setShowCreateMenu(false); setShowCreateProjectModal(true); }}
-                    className="w-full px-3 py-2 text-left text-sm text-zinc-200 hover:bg-zinc-800 rounded-b-md flex items-center gap-2 cursor-pointer"
-                    aria-label="Create project"
-                  >
-                    <Icon name="folder" className="h-4 w-4" /> Project
-                  </button>
-                </div>
-              )}
-            </div>
             <button
               onClick={() => refresh()}
               disabled={refreshing}
@@ -356,6 +308,8 @@ export default function App() {
           onSelectProject={setProject}
           view={view}
           onSetView={setView}
+          onCreateIssue={() => setShowCreateModal(true)}
+          onCreateProject={() => setShowCreateProjectModal(true)}
         />
         <main ref={setMainEl} className="relative flex-1 overflow-auto overscroll-y-contain">
           {(pull > 0 || refreshing) && (

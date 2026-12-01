@@ -5,21 +5,29 @@ import App from "../../App";
 import { setupFetchMock } from "../../test/fetchMock";
 import { chooseOption, createWrapper, fetchCalls } from "../../test/utils";
 
-/** Create ▸ Issue in the header. */
+/** ☰ ▸ Create issue (the sidebar). */
 async function openCreateModal() {
-  await userEvent.click(screen.getByRole("button", { name: "Create" }));
+  await userEvent.click(screen.getByRole("button", { name: "Toggle sidebar" }));
   await userEvent.click(screen.getByRole("button", { name: /create issue/i }));
 }
 
 describe("Feature: Quick create modal — opening and closing (6.1)", () => {
-  describe("Scenario: Create button in header opens the modal", () => {
-    it("Given the app is loaded, when clicking the Create button, then the create modal should open", async () => {
+  describe("Scenario: The header has no Create button", () => {
+    it("Given the app is loaded, then Create is not in the header (it lives in the sidebar)", async () => {
+      render(<App />, { wrapper: createWrapper() });
+      await screen.findByText("PROJ-1");
+      expect(screen.queryByRole("button", { name: "Create" })).not.toBeInTheDocument();
+    });
+  });
+
+
+  describe("Scenario: Create issue in the sidebar opens the modal", () => {
+    it("Given the app is loaded, when clicking Create issue in the sidebar, then the create modal should open", async () => {
       const user = userEvent.setup();
       render(<App />, { wrapper: createWrapper() });
       await screen.findByText("PROJ-1");
 
-      // Click Create dropdown, then Issue
-      await user.click(screen.getByRole("button", { name: "Create" }));
+      await user.click(screen.getByRole("button", { name: "Toggle sidebar" }));
       await user.click(screen.getByRole("button", { name: /create issue/i }));
 
       expect(screen.getByRole("dialog", { name: /create issue/i })).toBeInTheDocument();
@@ -265,8 +273,7 @@ describe("Feature: Quick create modal — optimistic UI update (6.4)", () => {
       await waitFor(() => expect(screen.getByRole("listbox")).toBeInTheDocument());
       await user.click(screen.getByText(/PROJ — My Project/));
 
-      // Click Create dropdown, then Issue
-      await user.click(screen.getByRole("button", { name: "Create" }));
+      await user.click(screen.getByRole("button", { name: "Toggle sidebar" }));
       await user.click(screen.getByRole("button", { name: /create issue/i }));
 
       const dialog = screen.getByRole("dialog", { name: /create issue/i });

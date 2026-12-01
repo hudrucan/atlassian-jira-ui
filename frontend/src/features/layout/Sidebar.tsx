@@ -14,6 +14,8 @@ export function Sidebar({
   onSelectProject,
   view,
   onSetView,
+  onCreateIssue,
+  onCreateProject,
 }: {
   open: boolean;
   onClose: () => void;
@@ -22,6 +24,8 @@ export function Sidebar({
   onSelectProject: (key: string) => void;
   view: View;
   onSetView: (v: View) => void;
+  onCreateIssue: () => void;
+  onCreateProject: () => void;
 }) {
   const sidebarRef = useRef<HTMLDivElement>(null);
   const picker = useProjectPicker(projects, 6);
@@ -104,6 +108,24 @@ export function Sidebar({
                     ? "bg-blue-600/20 text-blue-400 font-medium"
                     : "text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
                 }`}
+              >
+                <Icon name={item.icon} className="h-4 w-4 shrink-0" />
+                {item.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Create (not in the header: it crowded narrow screens) */}
+          <div className="border-t border-zinc-800 px-3 py-3">
+            <p className="mb-2 px-1 text-xs font-medium uppercase tracking-wider text-zinc-500">Create</p>
+            {([
+              { label: "Create issue", icon: "plus", onClick: onCreateIssue },
+              { label: "Create project", icon: "folder", onClick: onCreateProject },
+            ] as const).map((item) => (
+              <button
+                key={item.label}
+                onClick={() => { item.onClick(); onClose(); }}
+                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-200 cursor-pointer"
               >
                 <Icon name={item.icon} className="h-4 w-4 shrink-0" />
                 {item.label}
