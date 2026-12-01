@@ -18,8 +18,7 @@ logger = logging.getLogger(__name__)
 
 TICK_SECONDS = 30
 CONFLUENCE_EVERY = 2  # Confluence is checked every other tick (60s in working hours)
-QUIET_TICK_SECONDS = 30
-CONFLUENCE_EVERY = 2  # Confluence is checked every other tick (60s in working hours)0
+QUIET_TICK_SECONDS = 300
 WORK_HOURS = range(8, 20)  # local time, Monday–Friday
 MAX_SEEN = 2000
 MAX_BACKOFF_SECONDS = 600

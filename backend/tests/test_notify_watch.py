@@ -116,6 +116,7 @@ def test_ticks_slow_down_outside_working_hours():
     assert tick_seconds(datetime(2026, 12, 1, 10, 0)) == TICK_SECONDS      # Tuesday 10:00
     assert tick_seconds(datetime(2026, 12, 1, 22, 0)) == QUIET_TICK_SECONDS  # Tuesday 22:00
     assert tick_seconds(datetime(2026, 12, 6, 10, 0)) == QUIET_TICK_SECONDS  # Sunday
+    assert (TICK_SECONDS, QUIET_TICK_SECONDS) == (30, 300)  # off hours poll Jira 10× less
 
 
 @pytest.mark.asyncio
