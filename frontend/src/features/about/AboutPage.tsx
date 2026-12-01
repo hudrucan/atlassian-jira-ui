@@ -72,7 +72,7 @@ export function AboutPage() {
           ))}
         </div>
         <p className="mt-3 text-xs text-zinc-500">
-          Left to Jira: workflow screens with required fields, custom fields, watchers, history and admin.
+          Left to Jira: workflow screens with required fields, custom fields, watchers, history, creating projects and admin.
         </p>
       </div>
 

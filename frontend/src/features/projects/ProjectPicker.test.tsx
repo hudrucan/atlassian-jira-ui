@@ -37,6 +37,20 @@ describe("Feature: Recent projects with server-side search", () => {
     expect(within(sidebar).queryByText("Alpha")).not.toBeInTheDocument();
   });
 
+  it("Given more than three recent projects, then the sidebar shows only three until I search", async () => {
+    localStorage.setItem("jira-ui-recent-projects", JSON.stringify(["AAA", "CCC", "DDD"]));
+    useProjectMocks();
+    const user = userEvent.setup();
+    render(<App />, { wrapper: createWrapper() });
+
+    await user.click(await screen.findByLabelText("Toggle sidebar"));
+    const sidebar = screen.getAllByRole("navigation", { name: "Sidebar navigation" }).at(-1)!;
+    await within(sidebar).findByText("Alpha");
+    await new Promise((r) => setTimeout(r, 50)); // let Jira's recents (Bravo) arrive too
+    const names = within(sidebar).getAllByTitle(/^[A-Z]{3} · /).map((b) => b.getAttribute("title"));
+    expect(names).toEqual(["AAA · Alpha", "CCC · Charlie", "DDD · Delta"]);
+  });
+
   it("Given I type in the sidebar search, then Jira's project search is queried and its results shown", async () => {
     useProjectMocks();
     const user = userEvent.setup();

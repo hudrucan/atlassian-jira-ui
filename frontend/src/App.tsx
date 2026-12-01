@@ -8,7 +8,6 @@ import { FILTER_SLOT_CLASS, SearchableSelect } from "./components/ui/SearchableS
 import { AboutPage } from "./features/about/AboutPage";
 import { BoardView } from "./features/board/BoardView";
 import { CreateIssueModal } from "./features/create/CreateIssueModal";
-import { CreateProjectModal } from "./features/create/CreateProjectModal";
 import { DashboardPage } from "./features/dashboard/DashboardPage";
 import { FilterBar } from "./features/filters/FilterBar";
 import { IssueDetailPanel } from "./features/issue/IssueDetailPanel";
@@ -71,7 +70,6 @@ export default function App() {
   const [focusComment, setFocusComment] = useState<{ id: string; nonce: number } | null>(null);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
-  const [showCreateProjectModal, setShowCreateProjectModal] = useState(false);
   const [selectedIssueIds, setSelectedIssueIds] = useState<Set<string>>(new Set());
   const { refresh, refreshing } = useRefreshAll();
   const [mainEl, setMainEl] = useState<HTMLElement | null>(null);
@@ -105,7 +103,6 @@ export default function App() {
     setFocusComment(commentId ? { id: commentId, nonce: Date.now() } : null);
   }, []);
   const handleCloseCreateModal = useCallback(() => setShowCreateModal(false), []);
-  const handleCloseCreateProjectModal = useCallback(() => setShowCreateProjectModal(false), []);
 
   // Jira connection (host for "open in Jira" links; whether the API token is configured)
   // A failed request means the backend isn't up (yet) — not that Jira is unconfigured.
@@ -311,7 +308,6 @@ export default function App() {
           view={view}
           onSetView={setView}
           onCreateIssue={() => setShowCreateModal(true)}
-          onCreateProject={() => setShowCreateProjectModal(true)}
         />
         <main ref={setMainEl} className="relative flex-1 overflow-auto overscroll-y-contain">
           {(pull > 0 || refreshing) && (
@@ -374,7 +370,6 @@ export default function App() {
 
       {/* Create Issue Modal */}
       {showCreateModal && <CreateIssueModal onClose={handleCloseCreateModal} defaultProject={project} isOnline={isOnline} queueMutation={queueMutation} />}
-      {showCreateProjectModal && <CreateProjectModal onClose={handleCloseCreateProjectModal} />}
 
       {/* Bulk Action Bar */}
       {view === "list" && selectedIssueIds.size > 0 && (

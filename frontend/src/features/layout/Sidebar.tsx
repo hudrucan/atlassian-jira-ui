@@ -6,6 +6,9 @@ import type { View } from "../../types";
 
 /* ── Sidebar Navigation (13.2) ── */
 
+/** Recent projects shown before searching; search results are not limited. */
+export const SIDEBAR_RECENT_PROJECTS = 3;
+
 export function Sidebar({
   open,
   onClose,
@@ -15,7 +18,6 @@ export function Sidebar({
   view,
   onSetView,
   onCreateIssue,
-  onCreateProject,
 }: {
   open: boolean;
   onClose: () => void;
@@ -25,14 +27,13 @@ export function Sidebar({
   view: View;
   onSetView: (v: View) => void;
   onCreateIssue: () => void;
-  onCreateProject: () => void;
 }) {
   const sidebarRef = useRef<HTMLDivElement>(null);
-  const picker = useProjectPicker(projects, 6);
+  const picker = useProjectPicker(projects, SIDEBAR_RECENT_PROJECTS);
   const current = currentProject ? projects?.find((p) => p.key === currentProject) : undefined;
   // Keep the selected project visible even when it isn't among the recents/results.
   const projectItems = current && !picker.searching && !picker.items.some((p) => p.key === current.key)
-    ? [current, ...picker.items]
+    ? [current, ...picker.items].slice(0, SIDEBAR_RECENT_PROJECTS)
     : picker.items;
 
   useEffect(() => {
@@ -117,20 +118,13 @@ export function Sidebar({
 
           {/* Create (not in the header: it crowded narrow screens) */}
           <div className="border-t border-zinc-800 px-3 py-3">
-            <p className="mb-2 px-1 text-xs font-medium uppercase tracking-wider text-zinc-500">Create</p>
-            {([
-              { label: "Create issue", icon: "plus", onClick: onCreateIssue },
-              { label: "Create project", icon: "folder", onClick: onCreateProject },
-            ] as const).map((item) => (
-              <button
-                key={item.label}
-                onClick={() => { item.onClick(); onClose(); }}
-                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-200 cursor-pointer"
-              >
-                <Icon name={item.icon} className="h-4 w-4 shrink-0" />
-                {item.label}
-              </button>
-            ))}
+            <button
+              onClick={() => { onCreateIssue(); onClose(); }}
+              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-200 cursor-pointer"
+            >
+              <Icon name="plus" className="h-4 w-4 shrink-0" />
+              Create issue
+            </button>
           </div>
 
           {/* Projects */}

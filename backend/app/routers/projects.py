@@ -1,23 +1,8 @@
 """Project endpoints."""
 
 from fastapi import APIRouter, Path, Query, Request
-from pydantic import BaseModel
-from slowapi import Limiter
-from slowapi.util import get_remote_address
 from .. import ttl_cache
 from ..deps import authed_jira_request
-from ..config import get_settings
-
-limiter = Limiter(key_func=get_remote_address)
-
-
-class CreateProjectRequest(BaseModel):
-    """Request body for creating a Jira project."""
-    key: str
-    name: str
-    project_type_key: str = "software"  # software, service_desk, business
-    lead_account_id: str | None = None
-    description: str = ""
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
 
@@ -27,7 +12,8 @@ PROJECTS_TTL = 600
 @router.get("")
 async def list_projects(request: Request):
     """List all accessible projects."""
-    # No expand=description: the UI never shows it. Cached: ~1s from Jira and rarely changes.
+    # No expand=description: the UI never shows it. Cached: ~1s from Jira and rarely changes
+    # (projects are created in Jira, not here).
     data = await ttl_cache.cached(
         "projects", PROJECTS_TTL, lambda: authed_jira_request(request, "GET", "/project")
     )
@@ -41,23 +27,6 @@ async def list_projects(request: Request):
         }
         for p in (data or [])
     ]
-
-
-@router.post("")
-@limiter.limit(get_settings().rate_limit_mutation)
-async def create_project(request: Request, body: CreateProjectRequest):
-    """Create a new Jira project."""
-    payload: dict = {
-        "key": body.key.upper(),
-        "name": body.name,
-        "projectTypeKey": body.project_type_key,
-        "description": body.description,
-    }
-    if body.lead_account_id:
-        payload["leadAccountId"] = body.lead_account_id
-    result = await authed_jira_request(request, "POST", "/project", json=payload)
-    ttl_cache.invalidate("projects")
-    return {"status": "created", "project": result}
 
 
 def _project_summary(p: dict) -> dict:

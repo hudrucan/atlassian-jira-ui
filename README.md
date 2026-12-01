@@ -49,7 +49,7 @@ One `uvicorn` process serves the FastAPI backend and the built React frontend on
   refetches everything on screen. A new build drops the saved lists.
 
 Things it deliberately leaves to Jira: workflow screens with required fields, custom
-fields, watchers, history, admin.
+fields, watchers, history, creating projects, admin.
 
 ## Setup
 
