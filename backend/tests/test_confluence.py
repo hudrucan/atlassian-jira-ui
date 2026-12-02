@@ -140,26 +140,34 @@ async def test_issue_confluence_links(client):
     assert [(p["pageId"], p["title"]) for p in body] == [("123", "Spec"), ("456", "Design")]
 
 
-def comment(cid: str, author: str, created: str, text: str, **extra):
+def comment(cid: str, author: str, created: str, text: str, parent: str | None = None, **ext):
+    """A v1 comment as /content/{id}/child/comment?depth=all returns it."""
     body = {"type": "doc", "version": 1, "content": [{"type": "paragraph", "content": [{"type": "text", "text": text}]}]}
-    return {"id": cid, "version": {"authorId": author, "createdAt": created}, "body": {"atlas_doc_format": {"value": json.dumps(body)}}, **extra}
+    return {
+        "id": cid, "history": {"createdBy": {"accountId": author}, "createdDate": created},
+        "body": {"atlas_doc_format": {"value": json.dumps(body)}},
+        "ancestors": [{"type": "page", "id": "42"}, *([{"type": "comment", "id": parent}] if parent else [])],
+        "extensions": {"location": "footer", **ext},
+    }
+
+
+COMMENTS_PATH = "/wiki/rest/api/content/42/child/comment"
 
 
 @pytest.mark.asyncio
-async def test_page_comments_footer_and_inline_with_replies(client):
-    """Given footer and inline comments with replies, then threads come oldest-first with authors, selection and resolution."""
+async def test_page_comments_footer_and_inline_with_replies_in_one_call(client):
+    """Given footer and inline comments with replies, then threads come oldest-first with authors, selection
+    and resolution, from one Confluence call (plus one for authors)."""
     routes = {
-        "/wiki/api/v2/pages/42/footer-comments": {"results": [
+        COMMENTS_PATH: {"results": [
             comment("f2", "acc-2", "2026-11-03T00:00:00Z", "second"),
             comment("f1", "acc-1", "2026-11-01T00:00:00Z", "first"),
-        ]},
-        "/wiki/api/v2/pages/42/inline-comments": {"results": [
-            comment("i1", "acc-2", "2026-11-02T00:00:00Z", "typo?", resolutionStatus="resolved",
-                    properties={"inlineOriginalSelection": "teh quick", "inlineMarkerRef": "m-1"}),
-        ]},
-        "/wiki/api/v2/footer-comments/f1/children": {"results": [comment("r1", "acc-2", "2026-11-04T00:00:00Z", "reply")]},
-        "/wiki/api/v2/footer-comments/f2/children": {"results": []},
-        "/wiki/api/v2/inline-comments/i1/children": {"results": []},
+            comment("i1", "acc-2", "2026-11-02T00:00:00Z", "typo?", location="inline",
+                    resolution={"status": "resolved"}, inlineProperties={"originalSelection": "teh quick", "markerRef": "m-1"}),
+            comment("i2", "acc-1", "2026-11-05T00:00:00Z", "still open?", location="inline",
+                    resolution={"status": "reopened"}, inlineProperties={"originalSelection": "the flow", "markerRef": "m-2"}),
+            comment("r1", "acc-2", "2026-11-04T00:00:00Z", "reply", parent="f1"),
+        ], "_links": {}},
         "/user/bulk": {"values": [
             {"accountId": "acc-1", "displayName": "Alice", "avatarUrls": {"48x48": "a.png"}},
             {"accountId": "acc-2", "displayName": "Bob", "avatarUrls": {}},
@@ -174,21 +182,41 @@ async def test_page_comments_footer_and_inline_with_replies(client):
     assert first["author"]["displayName"] == "Alice"
     assert first["adf"]["content"][0]["content"][0]["text"] == "first"
     assert [(r["id"], r["author"]["displayName"]) for r in first["replies"]] == [("r1", "Bob")]
-    assert body["inline"] == [{
+    assert body["inline"][0] == {
         "id": "i1", "author": {"accountId": "acc-2", "displayName": "Bob", "avatarUrl": ""},
         "created": "2026-11-02T00:00:00Z", "adf": body["inline"][0]["adf"],
         "selection": "teh quick", "markerRef": "m-1", "resolved": True, "replies": [],
-    }]
-    # authors resolved in one bulk call
-    assert sum(1 for path, *_ in mock.side_effect.calls if path == "/user/bulk") == 1
+    }
+    assert body["inline"][1]["resolved"] is False  # reopened counts as open
+    paths = [path for path, *_ in mock.side_effect.calls]
+    assert paths.count(COMMENTS_PATH) == 1 and paths.count("/user/bulk") == 1 and len(paths) == 2
+    params = mock.side_effect.calls[0][2]
+    assert params["depth"] == "all" and "extensions.inlineProperties" in params["expand"]
+
+
+@pytest.mark.asyncio
+async def test_page_comments_follow_pages_up_to_a_cap(client):
+    """Given more comments than one page holds, then the next page is fetched, at most MAX_COMMENT_PAGES."""
+    from app.routers import confluence
+    calls = []
+
+    async def fake(request, method, path, *, base=None, params=None, json=None):
+        calls.append(params)
+        if path == "/user/bulk":
+            return {"values": []}
+        return {"results": [comment(f"c{params['start']}", "a", "2026-11-01T00:00:00Z", "x")], "_links": {"next": "/more"}}
+
+    with patch("app.routers.confluence.authed_jira_request", AsyncMock(side_effect=fake)):
+        body = (await client.get("/api/confluence/pages/42/comments")).json()
+    assert len(body["footer"]) == confluence.MAX_COMMENT_PAGES
+    assert [p["start"] for p in calls if "depth" in p] == list(range(confluence.MAX_COMMENT_PAGES))
 
 
 @pytest.mark.asyncio
 async def test_page_comments_tolerate_failures(client):
-    """Given Confluence refuses the comment lists, then the page just has no comments."""
+    """Given Confluence refuses the comments, then the page just has no comments."""
     err = httpx.HTTPStatusError("nope", request=httpx.Request("GET", "http://x"), response=httpx.Response(403))
-    routes = {"/wiki/api/v2/pages/42/footer-comments": err, "/wiki/api/v2/pages/42/inline-comments": err}
-    with patch("app.routers.confluence.authed_jira_request", fake_confluence(routes)):
+    with patch("app.routers.confluence.authed_jira_request", fake_confluence({COMMENTS_PATH: err})):
         body = (await client.get("/api/confluence/pages/42/comments")).json()
     assert body == {"footer": [], "inline": []}
 

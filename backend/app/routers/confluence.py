@@ -192,7 +192,11 @@ async def get_page_attachment(
 
 # ── Comments (read-only) ─────────────────────────────────────────────
 
-COMMENT_LIMIT = 50
+# One v1 call returns every comment on the page, replies included (depth=all) — v2 needs one call per
+# thread for replies. Paged; a page with more comments than this is cut off.
+COMMENT_PAGE_SIZE = 100
+MAX_COMMENT_PAGES = 5
+COMMENT_EXPAND = "body.atlas_doc_format,history,extensions.inlineProperties,extensions.resolution,ancestors"
 
 
 def _comment_adf(c: dict) -> dict | None:
@@ -203,12 +207,20 @@ def _comment_adf(c: dict) -> dict | None:
         return None
 
 
-async def _comment_list(request: Request, path: str) -> list[dict]:
-    try:
-        data = await _call(request, path, {"limit": COMMENT_LIMIT, "body-format": "atlas_doc_format"})
-    except HTTPException:
-        return []
-    return (data or {}).get("results", [])
+async def _all_comments(request: Request, page_id: str) -> list[dict]:
+    out: list[dict] = []
+    for _ in range(MAX_COMMENT_PAGES):
+        try:
+            data = await _call(request, f"/wiki/rest/api/content/{page_id}/child/comment", {
+                "depth": "all", "limit": COMMENT_PAGE_SIZE, "start": len(out), "expand": COMMENT_EXPAND,
+            })
+        except HTTPException:
+            break
+        batch = (data or {}).get("results", [])
+        out += batch
+        if not batch or not ((data or {}).get("_links") or {}).get("next"):
+            break
+    return out
 
 
 async def _users(request: Request, account_ids: set[str]) -> dict[str, dict]:
@@ -226,49 +238,45 @@ async def _users(request: Request, account_ids: set[str]) -> dict[str, dict]:
 
 @router.get("/pages/{page_id}/comments")
 async def get_page_comments(request: Request, page_id: str = PAGE_ID):
-    """Footer and inline comments (with one level of replies), oldest first, read-only."""
-    footer, inline = await asyncio.gather(
-        _comment_list(request, f"/wiki/api/v2/pages/{page_id}/footer-comments"),
-        _comment_list(request, f"/wiki/api/v2/pages/{page_id}/inline-comments"),
-    )
-    replies = await asyncio.gather(
-        *(_comment_list(request, f"/wiki/api/v2/footer-comments/{c['id']}/children") for c in footer),
-        *(_comment_list(request, f"/wiki/api/v2/inline-comments/{c['id']}/children") for c in inline),
-    )
-    replies_by_id = {c["id"]: r for c, r in zip([*footer, *inline], replies)}
+    """Footer and inline comments (with their replies), oldest first, read-only: one Confluence
+    call for all of them, plus one Jira call for the authors' names and avatars."""
+    every = await _all_comments(request, page_id)
+    created = lambda c: (c.get("history") or {}).get("createdDate") or ""  # noqa: E731
+    author_id = lambda c: ((c.get("history") or {}).get("createdBy") or {}).get("accountId")  # noqa: E731
+    authors = await _users(request, {author_id(c) for c in every} - {None})
 
-    every = [*footer, *inline, *(r for rs in replies for r in rs)]
-    authors = await _users(request, {(c.get("version") or {}).get("authorId") for c in every} - {None})
+    # Confluence threads one level deep: a reply's first comment ancestor is its thread.
+    roots: list[dict] = []
+    replies: dict[str, list[dict]] = {}
+    for c in every:
+        parent = next((str(a["id"]) for a in c.get("ancestors") or [] if a.get("type") == "comment" and a.get("id")), None)
+        if parent:
+            replies.setdefault(parent, []).append(c)
+        else:
+            roots.append(c)
 
     def fmt(c: dict) -> dict:
-        version = c.get("version") or {}
-        return {
-            "id": str(c.get("id", "")),
-            "author": authors.get(version.get("authorId")),
-            "created": version.get("createdAt"),
-            "adf": _comment_adf(c),
-        }
+        return {"id": str(c.get("id", "")), "author": authors.get(author_id(c)), "created": created(c) or None, "adf": _comment_adf(c)}
 
     def thread(c: dict, **extra) -> dict:
-        kids = sorted(replies_by_id.get(c["id"], []), key=lambda r: (r.get("version") or {}).get("createdAt") or "")
+        kids = sorted(replies.get(str(c.get("id")), []), key=created)
         return {**fmt(c), **extra, "replies": [fmt(r) for r in kids]}
 
-    def by_time(items: list[dict]) -> list[dict]:
-        return sorted(items, key=lambda c: (c.get("version") or {}).get("createdAt") or "")
-
-    return {
-        "footer": [thread(c) for c in by_time(footer)],
-        "inline": [
-            thread(
+    footer, inline = [], []
+    for c in sorted(roots, key=created):
+        ext = c.get("extensions") or {}
+        if ext.get("location") == "inline":
+            props = ext.get("inlineProperties") or {}
+            inline.append(thread(
                 c,
-                selection=((c.get("properties") or {}).get("inlineOriginalSelection") or "")[:300],
+                selection=(props.get("originalSelection") or "")[:300],
                 # Matches the page body's `annotation` mark id, so the UI can link text ↔ comment.
-                markerRef=(c.get("properties") or {}).get("inlineMarkerRef") or None,
-                resolved=(c.get("resolutionStatus") or "open") != "open",
-            )
-            for c in by_time(inline)
-        ],
-    }
+                markerRef=props.get("markerRef") or None,
+                resolved=((ext.get("resolution") or {}).get("status") or "open") not in ("open", "reopened"),
+            ))
+        else:
+            footer.append(thread(c))
+    return {"footer": footer, "inline": inline}
 
 
 # ── Content tree (read-only) ─────────────────────────────────────────
