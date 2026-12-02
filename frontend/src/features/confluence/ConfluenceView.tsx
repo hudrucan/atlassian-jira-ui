@@ -1,6 +1,6 @@
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { AdfRenderer, AttachmentViewerContext, AttachmentsContext } from "../../components/editor/AdfRenderer";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AdfRenderer, AttachmentViewerContext, AttachmentsContext, InlineCommentsContext } from "../../components/editor/AdfRenderer";
 import { ErrorDisplay, LoadingSpinner } from "../../components/ui/Feedback";
 import { Icon } from "../../components/ui/Icon";
 import { API, CACHE_DETAIL } from "../../lib/api";
@@ -364,6 +364,32 @@ function PageReader({
   });
   const [viewerId, setViewerId] = useState<string | null>(null);
   const openAttachment = useCallback((id: string) => setViewerId(id), []);
+  // Inline comments ↔ the page text they're on (same query as the comments below: no extra call).
+  const { data: comments } = usePageComments(pageId);
+  const refToComment = useMemo(() => new Map((comments?.inline ?? []).filter((c) => c.markerRef && !c.resolved).map((c) => [c.markerRef!, c.id])), [comments]);
+  const [activeRef, setActiveRef] = useState<string | null>(null);
+  const [textFocus, setTextFocus] = useState<FocusComment>(null);
+  useEffect(() => {
+    if (!activeRef) return;
+    const t = setTimeout(() => setActiveRef(null), 2500);
+    return () => clearTimeout(t);
+  }, [activeRef]);
+  const inlineCtx = useMemo(() => ({
+    open: new Set(refToComment.keys()),
+    active: activeRef,
+    onOpen: (ref: string) => {
+      const id = refToComment.get(ref);
+      if (!id) return;
+      setActiveRef(ref);
+      setTextFocus({ id, nonce: Date.now() });
+    },
+  }), [refToComment, activeRef]);
+  const showInPage = useCallback((ref: string) => {
+    setActiveRef(ref);
+    document.querySelector(`[data-annotation="${CSS.escape(ref)}"]`)?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+  }, []);
+  // The newest request wins: a notification's comment or a click on highlighted text.
+  const focus = textFocus && (!focusComment || textFocus.nonce > focusComment.nonce) ? textFocus : focusComment;
   const closeViewer = useCallback(() => setViewerId(null), []);
 
   const back = (
@@ -412,8 +438,10 @@ function PageReader({
             {edited ? <> · <RelativeTime iso={page.version.createdAt} /></> : ""}
             {page.version.number ? ` · v${page.version.number}` : ""}
           </p>
-          {page.adf ? <AdfRenderer node={page.adf} /> : <p className="text-sm italic text-zinc-600">This page is empty.</p>}
-          <PageComments pageId={page.id} focusComment={focusComment} />
+          <InlineCommentsContext.Provider value={inlineCtx}>
+            {page.adf ? <AdfRenderer node={page.adf} /> : <p className="text-sm italic text-zinc-600">This page is empty.</p>}
+          </InlineCommentsContext.Provider>
+          <PageComments pageId={page.id} focusComment={focus} anchored={inlineCtx.open} onShowInPage={showInPage} />
         </article>
         {viewerId && attachments.some((a) => a.id === viewerId) && (
           <AttachmentViewer
@@ -430,8 +458,9 @@ function PageReader({
 
 /* ── Page comments (read-only) ── */
 
-function PageComments({ pageId, focusComment }: { pageId: string; focusComment: FocusComment }) {
-  const { data, isLoading, isError, refetch } = useQuery({
+/** A page's comments (footer and inline, with replies) in one backend call; shared by the page text and the list. */
+function usePageComments(pageId: string) {
+  return useQuery({
     queryKey: ["confluence-comments", pageId],
     queryFn: async () => {
       const res = await fetch(`${API}/api/confluence/pages/${pageId}/comments`);
@@ -440,6 +469,16 @@ function PageComments({ pageId, focusComment }: { pageId: string; focusComment: 
     },
     staleTime: CACHE_DETAIL,
   });
+}
+
+function PageComments({ pageId, focusComment, anchored, onShowInPage }: {
+  pageId: string;
+  focusComment: FocusComment;
+  /** Annotation ids that are highlighted in the page text (open inline comments). */
+  anchored: Set<string>;
+  onShowInPage: (ref: string) => void;
+}) {
+  const { data, isLoading, isError, refetch } = usePageComments(pageId);
   const footer = data?.footer ?? [];
   const inline = data?.inline ?? [];
   const count = (list: ConfluenceComment[]) => list.reduce((n, c) => n + 1 + (c.replies?.length ?? 0), 0);
@@ -479,7 +518,7 @@ function PageComments({ pageId, focusComment }: { pageId: string; focusComment: 
         <>
           <h2 className="mb-3 mt-8 text-sm font-semibold text-zinc-200">Inline comments ({count(inline)})</h2>
           <ul className="space-y-3" data-testid="confluence-inline-comments">
-            {inline.map((c) => <CommentThread key={c.id} comment={c} highlightId={highlightId} />)}
+            {inline.map((c) => <CommentThread key={c.id} comment={c} highlightId={highlightId} onShowInPage={c.markerRef && anchored.has(c.markerRef) ? () => onShowInPage(c.markerRef!) : undefined} />)}
           </ul>
         </>
       )}
@@ -488,14 +527,23 @@ function PageComments({ pageId, focusComment }: { pageId: string; focusComment: 
   );
 }
 
-function CommentThread({ comment: c, highlightId }: { comment: ConfluenceComment; highlightId: string | null }) {
+function CommentThread({ comment: c, highlightId, onShowInPage }: { comment: ConfluenceComment; highlightId: string | null; onShowInPage?: () => void }) {
   return (
     <li className={c.resolved ? "opacity-60" : undefined} data-testid="confluence-comment">
-      {c.selection && (
-        <blockquote className="mb-1.5 line-clamp-2 border-l-2 border-amber-500/60 pl-2 text-xs italic text-zinc-400" title={c.selection}>
-          {c.selection}
-        </blockquote>
-      )}
+      {c.selection && (onShowInPage ? (
+        // The text it was made on: tap to jump to it in the page (where it's highlighted).
+        <button
+          onClick={onShowInPage}
+          className="mb-1.5 flex w-full items-start gap-1.5 rounded-md bg-amber-400/10 px-2 py-1 text-left text-xs text-zinc-300 hover:bg-amber-400/20 cursor-pointer"
+          title="Show in page"
+          data-testid="show-in-page"
+        >
+          <Icon name="chevron-up" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+          <span className="line-clamp-2 italic">{c.selection}</span>
+        </button>
+      ) : (
+        <p className="mb-1.5 line-clamp-2 px-2 text-xs italic text-zinc-500" title={c.selection}>“{c.selection}”</p>
+      ))}
       <CommentCard comment={c} resolved={c.resolved} highlighted={highlightId === c.id} />
       {!!c.replies?.length && (
         <ul className="ml-4 mt-2 space-y-2 border-l-2 border-zinc-800 pl-3 sm:ml-8">

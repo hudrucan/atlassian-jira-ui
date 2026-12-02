@@ -32,6 +32,12 @@ const PAGE = {
   url: `${SITE}/wiki/spaces/ENG/pages/42/Chat+design`,
   adf: doc(
     para({ type: "text", text: "Tracks " }, { type: "inlineCard", attrs: { url: `${SITE}/browse/PROJ-1` } }),
+    // Text with inline comments on it: one open, one resolved.
+    para(
+      { type: "text", text: "The approval flow", marks: [{ type: "annotation", attrs: { id: "m-open", annotationType: "inlineComment" } }] },
+      { type: "text", text: " and " },
+      { type: "text", text: "teh design", marks: [{ type: "annotation", attrs: { id: "m-done", annotationType: "inlineComment" } }] },
+    ),
     { type: "extension", attrs: { extensionKey: "toc" } },
     { type: "mediaSingle", content: [{ type: "media", attrs: { id: "uuid-9", type: "file", collection: "contentId-42" } }] },
   ),
@@ -46,7 +52,8 @@ const COMMENTS = {
   footer: [{ id: "f1", author: alice, created: "2026-11-02T00:00:00Z", adf: doc(para({ type: "text", text: "Looks good" })), replies: [
     { id: "r1", author: bob, created: "2026-11-03T00:00:00Z", adf: doc(para({ type: "text", text: "Thanks!" })) },
   ] }],
-  inline: [{ id: "i1", author: bob, created: "2026-11-04T00:00:00Z", adf: doc(para({ type: "text", text: "typo here" })), selection: "teh design", resolved: true, replies: [] }],
+  inline: [{ id: "i1", author: bob, created: "2026-11-04T00:00:00Z", adf: doc(para({ type: "text", text: "typo here" })), selection: "teh design", markerRef: "m-done", resolved: true, replies: [] },
+    { id: "i2", author: alice, created: "2026-11-05T00:00:00Z", adf: doc(para({ type: "text", text: "Who approves?" })), selection: "The approval flow", markerRef: "m-open", resolved: false, replies: [] }],
 };
 
 /** Confluence endpoints on top of the default mock; `recent` pages split by `start`. */
@@ -237,6 +244,32 @@ describe("Feature: Confluence (read-only)", () => {
       });
       await waitFor(() => expect(spy.mock.contexts.some((el) => (el as Element).id === "cf-comment-r1")).toBe(true));
       spy.mockRestore();
+    });
+
+    it("Given an open inline comment, then its text is highlighted in the page and each jumps to the other", async () => {
+      const user = userEvent.setup();
+      mockConfluence();
+      window.history.replaceState(null, "", "/confluence?page=42");
+      render(<App />, { wrapper: createWrapper() });
+      const section = await screen.findByTestId("confluence-comments");
+      await within(section).findByText("Who approves?");
+
+      // open → highlighted and clickable; resolved → plain text
+      const anchor = await waitFor(() => {
+        const el = document.querySelector('[data-annotation="m-open"]');
+        expect(el).not.toBeNull();
+        return el as HTMLElement;
+      });
+      expect(anchor).toHaveTextContent("The approval flow");
+      expect(document.querySelector('[data-annotation="m-done"]')).toBeNull();
+
+      await user.click(anchor); // text → its comment
+      await waitFor(() => expect(section.querySelector("[data-highlighted]")).toHaveTextContent("Who approves?"));
+
+      const scrolled = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
+      await user.click(within(section).getByTestId("show-in-page")); // comment → its text
+      expect(scrolled.mock.contexts).toContain(anchor);
+      expect(within(section).getAllByTestId("show-in-page")).toHaveLength(1); // the resolved one has no jump
     });
 
     it("Given a page without comments, then it says so", async () => {

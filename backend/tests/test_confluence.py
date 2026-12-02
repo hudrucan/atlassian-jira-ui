@@ -155,7 +155,7 @@ async def test_page_comments_footer_and_inline_with_replies(client):
         ]},
         "/wiki/api/v2/pages/42/inline-comments": {"results": [
             comment("i1", "acc-2", "2026-11-02T00:00:00Z", "typo?", resolutionStatus="resolved",
-                    properties={"inlineOriginalSelection": "teh quick"}),
+                    properties={"inlineOriginalSelection": "teh quick", "inlineMarkerRef": "m-1"}),
         ]},
         "/wiki/api/v2/footer-comments/f1/children": {"results": [comment("r1", "acc-2", "2026-11-04T00:00:00Z", "reply")]},
         "/wiki/api/v2/footer-comments/f2/children": {"results": []},
@@ -177,7 +177,7 @@ async def test_page_comments_footer_and_inline_with_replies(client):
     assert body["inline"] == [{
         "id": "i1", "author": {"accountId": "acc-2", "displayName": "Bob", "avatarUrl": ""},
         "created": "2026-11-02T00:00:00Z", "adf": body["inline"][0]["adf"],
-        "selection": "teh quick", "resolved": True, "replies": [],
+        "selection": "teh quick", "markerRef": "m-1", "resolved": True, "replies": [],
     }]
     # authors resolved in one bulk call
     assert sum(1 for path, *_ in mock.side_effect.calls if path == "/user/bulk") == 1

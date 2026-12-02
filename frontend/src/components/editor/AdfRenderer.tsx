@@ -23,6 +23,28 @@ function Mention({ id, text }: { id?: string; text?: string }) {
   );
 }
 
+/** Confluence inline comments on the page being read: which annotation ids have an open comment,
+ * which one is flashing, and what clicking one does. Absent (null) everywhere else. */
+export const InlineCommentsContext = createContext<{ open: Set<string>; active: string | null; onOpen: (ref: string) => void } | null>(null);
+
+function InlineAnchor({ id, children }: { id: string; children: React.ReactNode }) {
+  const ctx = useContext(InlineCommentsContext);
+  if (!ctx || !ctx.open.has(id)) return <>{children}</>;
+  return (
+    <mark
+      data-annotation={id}
+      role="button"
+      tabIndex={0}
+      title="Inline comment: show it"
+      onClick={() => ctx.onOpen(id)}
+      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); ctx.onOpen(id); } }}
+      className={`scroll-mt-24 cursor-pointer rounded-sm text-inherit underline decoration-amber-400/70 decoration-2 underline-offset-4 transition-colors ${ctx.active === id ? "bg-amber-400/40" : "bg-amber-400/15 hover:bg-amber-400/25"}`}
+    >
+      {children}
+    </mark>
+  );
+}
+
 /** Attachments of the issue being viewed — lets ADF `media` nodes resolve to real files. */
 export const AttachmentsContext = createContext<Attachment[]>([]);
 
@@ -52,6 +74,9 @@ export function AdfRenderer({ node }: { node: AdfNode }) {
         else if (mark.type === "code") element = <code className="rounded bg-zinc-800 px-1 py-0.5 text-sm font-mono text-pink-400">{element}</code>;
         else if (mark.type === "link" && safeHref(mark.attrs?.href)) {
           element = <AdfLink href={safeHref(mark.attrs?.href)!}>{element}</AdfLink>;
+        }
+        else if (mark.type === "annotation" && mark.attrs?.annotationType === "inlineComment" && typeof mark.attrs?.id === "string") {
+          element = <InlineAnchor id={mark.attrs.id}>{element}</InlineAnchor>;
         }
         else if (mark.type === "strike") element = <s>{element}</s>;
         else if (mark.type === "underline") element = <u>{element}</u>;

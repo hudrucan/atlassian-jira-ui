@@ -197,6 +197,8 @@ export interface ConfluenceComment {
   replies?: ConfluenceComment[];
   /** Inline comments: the page text they were made on, and whether they are resolved. */
   selection?: string;
+  /** Id of the `annotation` mark on the page text this inline comment is anchored to. */
+  markerRef?: string | null;
   resolved?: boolean;
 }
 

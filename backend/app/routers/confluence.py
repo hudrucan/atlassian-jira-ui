@@ -262,6 +262,8 @@ async def get_page_comments(request: Request, page_id: str = PAGE_ID):
             thread(
                 c,
                 selection=((c.get("properties") or {}).get("inlineOriginalSelection") or "")[:300],
+                # Matches the page body's `annotation` mark id, so the UI can link text ↔ comment.
+                markerRef=(c.get("properties") or {}).get("inlineMarkerRef") or None,
                 resolved=(c.get("resolutionStatus") or "open") != "open",
             )
             for c in by_time(inline)
