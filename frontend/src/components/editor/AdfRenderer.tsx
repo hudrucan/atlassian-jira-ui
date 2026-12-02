@@ -129,15 +129,17 @@ export function AdfRenderer({ node }: { node: AdfNode }) {
           <table className="min-w-full border-collapse text-sm"><tbody>{children}</tbody></table>
         </div>
       );
+    // Cells are at least one line tall (height acts as a minimum on table cells), so empty rows
+    // read as blank rows instead of collapsing into thin stripes.
     case "tableRow":
       return <tr>{children}</tr>;
     case "tableHeader": {
       const { className, ...cell } = cellProps(attrs);
-      return <th {...cell} className={`border border-zinc-700 bg-zinc-900 px-2 py-1 text-left align-top font-semibold text-zinc-200 ${className ?? ""}`}>{children}</th>;
+      return <th {...cell} className={`h-8 border border-zinc-700 bg-zinc-900 px-2 py-1 text-left align-top font-semibold text-zinc-200 ${className ?? ""}`}>{children}</th>;
     }
     case "tableCell": {
       const { className, ...cell } = cellProps(attrs);
-      return <td {...cell} className={`border border-zinc-800 px-2 py-1 align-top ${className ?? ""}`}>{children}</td>;
+      return <td {...cell} className={`h-8 border border-zinc-800 px-2 py-1 align-top ${className ?? ""}`}>{children}</td>;
     }
     case "taskList":
     case "decisionList":
