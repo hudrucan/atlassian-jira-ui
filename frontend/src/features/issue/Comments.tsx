@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { RichTextEditor } from "../../components/editor/LazyRichTextEditor";
 import { adfIsBlank, adfIsEditable } from "../../components/editor/adf";
 import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
-import { CommentBody, CommentFrame, REPLIES_CLASS, ShowMoreReplies, ThreadRow, visibleReplies } from "../../components/comments/Thread";
+import { COMMENT_ICON_BUTTON, CommentBody, CommentFrame, CopyCommentLink, REPLIES_CLASS, ShowMoreReplies, ThreadRow, visibleReplies } from "../../components/comments/Thread";
 import { API, CACHE_DETAIL, sendJson } from "../../lib/api";
 import { useJiraHost } from "../../lib/jira";
 import type { AdfNode, CommentPage, IssueComment } from "../../types";
@@ -68,7 +68,7 @@ export function CommentCard({
 }) {
   const editable = adfIsEditable(c.bodyAdf);
   const edited = !!c.updated && !!c.created && c.updated !== c.created;
-  const iconBtn = "inline-flex h-8 min-w-8 items-center justify-center rounded-md px-1.5 text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-200 cursor-pointer";
+  const iconBtn = COMMENT_ICON_BUTTON;
 
   return (
     <CommentFrame
@@ -119,7 +119,7 @@ export function CommentCard({
               <Icon name="edit" className="h-4 w-4" /><span className="ml-0.5 text-[10px]" aria-hidden="true">↗</span>
             </a>
           ) : null)}
-          {host && <CopyCommentLink url={`${host}/browse/${issueKey}?focusedCommentId=${c.id}`} className={iconBtn} />}
+          {host && <CopyCommentLink url={`${host}/browse/${issueKey}?focusedCommentId=${c.id}`} />}
           {mine && (
             <button onClick={onDelete} className={`${iconBtn} hover:!text-red-400`} aria-label="Delete comment" title="Delete">
               <Icon name="trash" className="h-4 w-4" />
@@ -128,35 +128,6 @@ export function CommentCard({
         </div>
       )}
     </CommentFrame>
-  );
-}
-
-/** Copies the comment's link on Jira itself (opens there scrolled to it), so it works for anyone. */
-function CopyCommentLink({ url, className }: { url: string; className: string }) {
-  const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(url);
-    } catch {
-      // No clipboard API (e.g. not a secure context): the old way.
-      const field = document.createElement("textarea");
-      field.value = url;
-      document.body.appendChild(field);
-      field.select();
-      document.execCommand("copy");
-      field.remove();
-    }
-    setCopied(true);
-  };
-  useEffect(() => {
-    if (!copied) return;
-    const t = setTimeout(() => setCopied(false), 1500);
-    return () => clearTimeout(t);
-  }, [copied]);
-  return (
-    <button onClick={copy} className={`${className} ${copied ? "!text-green-400" : ""}`} aria-label={copied ? "Link copied" : "Copy link to comment"} title={copied ? "Copied" : "Copy link to comment"}>
-      <Icon name={copied ? "check" : "link"} className="h-4 w-4" />
-    </button>
   );
 }
 

@@ -246,7 +246,7 @@ describe("Feature: Confluence (read-only)", () => {
       const inline = within(section).getByTestId("confluence-inline-comments");
       expect(inline).toHaveTextContent("teh design");
       expect(inline).toHaveTextContent("Resolved");
-      expect(within(section).queryByRole("button", { name: /reply|comment/i })).not.toBeInTheDocument();
+      expect(within(section).queryByRole("button", { name: /reply|edit|delete/i })).not.toBeInTheDocument(); // read-only (copy link is fine)
     });
 
     it("Given Taskara opened from a push on ?page=…&comment=…, then that reply is scrolled to and highlighted", async () => {
@@ -287,6 +287,17 @@ describe("Feature: Confluence (read-only)", () => {
       await user.click(within(section).getByTestId("show-in-page")); // comment → its text
       expect(scrolled.mock.contexts).toContain(anchor);
       expect(within(section).getAllByTestId("show-in-page")).toHaveLength(1); // the resolved one has no jump
+    });
+
+    it("Given a comment, when Copy link is clicked, then the Confluence page link focused on it is copied", async () => {
+      const user = userEvent.setup(); // provides the clipboard
+      mockConfluence();
+      window.history.replaceState(null, "", "/confluence?page=42");
+      render(<App />, { wrapper: createWrapper() });
+      const section = await screen.findByTestId("confluence-comments");
+      const card = (await within(section).findByText("Looks good")).closest("[data-testid='confluence-comment-card']") as HTMLElement;
+      await user.click(within(card).getByLabelText("Copy link to comment"));
+      expect(await navigator.clipboard.readText()).toBe(`${SITE}/wiki/spaces/ENG/pages/42/Chat+design?focusedCommentId=f1#comment-f1`);
     });
 
     it("Given a page without comments, then it says so", async () => {

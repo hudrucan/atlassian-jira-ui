@@ -19,7 +19,7 @@ import type {
 } from "../../types";
 import { AttachmentViewer } from "../issue/AttachmentViewer";
 import { RelativeTime } from "../../components/ui/RelativeTime";
-import { CommentBody, CommentFrame, REPLIES_CLASS, ShowMoreReplies, ThreadRow, visibleReplies } from "../../components/comments/Thread";
+import { CommentBody, CommentFrame, CopyCommentLink, REPLIES_CLASS, ShowMoreReplies, ThreadRow, visibleReplies } from "../../components/comments/Thread";
 
 /* ── Confluence (read-only) ──
  * Left: recently viewed pages, or search results while a query is typed; older results load as
@@ -449,7 +449,7 @@ function PageReader({
           <InlineCommentsContext.Provider value={inlineCtx}>
             {page.adf ? <AdfRenderer node={page.adf} /> : <p className="text-sm italic text-zinc-600">This page is empty.</p>}
           </InlineCommentsContext.Provider>
-          <PageComments pageId={page.id} focusComment={focus} anchored={inlineCtx.open} onShowInPage={showInPage} />
+          <PageComments pageId={page.id} pageUrl={page.url} focusComment={focus} anchored={inlineCtx.open} onShowInPage={showInPage} />
         </article>
         {viewerId && attachments.some((a) => a.id === viewerId) && (
           <AttachmentViewer
@@ -488,8 +488,10 @@ function usePageComments(pageId: string) {
   });
 }
 
-function PageComments({ pageId, focusComment, anchored, onShowInPage }: {
+function PageComments({ pageId, pageUrl, focusComment, anchored, onShowInPage }: {
   pageId: string;
+  /** The page on Confluence, for each comment's "copy link". */
+  pageUrl?: string | null;
   focusComment: FocusComment;
   /** Annotation ids that are highlighted in the page text (open inline comments). */
   anchored: Set<string>;
@@ -528,14 +530,14 @@ function PageComments({ pageId, focusComment, anchored, onShowInPage }: {
       )}
       {data && footer.length === 0 && <p className="text-xs text-zinc-500" data-testid="confluence-no-comments">No comments.</p>}
       <ul className="space-y-4">
-        {footer.map((c) => <CommentThread key={c.id} comment={c} highlightId={highlightId} />)}
+        {footer.map((c) => <CommentThread key={c.id} comment={c} highlightId={highlightId} pageUrl={pageUrl} />)}
       </ul>
 
       {inline.length > 0 && (
         <>
           <h2 className="mb-3 mt-8 text-sm font-semibold text-zinc-200">Inline comments ({count(inline)})</h2>
           <ul className="space-y-4" data-testid="confluence-inline-comments">
-            {inline.map((c) => <CommentThread key={c.id} comment={c} highlightId={highlightId} onShowInPage={c.markerRef && anchored.has(c.markerRef) ? () => onShowInPage(c.markerRef!) : undefined} />)}
+            {inline.map((c) => <CommentThread key={c.id} comment={c} highlightId={highlightId} pageUrl={pageUrl} onShowInPage={c.markerRef && anchored.has(c.markerRef) ? () => onShowInPage(c.markerRef!) : undefined} />)}
           </ul>
         </>
       )}
@@ -544,7 +546,7 @@ function PageComments({ pageId, focusComment, anchored, onShowInPage }: {
   );
 }
 
-function CommentThread({ comment: c, highlightId, onShowInPage }: { comment: ConfluenceComment; highlightId: string | null; onShowInPage?: () => void }) {
+function CommentThread({ comment: c, highlightId, pageUrl, onShowInPage }: { comment: ConfluenceComment; highlightId: string | null; pageUrl?: string | null; onShowInPage?: () => void }) {
   const [expanded, setExpanded] = useState(false);
   const { shown, hiddenCount } = visibleReplies(c.replies ?? [], expanded, highlightId);
   return (
@@ -563,13 +565,13 @@ function CommentThread({ comment: c, highlightId, onShowInPage }: { comment: Con
       ) : (
         <p className="mb-1 line-clamp-2 px-2 text-xs italic text-zinc-500" title={c.selection}>“{c.selection}”</p>
       ))}
-      <ConfluenceCommentCard comment={c} resolved={c.resolved} highlighted={highlightId === c.id} />
+      <ConfluenceCommentCard comment={c} resolved={c.resolved} highlighted={highlightId === c.id} pageUrl={pageUrl} />
       {!!c.replies?.length && (
         <ul className={REPLIES_CLASS}>
           {hiddenCount > 0 && <ShowMoreReplies count={hiddenCount} onClick={() => setExpanded(true)} />}
           {shown.map((r, i) => (
             <ThreadRow key={r.id} last={i === shown.length - 1}>
-              <ConfluenceCommentCard comment={r} highlighted={highlightId === r.id} reply />
+              <ConfluenceCommentCard comment={r} highlighted={highlightId === r.id} pageUrl={pageUrl} reply />
             </ThreadRow>
           ))}
         </ul>
@@ -578,8 +580,16 @@ function CommentThread({ comment: c, highlightId, onShowInPage }: { comment: Con
   );
 }
 
+/** A comment's link on Confluence: the page, focused on that comment (footer or inline). */
+export function confluenceCommentUrl(pageUrl: string, commentId: string) {
+  const url = new URL(pageUrl);
+  url.searchParams.set("focusedCommentId", commentId);
+  url.hash = `comment-${commentId}`;
+  return url.toString();
+}
+
 /** Read-only, laid out like a Jira comment (reply or comment in Confluence itself). */
-function ConfluenceCommentCard({ comment: c, resolved, highlighted = false, reply = false }: { comment: ConfluenceComment; resolved?: boolean; highlighted?: boolean; reply?: boolean }) {
+function ConfluenceCommentCard({ comment: c, resolved, highlighted = false, reply = false, pageUrl }: { comment: ConfluenceComment; resolved?: boolean; highlighted?: boolean; reply?: boolean; pageUrl?: string | null }) {
   return (
     <CommentFrame
       domId={`cf-comment-${c.id}`}
@@ -591,6 +601,11 @@ function ConfluenceCommentCard({ comment: c, resolved, highlighted = false, repl
       badges={resolved && <span className="rounded bg-green-500/15 px-1.5 text-green-400">Resolved</span>}
     >
       <CommentBody adf={c.adf} open={highlighted} />
+      {pageUrl && (
+        <div className="-ml-1.5 mt-1.5 flex items-center gap-0.5" data-testid="comment-actions">
+          <CopyCommentLink url={confluenceCommentUrl(pageUrl, c.id)} />
+        </div>
+      )}
     </CommentFrame>
   );
 }

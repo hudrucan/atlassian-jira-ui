@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { AdfRenderer } from "../editor/AdfRenderer";
 import { Collapsible } from "../ui/Collapsible";
 import { Icon } from "../ui/Icon";
@@ -17,6 +18,38 @@ export const VISIBLE_REPLIES = 2;
 export const COMMENT_CLAMP = 240;
 /** Indent of a thread's replies: centres the line on the root comment's avatar. */
 export const REPLIES_CLASS = "ml-3 mt-2 sm:ml-[22px]";
+
+/** The icon buttons under a comment (reply, edit, copy link…): room to tap, quiet until hovered. */
+export const COMMENT_ICON_BUTTON = "inline-flex h-8 min-w-8 items-center justify-center rounded-md px-1.5 text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-200 cursor-pointer";
+
+/** Copies the comment's link on Jira or Confluence itself (opens there scrolled to it), so it works for anyone. */
+export function CopyCommentLink({ url }: { url: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      // No clipboard API (e.g. not a secure context): the old way.
+      const field = document.createElement("textarea");
+      field.value = url;
+      document.body.appendChild(field);
+      field.select();
+      document.execCommand("copy");
+      field.remove();
+    }
+    setCopied(true);
+  };
+  useEffect(() => {
+    if (!copied) return;
+    const t = setTimeout(() => setCopied(false), 1500);
+    return () => clearTimeout(t);
+  }, [copied]);
+  return (
+    <button onClick={copy} className={`${COMMENT_ICON_BUTTON} ${copied ? "!text-green-400" : ""}`} aria-label={copied ? "Link copied" : "Copy link to comment"} title={copied ? "Copied" : "Copy link to comment"}>
+      <Icon name={copied ? "check" : "link"} className="h-4 w-4" />
+    </button>
+  );
+}
 
 export function CommentAvatar({ user, className }: { user: Author; className: string }) {
   if (user?.avatarUrl) return <img src={user.avatarUrl} alt="" className={`${className} shrink-0 rounded-full`} />;
