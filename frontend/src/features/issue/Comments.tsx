@@ -2,21 +2,17 @@ import { useMyself } from "../../lib/users";
 import { Icon } from "../../components/ui/Icon";
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { AdfRenderer } from "../../components/editor/AdfRenderer";
 import { RichTextEditor } from "../../components/editor/LazyRichTextEditor";
 import { adfIsBlank, adfIsEditable } from "../../components/editor/adf";
 import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
-import { Collapsible } from "../../components/ui/Collapsible";
+import { CommentBody, CommentFrame, REPLIES_CLASS, ShowMoreReplies, ThreadRow, visibleReplies } from "../../components/comments/Thread";
 import { API, CACHE_DETAIL, sendJson } from "../../lib/api";
 import { useJiraHost } from "../../lib/jira";
 import type { AdfNode, CommentPage, IssueComment } from "../../types";
-import { RelativeTime } from "../../components/ui/RelativeTime";
 
 /* ── Comments ── */
 
 export const COMMENT_PAGE_SIZE = 50;
-/** Comments taller than this (plus a little slack) fold behind "Show more". */
-export const COMMENT_CLAMP = 240;
 
 /** The issue's comments (newest page first); shared by the comments section and the agent runs card. */
 export function useIssueComments(issueKey: string) {
@@ -74,29 +70,20 @@ export function CommentCard({
   const edited = !!c.updated && !!c.created && c.updated !== c.created;
   const iconBtn = "inline-flex h-8 min-w-8 items-center justify-center rounded-md px-1.5 text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-200 cursor-pointer";
 
-  // No frames (like Jira): avatar in its own column from sm, where the thread line starts/ends.
-  const frame = `flex gap-2.5 rounded-lg p-1.5 ${highlighted ? "bg-blue-500/10 ring-2 ring-blue-500/30" : ""}`;
-
   return (
-    <div
-      id={`comment-${c.id}`}
-      className={`scroll-mt-4 transition-colors duration-700 ${frame}`}
-      data-testid="comment"
-      data-highlighted={highlighted || undefined}
-      data-reply={reply || undefined}
-    >
-      <Avatar user={c.author} className={`hidden sm:flex ${reply ? "h-6 w-6" : "h-8 w-8"}`} />
-      <div className="min-w-0 flex-1">
-      <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
-        {/* Phones: the avatar sits in the header so the column doesn't eat the width. */}
-        {c.author?.avatarUrl && <img src={c.author.avatarUrl} alt="" className="h-5 w-5 rounded-full sm:hidden" />}
-        <span className="font-medium text-zinc-200">{c.author?.displayName || "Unknown"}</span>
-        <RelativeTime iso={c.created} className="text-zinc-500" />
+    <CommentFrame
+      domId={`comment-${c.id}`}
+      author={c.author}
+      created={c.created}
+      highlighted={highlighted}
+      reply={reply}
+      badges={<>
         {edited && <span className="text-zinc-600" title={`Edited ${new Date(c.updated!).toLocaleString()}`}>(edited)</span>}
         {orphanReply && <span className="text-zinc-600" title="The comment it replies to is further down — load older comments">↳ reply</span>}
         {c.visibility?.value && <span className="rounded bg-amber-500/15 px-1.5 text-amber-300" title="Restricted visibility"><Icon name="lock" className="inline h-3 w-3 -mt-0.5" /> {c.visibility.value}</span>}
         {c.jsdPublic === false && <span className="rounded bg-amber-500/15 px-1.5 text-amber-300">Internal</span>}
-      </div>
+      </>}
+    >
       {editing ? (
         <RichTextEditor
           initialAdf={c.bodyAdf}
@@ -108,10 +95,7 @@ export function CommentCard({
           onCancel={onCancelEdit}
         />
       ) : c.bodyAdf ? (
-        // Long comments fold like the description (shorter clamp; a notification's comment opens).
-        <Collapsible maxHeight={COMMENT_CLAMP} slack={80} fadeClass="mask" open={highlighted} testId="comment-collapsible">
-          <div className="text-sm"><AdfRenderer node={c.bodyAdf} /></div>
-        </Collapsible>
+        <CommentBody adf={c.bodyAdf} open={highlighted} />
       ) : null}
       {/* Actions under the body, like Jira: icon buttons with room to tap, away from the author. */}
       {!editing && (
@@ -142,31 +126,7 @@ export function CommentCard({
           )}
         </div>
       )}
-      </div>
-    </div>
-  );
-}
-
-function Avatar({ user, className }: { user: IssueComment["author"]; className: string }) {
-  if (user?.avatarUrl) return <img src={user.avatarUrl} alt="" className={`${className} shrink-0 rounded-full`} />;
-  return (
-    <span className={`${className} flex shrink-0 items-center justify-center rounded-full bg-zinc-700 text-[10px] font-medium text-zinc-200`} aria-hidden="true">
-      {(user?.displayName || "?").slice(0, 1).toUpperCase()}
-    </span>
-  );
-}
-
-/** Replies shown under a thread before "Show N more replies" (the newest ones, like Jira). */
-export const VISIBLE_REPLIES = 2;
-
-/** One row hanging off the thread line: a curve into it, and the line continuing unless it's the last. */
-function ThreadRow({ last, children, testId }: { last: boolean; children: React.ReactNode; testId?: string }) {
-  return (
-    <li className={`relative pl-4 sm:pl-6 ${last ? "" : "pb-2"}`} data-testid={testId}>
-      {!last && <span className="absolute left-0 top-0 bottom-0 border-l-2 border-zinc-800" aria-hidden="true" />}
-      <span className="absolute left-0 top-0 h-[18px] w-3 rounded-bl-xl border-b-2 border-l-2 border-zinc-800 sm:w-5" aria-hidden="true" />
-      {children}
-    </li>
+    </CommentFrame>
   );
 }
 
@@ -353,28 +313,14 @@ export function CommentsSection({ issueKey, commentCount, focusComment }: { issu
           const replies = repliesByRoot.get(root.id) ?? [];
           const replying = replyTo?.threadId === root.id;
           // Older replies fold away, unless asked for or a notification points into them.
-          const hiddenCount = Math.max(0, replies.length - VISIBLE_REPLIES);
-          const showAll = expanded.has(root.id) || (!!focusComment && replies.slice(0, hiddenCount).some((r) => r.id === focusComment.id));
-          const shown = showAll ? replies : replies.slice(hiddenCount);
+          const { shown, hiddenCount } = visibleReplies(replies, expanded.has(root.id), focusComment?.id);
           const rows = shown.length + (replying ? 1 : 0);
           return (
             <li key={root.id} data-testid="comment-thread">
               {renderCard(root, root.id, !!root.parentId)}
               {(replies.length > 0 || replying) && (
-                <ul className="ml-3 mt-2 sm:ml-[22px]" data-testid="comment-replies">
-                  {!showAll && hiddenCount > 0 && (
-                    <li className="relative pl-4 pb-2 sm:pl-6">
-                      <span className="absolute left-0 top-0 bottom-0 border-l-2 border-zinc-800" aria-hidden="true" />
-                      <button
-                        onClick={() => setExpanded((prev) => new Set(prev).add(root.id))}
-                        className="inline-flex items-center gap-1 py-1 text-xs text-zinc-400 hover:text-zinc-200 cursor-pointer"
-                        data-testid="show-more-replies"
-                      >
-                        Show {hiddenCount} more {hiddenCount === 1 ? "reply" : "replies"}
-                        <Icon name="chevron-down" className="h-3.5 w-3.5" />
-                      </button>
-                    </li>
-                  )}
+                <ul className={REPLIES_CLASS} data-testid="comment-replies">
+                  {hiddenCount > 0 && <ShowMoreReplies count={hiddenCount} onClick={() => setExpanded((prev) => new Set(prev).add(root.id))} />}
                   {shown.map((r, i) => (
                     <ThreadRow key={r.id} last={i === rows - 1}>{renderCard(r, root.id, false, true)}</ThreadRow>
                   ))}

@@ -18,6 +18,7 @@ import type {
 } from "../../types";
 import { AttachmentViewer } from "../issue/AttachmentViewer";
 import { RelativeTime } from "../../components/ui/RelativeTime";
+import { CommentBody, CommentFrame, REPLIES_CLASS, ShowMoreReplies, ThreadRow, visibleReplies } from "../../components/comments/Thread";
 
 /* ── Confluence (read-only) ──
  * Left: recently viewed pages, or search results while a query is typed; older results load as
@@ -510,14 +511,14 @@ function PageComments({ pageId, focusComment, anchored, onShowInPage }: {
         </p>
       )}
       {data && footer.length === 0 && <p className="text-xs text-zinc-500" data-testid="confluence-no-comments">No comments.</p>}
-      <ul className="space-y-3">
+      <ul className="space-y-4">
         {footer.map((c) => <CommentThread key={c.id} comment={c} highlightId={highlightId} />)}
       </ul>
 
       {inline.length > 0 && (
         <>
           <h2 className="mb-3 mt-8 text-sm font-semibold text-zinc-200">Inline comments ({count(inline)})</h2>
-          <ul className="space-y-3" data-testid="confluence-inline-comments">
+          <ul className="space-y-4" data-testid="confluence-inline-comments">
             {inline.map((c) => <CommentThread key={c.id} comment={c} highlightId={highlightId} onShowInPage={c.markerRef && anchored.has(c.markerRef) ? () => onShowInPage(c.markerRef!) : undefined} />)}
           </ul>
         </>
@@ -528,13 +529,15 @@ function PageComments({ pageId, focusComment, anchored, onShowInPage }: {
 }
 
 function CommentThread({ comment: c, highlightId, onShowInPage }: { comment: ConfluenceComment; highlightId: string | null; onShowInPage?: () => void }) {
+  const [expanded, setExpanded] = useState(false);
+  const { shown, hiddenCount } = visibleReplies(c.replies ?? [], expanded, highlightId);
   return (
     <li className={c.resolved ? "opacity-60" : undefined} data-testid="confluence-comment">
       {c.selection && (onShowInPage ? (
         // The text it was made on: tap to jump to it in the page (where it's highlighted).
         <button
           onClick={onShowInPage}
-          className="mb-1.5 flex w-full items-start gap-1.5 rounded-md bg-amber-400/10 px-2 py-1 text-left text-xs text-zinc-300 hover:bg-amber-400/20 cursor-pointer"
+          className="mb-1 flex w-full items-start gap-1.5 rounded-md bg-amber-400/10 px-2 py-1 text-left text-xs text-zinc-300 hover:bg-amber-400/20 cursor-pointer"
           title="Show in page"
           data-testid="show-in-page"
         >
@@ -542,13 +545,16 @@ function CommentThread({ comment: c, highlightId, onShowInPage }: { comment: Con
           <span className="line-clamp-2 italic">{c.selection}</span>
         </button>
       ) : (
-        <p className="mb-1.5 line-clamp-2 px-2 text-xs italic text-zinc-500" title={c.selection}>“{c.selection}”</p>
+        <p className="mb-1 line-clamp-2 px-2 text-xs italic text-zinc-500" title={c.selection}>“{c.selection}”</p>
       ))}
-      <CommentCard comment={c} resolved={c.resolved} highlighted={highlightId === c.id} />
+      <ConfluenceCommentCard comment={c} resolved={c.resolved} highlighted={highlightId === c.id} />
       {!!c.replies?.length && (
-        <ul className="ml-4 mt-2 space-y-2 border-l-2 border-zinc-800 pl-3 sm:ml-8">
-          {c.replies.map((r) => (
-            <li key={r.id}><CommentCard comment={r} highlighted={highlightId === r.id} /></li>
+        <ul className={REPLIES_CLASS}>
+          {hiddenCount > 0 && <ShowMoreReplies count={hiddenCount} onClick={() => setExpanded(true)} />}
+          {shown.map((r, i) => (
+            <ThreadRow key={r.id} last={i === shown.length - 1}>
+              <ConfluenceCommentCard comment={r} highlighted={highlightId === r.id} reply />
+            </ThreadRow>
           ))}
         </ul>
       )}
@@ -556,20 +562,19 @@ function CommentThread({ comment: c, highlightId, onShowInPage }: { comment: Con
   );
 }
 
-function CommentCard({ comment: c, resolved, highlighted = false }: { comment: ConfluenceComment; resolved?: boolean; highlighted?: boolean }) {
+/** Read-only, laid out like a Jira comment (reply or comment in Confluence itself). */
+function ConfluenceCommentCard({ comment: c, resolved, highlighted = false, reply = false }: { comment: ConfluenceComment; resolved?: boolean; highlighted?: boolean; reply?: boolean }) {
   return (
-    <div
-      id={`cf-comment-${c.id}`}
-      className={`scroll-mt-4 rounded-lg border bg-zinc-900/50 p-3 transition-colors duration-700 ${highlighted ? "border-blue-500 ring-2 ring-blue-500/30" : "border-zinc-800"}`}
-      data-highlighted={highlighted || undefined}
+    <CommentFrame
+      domId={`cf-comment-${c.id}`}
+      author={c.author}
+      created={c.created}
+      highlighted={highlighted}
+      reply={reply}
+      testId="confluence-comment-card"
+      badges={resolved && <span className="rounded bg-green-500/15 px-1.5 text-green-400">Resolved</span>}
     >
-      <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
-        {c.author?.avatarUrl && <img src={c.author.avatarUrl} alt="" className="h-5 w-5 rounded-full" />}
-        <span className="font-medium text-zinc-200">{c.author?.displayName || "Unknown"}</span>
-        <RelativeTime iso={c.created} className="text-zinc-500" />
-        {resolved && <span className="rounded bg-green-500/15 px-1.5 text-green-400">Resolved</span>}
-      </div>
-      {c.adf ? <div className="text-sm"><AdfRenderer node={c.adf} /></div> : <p className="text-sm italic text-zinc-600">(empty)</p>}
-    </div>
+      <CommentBody adf={c.adf} open={highlighted} />
+    </CommentFrame>
   );
 }
