@@ -5,6 +5,7 @@ import logging
 from fastapi import APIRouter, Query, Request
 from .. import ttl_cache
 from ..deps import authed_jira_request
+from ..epic_colors import attach_parent_colors
 from .issues import _format_issue, assignee_jql, jql_str
 
 logger = logging.getLogger(__name__)
@@ -126,6 +127,7 @@ async def get_board_issues(
         if not batch or len(issues) >= total:
             break
 
+    await attach_parent_colors(request, issues)  # one cached search for every epic on the board
     return {
         "board": {"id": board_id, "name": (board or {}).get("name", ""), "type": board_type},
         "columns": columns,

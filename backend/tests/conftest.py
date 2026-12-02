@@ -90,3 +90,13 @@ def _clear_notification_caches():
     yield
     notifications._cache.clear()
     notifications._me.clear()
+
+
+@pytest.fixture(autouse=True)
+def _no_epic_colors():
+    """Boards don't look up epic colours unless a test says so (and the cache starts empty)."""
+    from app import epic_colors
+    epic_colors.clear()
+    with patch("app.epic_colors.authed_jira_request", new_callable=AsyncMock, return_value=[]) as mock:
+        yield mock
+    epic_colors.clear()

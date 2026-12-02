@@ -392,7 +392,7 @@ describe("Feature: Board view quick-action arrows for mobile", () => {
 });
 
 describe("Feature: Real Jira board columns", () => {
-  const epic = { key: "PROJ-100", summary: "Login epic", status: { name: "In Progress", category: "indeterminate" }, type: { name: "Epic", iconUrl: "" } };
+  const epic = { key: "PROJ-100", summary: "Login epic", status: { name: "In Progress", category: "indeterminate" }, type: { name: "Epic", iconUrl: "" }, color: "dark_teal" };
   const card = (key: string, statusId: string, statusName: string, parent: object | null = null) => ({
     id: key, key, summary: `Summary ${key}`, status: { id: statusId, name: statusName, category: "indeterminate" },
     priority: { name: "Medium", iconUrl: "" }, assignee: null, type: { name: "Story", iconUrl: "" }, updated: "2026-03-01T00:00:00Z", parent,
@@ -436,7 +436,10 @@ describe("Feature: Real Jira board columns", () => {
     expect(within(cells[0]).getByText("PROJ-1")).toBeInTheDocument();
     expect(within(cells[1]).getByText("PROJ-2")).toBeInTheDocument();
     expect(within(cells[2]).getByText("PROJ-3")).toBeInTheDocument();
-    expect(within(cells[0]).getByTestId("card-parent")).toHaveTextContent("Login epic");
+    const chip = within(cells[0]).getByTestId("card-parent");
+    expect(chip).toHaveTextContent("Login epic");
+    expect(chip).toHaveAttribute("data-color", "dark_teal"); // the epic's colour from Jira
+    expect(chip.className).toContain("bg-teal-200");
     expect(within(board).getByText(/Done: last 14 days/)).toBeInTheDocument();
   });
 

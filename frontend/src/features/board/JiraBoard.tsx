@@ -11,6 +11,7 @@ import { CATEGORY_COLORS } from "./constants";
 import { API, CACHE_LIST, sendJson } from "../../lib/api";
 import { usePersistentState } from "../../lib/storage";
 import type { Issue, IssueDetail, RelatedIssue } from "../../types";
+import { epicChipClass } from "../../components/ui/EpicChip";
 
 /* ── List View ── */
 
@@ -257,7 +258,7 @@ export function JiraBoardView({ project, filters, onIssuesLoaded, onSelectIssue,
                     <div className="col-span-full flex items-center gap-2 border-b border-zinc-800 pb-1 pt-2 text-xs">
                       <button onClick={() => toggleLane(lane.key)} className="flex min-w-0 items-center gap-1.5 text-zinc-300 hover:text-zinc-100 cursor-pointer" aria-expanded={!collapsed}>
                         <span className={`transition-transform ${collapsed ? "" : "rotate-90"}`}>▶</span>
-                        <span className="truncate font-medium">{lane.label}</span>
+                        <span className={`truncate font-medium ${lane.parent ? `rounded px-1.5 py-0.5 ${epicChipClass(lane.parent.color)}` : ""}`}>{lane.label}</span>
                         <span className="text-zinc-600">({lane.issues.length})</span>
                       </button>
                       {lane.parent && (

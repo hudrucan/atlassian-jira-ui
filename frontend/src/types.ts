@@ -6,6 +6,8 @@ export interface RelatedIssue {
   summary: string;
   status: { name: string; category: string };
   type: { id?: string; name: string; iconUrl: string };
+  /** Jira's "Issue color" name (e.g. "purple", "dark_teal"), when the board looked it up. */
+  color?: string | null;
 }
 
 export interface Issue {

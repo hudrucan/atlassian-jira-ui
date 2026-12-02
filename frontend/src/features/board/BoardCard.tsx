@@ -4,6 +4,7 @@ import { Icon } from "../../components/ui/Icon";
 import { IssueTypeIcon, PriorityIcon } from "../../components/ui/StatusBadge";
 import { CATEGORY_ORDER } from "./constants";
 import type { Issue, StatusCategory } from "../../types";
+import { EpicChip } from "../../components/ui/EpicChip";
 
 export function DraggableCard({
   issue,
@@ -56,15 +57,7 @@ export function DraggableCard({
           <span className="font-mono text-xs text-blue-400">{issue.key}</span>
           <OpenInJira path={`/browse/${issue.key}`} className="text-xs ml-1" />
           <p className="mt-0.5 text-sm text-zinc-200 line-clamp-2">{issue.summary}</p>
-          {showParent && issue.parent && (
-            <span
-              className="mt-1.5 inline-block max-w-full truncate rounded bg-purple-500/15 px-1.5 py-0.5 text-[11px] text-purple-300"
-              title={`${issue.parent.key} · ${issue.parent.summary}`}
-              data-testid="card-parent"
-            >
-              {issue.parent.summary || issue.parent.key}
-            </span>
-          )}
+          {showParent && issue.parent && <EpicChip parent={issue.parent} className="mt-1.5" />}
         </div>
       </div>
       <div className="mt-2 flex items-center justify-between gap-2">
