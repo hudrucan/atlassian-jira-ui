@@ -149,9 +149,11 @@ describe("Feature: Home is my work", () => {
     const rows = within(screen.getByTestId("my-work-in-progress")).getAllByTestId("my-work-issue");
     expect(rows.map((r) => r.textContent)).toEqual([expect.stringContaining("BAH-1")]);
     expect(screen.queryByTestId("my-work-to-do")).not.toBeInTheDocument();
+    expect(screen.getByTestId("my-work-lists").className).not.toContain("lg:grid-cols-2"); // one side only: full width
 
     await user.click(screen.getByTestId("step-signoff")); // again: all steps
     expect(screen.getByTestId("my-work-to-do")).toBeInTheDocument();
+    expect(screen.getByTestId("my-work-lists").className).toContain("lg:grid-cols-2");
   });
 
   it("Given unread direct notifications, then Needs you lists them and opens one on click", async () => {

@@ -363,7 +363,8 @@ export function DashboardPage({ onSetView, onSelectIssue, onOpenPage }: {
         </p>
       ) : (
         // Wide screens: in progress beside to do / done; narrower: stacked.
-        <div className="grid items-start gap-6 lg:grid-cols-2">
+        // Two columns only when both sides have something (a picked step usually leaves one empty).
+        <div className={`grid items-start gap-6 ${inProgressCount > 0 && (toDoCount > 0 || done.length > 0) ? "lg:grid-cols-2" : ""}`} data-testid="my-work-lists">
           {inProgressCount > 0 && (
             <Section title="In progress" count={inProgressCount} testId="my-work-in-progress">{groupList(inProgress)}</Section>
           )}
