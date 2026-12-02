@@ -9,11 +9,11 @@ import type { Step } from "./DashboardPage";
  */
 
 /** The in-progress steps in workflow order, as one ordinal blue ramp (validated light and dark). */
-export const FLOW: { id: Step; label: string; color: string; ink: string }[] = [
-  { id: "doing", label: "Doing", color: "#84b9f3", ink: "#0b1a2e" },
-  { id: "review", label: "Review", color: "#519ced", ink: "#0b1a2e" },
-  { id: "signoff", label: "Sign-off", color: "#257de0", ink: "#ffffff" },
-  { id: "release", label: "Release", color: "#1b64be", ink: "#ffffff" },
+export const FLOW: { id: Step; label: string; color: string }[] = [
+  { id: "doing", label: "Doing", color: "#84b9f3" },
+  { id: "review", label: "Review", color: "#519ced" },
+  { id: "signoff", label: "Sign-off", color: "#257de0" },
+  { id: "release", label: "Release", color: "#1b64be" },
 ];
 
 /** In your own court (Doing) this long without moving: stuck. */
@@ -112,17 +112,18 @@ function FlowBar({ flow, todo, done, active, onPick }: {
 }) {
   const total = flow.reduce((n, f) => n + f.count, 0);
   const pick = (s: Step) => onPick(active === s ? null : s);
-  const dim = (s: Step) => (active && active !== s ? "opacity-40" : "");
+  // Quiet by default: the bar stays dim and only the picked step lights up (the legend carries the numbers).
+  const lit = (s: Step) => (active === s ? "opacity-100" : "opacity-30 hover:opacity-60");
   const summary = flow.map((f) => `${f.label} ${f.count}`).join(", ");
 
   return (
     <section className="rounded-lg border border-zinc-700 bg-zinc-900/60 p-3 sm:p-4" aria-label="Work by step" data-testid="flow">
-      <div className="mb-2 flex items-baseline justify-between gap-2">
+      <div className="mb-2.5 flex items-baseline justify-between gap-2">
         <h3 className="text-xs font-medium uppercase tracking-wider text-zinc-500">In progress</h3>
         <span className="text-xs text-zinc-500 tabular-nums">{total}</span>
       </div>
       {total > 0 ? (
-        <div className="flex h-7 gap-0.5" role="group" aria-label={`In progress by step: ${summary}`}>
+        <div className="flex h-1.5 gap-0.5" role="group" aria-label={`In progress by step: ${summary}`}>
           {flow.filter((f) => f.count > 0).map((f) => {
             const share = f.count / total;
             return (
@@ -132,11 +133,11 @@ function FlowBar({ flow, todo, done, active, onPick }: {
                 aria-pressed={active === f.id}
                 aria-label={`${f.label}: ${f.count} (${Math.round(share * 100)}%)${f.oldest !== undefined ? `, oldest ${f.oldest} days` : ""}`}
                 title={`${f.label}: ${f.count} (${Math.round(share * 100)}%)${f.oldest !== undefined ? ` · oldest ${f.oldest}d` : ""}`}
-                className={`flex min-w-0 items-center rounded px-2 text-xs font-semibold tabular-nums transition-opacity cursor-pointer hover:opacity-90 ${dim(f.id)}`}
-                style={{ flex: `${f.count} 1 0`, background: f.color, color: f.ink }}
+                // 6px to see, a taller strip to tap (the ::before reaches above and below).
+                className={`relative min-w-0 rounded-full transition-opacity cursor-pointer before:absolute before:-inset-y-2 before:inset-x-0 ${lit(f.id)}`}
+                style={{ flex: `${f.count} 1 0`, background: f.color }}
                 data-testid={`flow-${f.id}`}
               >
-                {share >= 0.08 && f.count}
               </button>
             );
           })}
@@ -145,11 +146,11 @@ function FlowBar({ flow, todo, done, active, onPick }: {
         <p className="py-1 text-sm text-zinc-500">Nothing in progress.</p>
       )}
       {/* Legend in bar order (names the parts, adds the oldest), then the two ends of the flow. */}
-      <div className="mt-3 flex flex-wrap items-center gap-x-1 gap-y-1">
+      <div className="mt-2.5 flex flex-wrap items-center gap-x-1 gap-y-1">
         {flow.map((f) => (
           <LegendChip key={f.id} id={f.id} active={active} onPick={pick} dot={<span className="h-2 w-2 shrink-0 rounded-full" style={{ background: f.color }} />}>
             <span>{f.label}</span><span className="font-semibold text-zinc-200 tabular-nums">{f.count}</span>
-            {f.oldest !== undefined && f.count > 0 && <span className={`tabular-nums ${f.oldest >= STUCK_DAYS ? "text-amber-400" : "text-zinc-500"}`}>· oldest {f.oldest}d</span>}
+            {f.oldest !== undefined && f.count > 0 && <span className={`tabular-nums ${f.oldest >= STUCK_DAYS ? "text-amber-600 dark:text-amber-400" : "text-zinc-500"}`}>· oldest {f.oldest}d</span>}
           </LegendChip>
         ))}
         <span className="mx-1 hidden h-4 w-px bg-zinc-700 sm:block" aria-hidden="true" />
