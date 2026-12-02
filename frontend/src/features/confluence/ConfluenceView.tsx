@@ -521,7 +521,7 @@ function CommentCard({ comment: c, resolved, highlighted = false }: { comment: C
         <RelativeTime iso={c.created} className="text-zinc-500" />
         {resolved && <span className="rounded bg-green-500/15 px-1.5 text-green-400">Resolved</span>}
       </div>
-      {c.adf ? <AdfRenderer node={c.adf} /> : <p className="text-sm italic text-zinc-600">(empty)</p>}
+      {c.adf ? <div className="text-sm"><AdfRenderer node={c.adf} /></div> : <p className="text-sm italic text-zinc-600">(empty)</p>}
     </div>
   );
 }

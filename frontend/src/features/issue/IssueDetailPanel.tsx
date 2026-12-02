@@ -304,7 +304,7 @@ export function IssueDetailPanel({
               />
             ) : issue.descriptionAdf ? (
               // Read-only: clicking text, links or images must not start editing (use Edit).
-              <div className="rounded-lg border border-zinc-800 bg-zinc-900 p-4" data-testid="description">
+              <div className="rounded-lg border border-zinc-800 bg-zinc-900 p-4 text-sm" data-testid="description">
                 <Collapsible testId="description-collapsible">
                   <AdfRenderer node={issue.descriptionAdf} />
                 </Collapsible>

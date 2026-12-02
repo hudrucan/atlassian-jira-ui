@@ -76,7 +76,7 @@ export function RichTextEditor({
     editorProps: {
       attributes: {
         class:
-          "prose dark:prose-invert prose-sm max-w-none min-h-[120px] px-3 py-2 focus:outline-none text-zinc-200",
+          "max-w-none min-h-[120px] px-3 py-2 text-sm focus:outline-none text-zinc-200",
       },
       handlePaste: (_view, event) => {
         const files = Array.from(event.clipboardData?.files ?? []);
