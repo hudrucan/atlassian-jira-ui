@@ -40,6 +40,8 @@ export const ICON_PATHS = {
   "check-circle": "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 12.5l2.7 2.7L16 10",
   download: "M12 4v12M7 11l5 5 5-5M5 20h14",
   x: "M6 6l12 12M18 6L6 18",
+  reply: "M9 14L4 9l5-5M4 9h10a6 6 0 0 1 6 6v4",
+  trash: "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3",
   "panel-left": "M4 4h16v16H4zM9 4v16",
   "chevron-up": "M6 15l6-6 6 6",
   "chevron-down": "M6 9l6 6 6-6",

@@ -69,7 +69,7 @@ export function CommentCard({
 }) {
   const editable = adfIsEditable(c.bodyAdf);
   const edited = !!c.updated && !!c.created && c.updated !== c.created;
-  const action = "text-zinc-500 hover:text-zinc-200 cursor-pointer";
+  const iconBtn = "inline-flex h-8 min-w-8 items-center justify-center rounded-md px-1.5 text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-200 cursor-pointer";
 
   const frame = reply
     ? `flex gap-2.5 rounded-lg p-1.5 ${highlighted ? "bg-blue-500/10 ring-2 ring-blue-500/30" : ""}`
@@ -94,25 +94,6 @@ export function CommentCard({
         {orphanReply && <span className="text-zinc-600" title="The comment it replies to is further down — load older comments">↳ reply</span>}
         {c.visibility?.value && <span className="rounded bg-amber-500/15 px-1.5 text-amber-300" title="Restricted visibility"><Icon name="lock" className="inline h-3 w-3 -mt-0.5" /> {c.visibility.value}</span>}
         {c.jsdPublic === false && <span className="rounded bg-amber-500/15 px-1.5 text-amber-300">Internal</span>}
-        {!editing && (
-          <span className="ml-auto flex items-center gap-3">
-            <button onClick={onReply} className={action} aria-label="Reply to comment">Reply</button>
-            {mine && (editable ? (
-              <button onClick={onEdit} className={action} aria-label="Edit comment">Edit</button>
-            ) : host ? (
-              <a
-                href={`${host}/browse/${issueKey}?focusedCommentId=${c.id}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-zinc-500 hover:text-blue-400"
-                title="Uses text colour or sub/superscript formatting this editor can't preserve"
-              >
-                Edit in Jira ↗
-              </a>
-            ) : null)}
-            {mine && <button onClick={onDelete} className="text-zinc-500 hover:text-red-400 cursor-pointer" aria-label="Delete comment">Delete</button>}
-          </span>
-        )}
       </div>
       {editing ? (
         <RichTextEditor
@@ -127,6 +108,35 @@ export function CommentCard({
       ) : c.bodyAdf ? (
         <div className="text-sm"><AdfRenderer node={c.bodyAdf} /></div>
       ) : null}
+      {/* Actions under the body, like Jira: icon buttons with room to tap, away from the author. */}
+      {!editing && (
+        <div className="-ml-1.5 mt-1.5 flex items-center gap-0.5" data-testid="comment-actions">
+          <button onClick={onReply} className={iconBtn} aria-label="Reply to comment" title="Reply">
+            <Icon name="reply" className="h-4 w-4" />
+          </button>
+          {mine && (editable ? (
+            <button onClick={onEdit} className={iconBtn} aria-label="Edit comment" title="Edit">
+              <Icon name="edit" className="h-4 w-4" />
+            </button>
+          ) : host ? (
+            <a
+              href={`${host}/browse/${issueKey}?focusedCommentId=${c.id}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={iconBtn}
+              aria-label="Edit in Jira"
+              title="Edit in Jira: uses text colour or sub/superscript formatting this editor can't preserve"
+            >
+              <Icon name="edit" className="h-4 w-4" /><span className="ml-0.5 text-[10px]" aria-hidden="true">↗</span>
+            </a>
+          ) : null)}
+          {mine && (
+            <button onClick={onDelete} className={`${iconBtn} hover:!text-red-400`} aria-label="Delete comment" title="Delete">
+              <Icon name="trash" className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+      )}
       </div>
     </div>
   );
