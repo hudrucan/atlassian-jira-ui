@@ -36,28 +36,28 @@ export function stepRank(name: string, category: string): number {
   const n = name.toLowerCase();
   if (category === "new") return /ready/.test(n) ? 0 : /backlog/.test(n) ? 2 : 1;
   if (/release|controlled|deploy|launch/.test(n)) return 5;
-  if (/\bpo\b|signoff|sign-off|approv|accept/.test(n)) return 4;
+  if (/sign-?off|approv|accept/.test(n)) return 4;
   if (/qa|test|verif/.test(n)) return 3;
   if (/review/.test(n)) return 2;
   if (/progress|develop|doing|implement/.test(n)) return 0;
   return 1;
 }
 
-export type Step = "doing" | "review" | "po" | "release" | "todo" | "done";
+export type Step = "doing" | "review" | "signoff" | "release" | "todo" | "done";
 
 export function stepOf(issue: Issue): Step {
   const category = issue.status?.category || "new";
   if (category === "new") return "todo";
   if (category === "done") return "done";
   const rank = stepRank(issue.status?.name || "", category);
-  return rank <= 1 ? "doing" : rank <= 3 ? "review" : rank === 4 ? "po" : "release";
+  return rank <= 1 ? "doing" : rank <= 3 ? "review" : rank === 4 ? "signoff" : "release";
 }
 
 // A small dot tells the steps apart (no coloured borders).
 const STEPS: { id: Step; label: string; short?: string; dot: string }[] = [
   { id: "doing", label: "Doing", dot: "bg-blue-500" },
   { id: "review", label: "Review", dot: "bg-purple-500" },
-  { id: "po", label: "Waiting PO", dot: "bg-amber-500" },
+  { id: "signoff", label: "Sign-off", dot: "bg-amber-500" },
   { id: "release", label: "Release", dot: "bg-teal-500" },
   { id: "todo", label: "To do", dot: "bg-zinc-500" },
   { id: "done", label: "Done this week", short: "Done", dot: "bg-green-500" },
@@ -309,7 +309,7 @@ export function DashboardPage({ onSetView, onSelectIssue, onOpenPage }: {
     const order = new Map((priorities ?? []).map((p, i) => [p.name, i]));
     const rank = (name?: string) => (name && order.has(name) ? order.get(name)! : order.size);
     const issues = data?.issues ?? [];
-    const c = { doing: 0, review: 0, po: 0, release: 0, todo: 0, done: 0 } as Record<Step, number>;
+    const c = { doing: 0, review: 0, signoff: 0, release: 0, todo: 0, done: 0 } as Record<Step, number>;
     for (const i of issues) c[stepOf(i)]++;
     const visible = focus ? issues.filter((i) => stepOf(i) === focus) : issues;
     const cat = (k: string) => visible.filter((i) => (i.status?.category || "new") === k);
@@ -360,7 +360,7 @@ export function DashboardPage({ onSetView, onSelectIssue, onOpenPage }: {
         <h2 className="text-xl font-bold text-zinc-100">My work</h2>
         <p className="text-sm text-zinc-500" data-testid="my-work-summary">
           {data
-            ? `${counts.doing + counts.review + counts.po + counts.release} in progress · ${counts.todo} to do · ${counts.done} done this week`
+            ? `${counts.doing + counts.review + counts.signoff + counts.release} in progress · ${counts.todo} to do · ${counts.done} done this week`
             : new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}
         </p>
       </div>

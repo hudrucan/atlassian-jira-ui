@@ -31,7 +31,7 @@ One `uvicorn` process serves the FastAPI backend and the built React frontend on
   its branch (copy), tasks, QA summary, exception reason and every test with why it failed. Also
   days in the current status, the due date warning and who has worked on it.
 - **Home: My work** — what's assigned to you across every project: counts per workflow step
-  (Doing, Review, Waiting PO, Release, To do, Done this week; click one to focus the lists), *Needs
+  (Doing, Review, Sign-off, Release, To do, Done this week; click one to focus the lists), *Needs
   you* (unread direct notifications), then in progress grouped by status beside to do, and done this
   week (folded). Each row shows its agent-run step (if turned on), due date, days in
   its status and who has worked on it. Work untouched for 90 days is left out. The list is one Jira

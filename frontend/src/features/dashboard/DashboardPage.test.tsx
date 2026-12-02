@@ -16,7 +16,7 @@ function myIssues() {
     dueDate: null as string | null,
   });
   return [
-    issue("BAH-1", "Ready for PO review", "indeterminate", "Medium", 1),
+    issue("BAH-1", "Ready for sign-off", "indeterminate", "Medium", 1),
     issue("BAH-2", "In Progress", "indeterminate", "High", 5),
     issue("BAH-3", "To Do", "new", "Low", 2),
     issue("BAH-4", "To Do", "new", "Highest", 30, "Bug"),
@@ -63,7 +63,7 @@ describe("Feature: Home is my work", () => {
     const inProgress = await screen.findByTestId("my-work-in-progress");
     const groups = within(inProgress).getAllByTestId("my-work-group");
     expect(groups.map((g) => within(g).getAllByTestId("my-work-issue")[0].textContent)).toEqual([
-      expect.stringContaining("BAH-2"), // In Progress before Ready for PO review
+      expect.stringContaining("BAH-2"), // In Progress before Ready for sign-off
       expect.stringContaining("BAH-1"),
     ]);
     const toDo = screen.getByTestId("my-work-to-do");
@@ -110,16 +110,16 @@ describe("Feature: Home is my work", () => {
     await openHome();
     const doing = await screen.findByTestId("step-doing");
     expect(doing).toHaveTextContent("Doing1");
-    expect(screen.getByTestId("step-po")).toHaveTextContent("Waiting PO1");
+    expect(screen.getByTestId("step-signoff")).toHaveTextContent("Sign-off1");
     expect(screen.getByTestId("step-todo")).toHaveTextContent("To do2");
     expect(screen.getByTestId("step-done")).toHaveTextContent(/Done this week\s*1$/);
 
-    await user.click(screen.getByTestId("step-po"));
+    await user.click(screen.getByTestId("step-signoff"));
     const rows = within(screen.getByTestId("my-work-in-progress")).getAllByTestId("my-work-issue");
     expect(rows.map((r) => r.textContent)).toEqual([expect.stringContaining("BAH-1")]);
     expect(screen.queryByTestId("my-work-to-do")).not.toBeInTheDocument();
 
-    await user.click(screen.getByTestId("step-po")); // again: all steps
+    await user.click(screen.getByTestId("step-signoff")); // again: all steps
     expect(screen.getByTestId("my-work-to-do")).toBeInTheDocument();
   });
 

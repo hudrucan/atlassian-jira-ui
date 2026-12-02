@@ -41,6 +41,6 @@ describe("Feature: Status colours shared with the status picker", () => {
   it("Given a done-category status, then statusColor is green", async () => {
     const { statusColor } = await import("./StatusBadge");
     expect(statusColor("Public release", "done")).toContain("bg-green-600");
-    expect(statusColor("Ready for PO signoff", "indeterminate")).toContain("bg-blue-600");
+    expect(statusColor("Ready for sign-off", "indeterminate")).toContain("bg-blue-600");
   });
 });
