@@ -67,16 +67,15 @@ export function CommentCard({
   onDelete: () => void;
   onReply: () => void;
   highlighted?: boolean;
-  /** A reply in a thread: no frame, avatar in its own column (the thread line leads to it). */
+  /** A reply in a thread: a smaller avatar (the thread line leads to it). */
   reply?: boolean;
 }) {
   const editable = adfIsEditable(c.bodyAdf);
   const edited = !!c.updated && !!c.created && c.updated !== c.created;
   const iconBtn = "inline-flex h-8 min-w-8 items-center justify-center rounded-md px-1.5 text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-200 cursor-pointer";
 
-  const frame = reply
-    ? `flex gap-2.5 rounded-lg p-1.5 ${highlighted ? "bg-blue-500/10 ring-2 ring-blue-500/30" : ""}`
-    : `rounded-lg border bg-zinc-900/50 p-3 ${highlighted ? "border-blue-500 ring-2 ring-blue-500/30" : "border-zinc-800"}`;
+  // No frames (like Jira): avatar in its own column from sm, where the thread line starts/ends.
+  const frame = `flex gap-2.5 rounded-lg p-1.5 ${highlighted ? "bg-blue-500/10 ring-2 ring-blue-500/30" : ""}`;
 
   return (
     <div
@@ -86,11 +85,11 @@ export function CommentCard({
       data-highlighted={highlighted || undefined}
       data-reply={reply || undefined}
     >
-      {reply && <Avatar user={c.author} className="hidden h-6 w-6 sm:flex" />}
-      <div className={reply ? "min-w-0 flex-1" : undefined}>
+      <Avatar user={c.author} className={`hidden sm:flex ${reply ? "h-6 w-6" : "h-8 w-8"}`} />
+      <div className="min-w-0 flex-1">
       <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
-        {/* Phones: replies keep the avatar in the header too, so the thread doesn't eat the width. */}
-        {c.author?.avatarUrl && <img src={c.author.avatarUrl} alt="" className={`h-5 w-5 rounded-full ${reply ? "sm:hidden" : ""}`} />}
+        {/* Phones: the avatar sits in the header so the column doesn't eat the width. */}
+        {c.author?.avatarUrl && <img src={c.author.avatarUrl} alt="" className="h-5 w-5 rounded-full sm:hidden" />}
         <span className="font-medium text-zinc-200">{c.author?.displayName || "Unknown"}</span>
         <RelativeTime iso={c.created} className="text-zinc-500" />
         {edited && <span className="text-zinc-600" title={`Edited ${new Date(c.updated!).toLocaleString()}`}>(edited)</span>}
@@ -349,7 +348,7 @@ export function CommentsSection({ issueKey, commentCount, focusComment }: { issu
         <p className="text-xs text-zinc-500" data-testid="no-comments">No comments yet.</p>
       )}
 
-      <ul className="space-y-3">
+      <ul className="space-y-4">
         {roots.map((root) => {
           const replies = repliesByRoot.get(root.id) ?? [];
           const replying = replyTo?.threadId === root.id;
