@@ -386,7 +386,7 @@ export function DashboardPage({ onSetView, onSelectIssue, onOpenPage }: {
               )}
             </div>
           )}
-          <p className="text-xs text-zinc-500 lg:col-span-2">
+          <p className="col-span-full text-xs text-zinc-500">
             {data?.nextPageToken ? `Showing the ${MAX_ISSUES} most recently updated. ` : ""}
             Work untouched for {STALE_DAYS} days is left out; the List with the Me filter shows everything.
           </p>
