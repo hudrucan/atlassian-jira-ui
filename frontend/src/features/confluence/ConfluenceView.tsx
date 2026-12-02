@@ -1,4 +1,5 @@
-import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { InfiniteData, QueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AdfRenderer, AttachmentViewerContext, AttachmentsContext, InlineCommentsContext } from "../../components/editor/AdfRenderer";
 import { ErrorDisplay, LoadingSpinner } from "../../components/ui/Feedback";
@@ -365,6 +366,12 @@ function PageReader({
   });
   const [viewerId, setViewerId] = useState<string | null>(null);
   const openAttachment = useCallback((id: string) => setViewerId(id), []);
+  // The backend remembers pages opened here (Confluence doesn't count API reads as views); put it
+  // at the top of the cached Recent lists too, rather than refetching them.
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    if (page) rememberViewed(queryClient, { id: page.id, title: page.title, space: page.space, excerpt: "", lastModified: page.version.createdAt ?? null, url: page.url ?? null });
+  }, [queryClient, page]);
   // Inline comments ↔ the page text they're on (same query as the comments below: no extra call).
   const { data: comments } = usePageComments(pageId);
   const refToComment = useMemo(() => new Map((comments?.inline ?? []).filter((c) => c.markerRef && !c.resolved).map((c) => [c.markerRef!, c.id])), [comments]);
@@ -455,6 +462,15 @@ function PageReader({
       </AttachmentViewerContext.Provider>
     </AttachmentsContext.Provider>
   );
+}
+
+function rememberViewed(queryClient: QueryClient, item: ConfluencePageSummary) {
+  const front = (list: ConfluencePageSummary[]) => [item, ...list.filter((p) => p.id !== item.id)];
+  queryClient.setQueryData<ConfluenceSearchPage>(["home-confluence"], (d) => d && { ...d, results: front(d.results) });
+  queryClient.setQueryData<InfiniteData<ConfluenceSearchPage>>(["confluence", "recent", ""], (d) => d && {
+    ...d,
+    pages: d.pages.map((pg, i) => ({ ...pg, results: i === 0 ? front(pg.results) : pg.results.filter((p) => p.id !== item.id) })),
+  });
 }
 
 /* ── Page comments (read-only) ── */

@@ -217,6 +217,23 @@ describe("Feature: Confluence (read-only)", () => {
     });
   });
 
+  describe("Scenario: Pages opened in Taskara count as recently viewed", () => {
+    it("Given a page is opened, then it moves to the top of Recent without refetching the list", async () => {
+      const user = userEvent.setup();
+      mockConfluence();
+      window.history.replaceState(null, "", "/confluence");
+      render(<App />, { wrapper: createWrapper() });
+      const items = () => screen.getAllByTestId("confluence-page-item").map((el) => el.textContent);
+      await waitFor(() => expect(items()[0]).toContain("Chat design"));
+
+      await user.click(screen.getAllByTestId("confluence-page-item")[1]); // Runbook (43)
+      await screen.findByRole("heading", { name: "Other page" });
+      await waitFor(() => expect(items()[0]).toContain("Other page"));
+      expect(items().filter((t) => t?.includes("Chat design"))).toHaveLength(1);
+      expect(fetchCalls().filter(([u]) => String(u).includes("/api/confluence/recent"))).toHaveLength(1);
+    });
+  });
+
   describe("Scenario: Page comments (read-only)", () => {
     it("Given footer and inline comments, then threads, replies, the quoted selection and resolution are shown", async () => {
       mockConfluence();

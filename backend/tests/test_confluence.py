@@ -98,6 +98,31 @@ async def test_page_has_adf_space_author_and_attachments(client):
         "mediaId": "uuid-9", "url": "/api/confluence/pages/42/attachments/att9",
     }]
 
+    # Opening it in Taskara puts it first in Recent (Confluence doesn't count API reads as views).
+    recent = {"/wiki/rest/api/search": {"results": [search_hit("5", "Runbook"), search_hit("42", "Design")], "size": 2, "_links": {}}}
+    with patch("app.routers.confluence.authed_jira_request", fake_confluence(recent)):
+        body = (await client.get("/api/confluence/recent")).json()
+    assert [(r["id"], r["title"]) for r in body["results"]] == [("42", "Design"), ("5", "Runbook")]
+    assert body["results"][0]["space"] == {"key": "ENG", "name": "Engineering"}
+
+
+@pytest.mark.asyncio
+async def test_recent_lists_taskara_views_first_without_repeats_or_losing_any(client):
+    """Given pages opened in Taskara and Confluence's own list, then Taskara's come first (newest first),
+    repeats are dropped, old views expire, and Confluence results cut by the limit come on the next page."""
+    from app import state_store
+    import time
+    now = time.time()
+    view = lambda i, t: {"id": i, "title": f"T{i}", "space": {"key": "", "name": ""}, "excerpt": "", "lastModified": None, "url": None, "viewedAt": t}  # noqa: E731
+    state_store.save("confluence_views", [view("A", now), view("B", now - 60), view("OLD", now - 40 * 86400)])
+    remote = [search_hit("B", "T-B"), search_hit("C", "C"), search_hit("D", "D")]
+    mock = fake_confluence({"/wiki/rest/api/search": {"results": remote, "size": 3, "_links": {"next": "/more"}}})
+    with patch("app.routers.confluence.authed_jira_request", mock):
+        body = (await client.get("/api/confluence/recent?limit=3")).json()
+    assert [r["id"] for r in body["results"]] == ["A", "B", "C"]  # OLD expired, B not repeated
+    assert body["nextStart"] == 2  # D (index 2 of Confluence's page) wasn't shown yet
+    assert len(mock.side_effect.calls) == 1  # still one Confluence call
+
 
 @pytest.mark.asyncio
 async def test_missing_page_is_404(client):

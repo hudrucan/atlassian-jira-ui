@@ -8,6 +8,7 @@ import asyncio
 import json
 import logging
 import re
+import time
 from urllib.parse import unquote
 
 import httpx
@@ -15,6 +16,7 @@ from fastapi import APIRouter, HTTPException, Path, Query, Request
 
 from ..config import get_settings
 from ..deps import authed_jira_request
+from .. import state_store
 from .attachments import _proxy
 from .issues import _format_user, jql_str
 
@@ -70,15 +72,50 @@ async def _search(request: Request, cql: str, start: int, limit: int) -> dict:
     return {"results": results, "nextStart": start + size if has_next and size else None}
 
 
+# Pages opened in Taskara. Reading through the API doesn't count as a view in Confluence, so its
+# recently-viewed list never sees them; they're remembered here and listed first.
+TASKARA_VIEWS = "confluence_views"
+MAX_TASKARA_VIEWS = 30
+TASKARA_VIEW_DAYS = 30
+
+
+def _record_view(page: dict) -> None:
+    entry = {
+        "id": page["id"], "title": page.get("title", ""), "space": page.get("space") or {"key": "", "name": ""},
+        "excerpt": "", "lastModified": (page.get("version") or {}).get("createdAt"), "url": page.get("url"),
+        "viewedAt": time.time(),
+    }
+    views = [v for v in state_store.load(TASKARA_VIEWS, []) if isinstance(v, dict) and v.get("id") != page["id"]]
+    state_store.save(TASKARA_VIEWS, [entry, *views][:MAX_TASKARA_VIEWS])
+
+
+def _taskara_views() -> list[dict]:
+    cutoff = time.time() - TASKARA_VIEW_DAYS * 86400
+    return [{k: v for k, v in e.items() if k != "viewedAt"}
+            for e in state_store.load(TASKARA_VIEWS, []) if isinstance(e, dict) and e.get("viewedAt", 0) >= cutoff]
+
+
 @router.get("/recent")
 async def recent_pages(
     request: Request,
     start: int = Query(default=0, ge=0),
     limit: int = Query(default=25, ge=1, le=50),
 ):
-    """Pages the user viewed recently (newest edits first)."""
+    """Pages the user viewed recently: opened in Taskara first (newest first), then Confluence's own
+    recently viewed (newest edits first), without repeats. `nextStart` counts Confluence's list only."""
     cql = f"type = page AND id in recentlyViewedContent({RECENT_LIMIT}) ORDER BY lastmodified DESC"
-    return await _search(request, cql, start, limit)
+    remote = await _search(request, cql, start, limit)
+    local = _taskara_views()
+    seen = {v["id"] for v in local}
+    rest = [r for r in remote["results"] if r["id"] not in seen]
+    if start:
+        return {"results": rest, "nextStart": remote["nextStart"]}
+    merged = [*local, *rest][:limit]
+    # Confluence results cut off here come back on the next page.
+    shown_remote = {r["id"] for r in merged} & {r["id"] for r in rest}
+    consumed = next((i for i, r in enumerate(remote["results"]) if r["id"] not in seen and r["id"] not in shown_remote), None)
+    next_start = remote["nextStart"] if consumed is None else start + consumed
+    return {"results": merged, "nextStart": next_start}
 
 
 @router.get("/search")
@@ -158,7 +195,7 @@ async def get_page(request: Request, page_id: str = PAGE_ID):
     except ValueError:
         adf = None
     links = page.get("_links") or {}
-    return {
+    result = {
         "id": str(page.get("id", page_id)),
         "title": page.get("title", ""),
         "space": {"key": space_data.get("key", ""), "name": space_data.get("name", "")},
@@ -172,6 +209,8 @@ async def get_page(request: Request, page_id: str = PAGE_ID):
         "adf": adf,
         "attachments": [_format_attachment(page_id, a) for a in atts],
     }
+    _record_view(result)
+    return result
 
 
 @router.get("/pages/{page_id}/attachments/{attachment_id}")
