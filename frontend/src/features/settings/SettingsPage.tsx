@@ -198,11 +198,12 @@ export function SettingsPage() {
       {/* Push notifications (this device) */}
       <PushSettings />
 
+      <FeatureSettings />
+
       {/* App Preferences */}
       <section className="rounded-lg border border-zinc-700 bg-zinc-900/50 p-5">
         <h2 className="text-lg font-semibold text-zinc-200 mb-4">App Preferences</h2>
         <div className="space-y-3 text-sm text-zinc-400">
-          <AgentRunsToggle />
           <div className="flex items-center justify-between">
             <span>Theme</span>
             <span className="text-zinc-300">Managed via the header theme toggle</span>
@@ -229,23 +230,43 @@ export function SettingsPage() {
   );
 }
 
-function AgentRunsToggle() {
-  const [on, setOn] = useAgentRunsEnabled();
+/** Optional features, each off until turned on here (saved on this device). */
+function FeatureSettings() {
+  const [agentRuns, setAgentRuns] = useAgentRunsEnabled();
   return (
-    <label className="flex cursor-pointer items-start justify-between gap-4" data-testid="agent-runs-setting">
-      <span>
-        <span className="block text-zinc-300">Agent runs</span>
-        <span className="block text-xs text-zinc-500">Read the automation bot's comments as steps on My work and a timeline in the issue panel (run, PRs, branch, QA results). Saved on this device.</span>
-      </span>
-      <input
-        type="checkbox"
+    <section className="rounded-lg border border-zinc-700 bg-zinc-900/50 p-5 mb-6" data-testid="feature-settings">
+      <h2 className="text-lg font-semibold text-zinc-200 mb-1">Features</h2>
+      <p className="mb-4 text-sm text-zinc-400">Optional parts of Taskara. Saved on this device.</p>
+      <ul className="divide-y divide-zinc-800">
+        <FeatureRow
+          name="Agent runs"
+          description="Reads the automation bot's comments: its current step on each My work row, and a timeline in the issue panel with the run, PRs, branch and QA results."
+          on={agentRuns}
+          onChange={setAgentRuns}
+        />
+      </ul>
+    </section>
+  );
+}
+
+function FeatureRow({ name, description, on, onChange }: { name: string; description: string; on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <li className="flex items-start justify-between gap-4 py-3 first:pt-0 last:pb-0">
+      <div className="min-w-0">
+        <p className="text-sm font-medium text-zinc-200">{name}</p>
+        <p className="mt-0.5 text-xs text-zinc-500">{description}</p>
+      </div>
+      <button
+        type="button"
         role="switch"
-        checked={on}
-        onChange={(e) => setOn(e.target.checked)}
-        className="mt-1 h-4 w-4 shrink-0 cursor-pointer accent-blue-500"
-        aria-label="Show agent runs"
-      />
-    </label>
+        aria-checked={on}
+        aria-label={`Show ${name.toLowerCase()}`}
+        onClick={() => onChange(!on)}
+        className={`relative mt-0.5 inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 ${on ? "bg-blue-600" : "bg-zinc-700"}`}
+      >
+        <span className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${on ? "translate-x-[18px]" : "translate-x-0.5"}`} />
+      </button>
+    </li>
   );
 }
 
