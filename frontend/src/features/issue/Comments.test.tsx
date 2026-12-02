@@ -23,6 +23,22 @@ describe("Feature: Issue comments", () => {
     });
   });
 
+  describe("Scenario: Long comments fold like the description", () => {
+    it("Given a very tall comment, then it is clamped behind Show more, and a short one is not", async () => {
+      // jsdom has no layout: the first comment's body is tall, the rest are short.
+      const spy = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function (this: HTMLElement) {
+        return this.hasAttribute("data-collapsible") && this.textContent?.includes("My own plain comment") ? 2000 : 0;
+      });
+      const { user, panel } = await openIssuePanel();
+      const [tall, short] = await within(panel).findAllByTestId("comment-collapsible");
+      expect(tall).toHaveAttribute("data-clamped");
+      expect(short).not.toHaveAttribute("data-clamped");
+      await user.click(within(tall).getByRole("button", { name: "Show more" }));
+      expect(tall).not.toHaveAttribute("data-clamped");
+      spy.mockRestore();
+    });
+  });
+
   describe("Scenario: Mentions render as chips", () => {
     it("Given a comment mentions a user, then the mention text is shown as a mention chip", async () => {
       const { panel } = await openIssuePanel();

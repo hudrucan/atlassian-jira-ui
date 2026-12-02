@@ -6,6 +6,7 @@ import { AdfRenderer } from "../../components/editor/AdfRenderer";
 import { RichTextEditor } from "../../components/editor/LazyRichTextEditor";
 import { adfIsBlank, adfIsEditable } from "../../components/editor/adf";
 import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
+import { Collapsible } from "../../components/ui/Collapsible";
 import { API, CACHE_DETAIL, sendJson } from "../../lib/api";
 import { useJiraHost } from "../../lib/jira";
 import type { AdfNode, CommentPage, IssueComment } from "../../types";
@@ -14,6 +15,8 @@ import { RelativeTime } from "../../components/ui/RelativeTime";
 /* ── Comments ── */
 
 export const COMMENT_PAGE_SIZE = 50;
+/** Comments taller than this (plus a little slack) fold behind "Show more". */
+export const COMMENT_CLAMP = 240;
 
 /** The issue's comments (newest page first); shared by the comments section and the agent runs card. */
 export function useIssueComments(issueKey: string) {
@@ -106,7 +109,10 @@ export function CommentCard({
           onCancel={onCancelEdit}
         />
       ) : c.bodyAdf ? (
-        <div className="text-sm"><AdfRenderer node={c.bodyAdf} /></div>
+        // Long comments fold like the description (shorter clamp; a notification's comment opens).
+        <Collapsible maxHeight={COMMENT_CLAMP} slack={80} fadeClass="mask" open={highlighted} testId="comment-collapsible">
+          <div className="text-sm"><AdfRenderer node={c.bodyAdf} /></div>
+        </Collapsible>
       ) : null}
       {/* Actions under the body, like Jira: icon buttons with room to tap, away from the author. */}
       {!editing && (

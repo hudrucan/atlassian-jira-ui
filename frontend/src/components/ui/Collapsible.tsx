@@ -12,18 +12,24 @@ export function Collapsible({
   slack = 120,
   fadeClass = "from-zinc-900",
   testId,
+  open = false,
 }: {
   children: React.ReactNode;
   maxHeight?: number;
   slack?: number;
-  /** Gradient start colour: the background the content sits on. */
+  /** Gradient start colour: the background the content sits on. "mask" fades the content itself
+   * instead, for content on a background a gradient can't match (e.g. unframed replies). */
   fadeClass?: string;
+  /** Start expanded (e.g. the comment a notification points to). */
+  open?: boolean;
   testId?: string;
 }) {
   const contentRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const [tall, setTall] = useState(false);
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(open);
+  useLayoutEffect(() => { if (open) setExpanded(true); }, [open]);
+  const mask = fadeClass === "mask";
 
   useLayoutEffect(() => {
     const el = contentRef.current;
@@ -48,10 +54,15 @@ export function Collapsible({
   return (
     <div ref={rootRef} className="scroll-mt-4" data-testid={testId} data-clamped={clamped || undefined}>
       <div className="relative">
-        <div ref={contentRef} data-collapsible className="overflow-hidden" style={clamped ? { maxHeight } : undefined}>
+        <div
+          ref={contentRef}
+          data-collapsible
+          className="overflow-hidden"
+          style={clamped ? { maxHeight, ...(mask && { maskImage: "linear-gradient(to bottom, black 65%, transparent)", WebkitMaskImage: "linear-gradient(to bottom, black 65%, transparent)" }) } : undefined}
+        >
           {children}
         </div>
-        {clamped && <div className={`pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t ${fadeClass} to-transparent`} />}
+        {clamped && !mask && <div className={`pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t ${fadeClass} to-transparent`} />}
       </div>
       {tall && (
         <button
