@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import App from "../../App";
+import { AGENT_RUNS_KEY } from "../../lib/preferences";
 import { setupFetchMock } from "../../test/fetchMock";
 import { detailWithAttachments, mockIssueDetail } from "../../test/fixtures";
 import { chooseOption, createWrapper, fetchCalls, fetchMock, openIssuePanel } from "../../test/utils";
@@ -1228,7 +1229,7 @@ describe("Feature: Assign to me", () => {
 describe("Feature: Issue context in the panel (like Home's rows)", () => {
   const link = (text: string, href: string) => ({ type: "text", text, marks: [{ type: "link", attrs: { href } }] });
   const botComment = {
-    id: "c9", author: { accountId: "bot", displayName: "Agent run Bot", avatarUrl: "" }, updateAuthor: null,
+    id: "c9", author: { accountId: "bot", displayName: "Automation Bot", avatarUrl: "" }, updateAuthor: null,
     created: "2026-11-30T08:00:00.000+0000", updated: null, visibility: null, jsdPublic: true, parentId: null,
     bodyAdf: { type: "doc", content: [
       { type: "heading", content: [{ type: "text", text: "✅ Automated implementation complete" }] },
@@ -1247,14 +1248,22 @@ describe("Feature: Issue context in the panel (like Home's rows)", () => {
       if (u.includes("/api/issues/activity?")) {
         return json({ "10001": {
           since: new Date(Date.now() - 5 * 86_400_000).toISOString(),
-          people: [{ accountId: "q", displayName: "Riley Chen", avatarUrl: "" }, { accountId: "bot", displayName: "Agent run Bot", avatarUrl: "" }],
+          people: [{ accountId: "q", displayName: "Riley Chen", avatarUrl: "" }, { accountId: "bot", displayName: "Automation Bot", avatarUrl: "" }],
         } });
       }
       return base(url, init);
     });
   }
 
-  it("Given Agent run reported on the issue, then the panel shows its step, run and PR links", async () => {
+  it("Given agent runs are off (the default), then the panel shows no agent-runs card", async () => {
+    mockContext();
+    const { panel } = await openIssuePanel();
+    await within(panel).findByTestId("since-chip");
+    expect(within(panel).queryByTestId("agent-run-card")).not.toBeInTheDocument();
+  });
+
+  it("Given agent runs are turned on and reported on the issue, then the panel shows the step, run and PR links", async () => {
+    localStorage.setItem(AGENT_RUNS_KEY, "true");
     mockContext();
     const { panel } = await openIssuePanel();
     const card = await within(panel).findByTestId("agent-run-card");
@@ -1269,7 +1278,7 @@ describe("Feature: Issue context in the panel (like Home's rows)", () => {
     const { panel } = await openIssuePanel();
     expect(await within(panel).findByTestId("since-chip")).toHaveTextContent("5d in status");
     expect(within(panel).getByText("Worked on by")).toBeInTheDocument();
-    expect(within(panel).getByText("Riley Chen, Agent run Bot")).toBeInTheDocument();
+    expect(within(panel).getByText("Riley Chen, Automation Bot")).toBeInTheDocument();
     expect(within(panel).getByTestId("due-chip")).toHaveTextContent(/^Overdue \d+d$/);
     const calls = fetchCalls().filter(([u]) => String(u).includes("/api/issues/activity?"));
     expect(calls).toHaveLength(1);

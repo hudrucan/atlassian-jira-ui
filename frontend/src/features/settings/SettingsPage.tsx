@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { LoadingSpinner } from "../../components/ui/Feedback";
 import { API } from "../../lib/api";
 import { usePush } from "../notifications/push";
+import { useAgentRunsEnabled } from "../../lib/preferences";
 import type { PushStatus } from "../notifications/push";
 
 /* ── Settings Page ───────────────────────────────────────────────── */
@@ -201,6 +202,7 @@ export function SettingsPage() {
       <section className="rounded-lg border border-zinc-700 bg-zinc-900/50 p-5">
         <h2 className="text-lg font-semibold text-zinc-200 mb-4">App Preferences</h2>
         <div className="space-y-3 text-sm text-zinc-400">
+          <AgentRunsToggle />
           <div className="flex items-center justify-between">
             <span>Theme</span>
             <span className="text-zinc-300">Managed via the header theme toggle</span>
@@ -224,6 +226,26 @@ export function SettingsPage() {
         </div>
       </section>
     </div>
+  );
+}
+
+function AgentRunsToggle() {
+  const [on, setOn] = useAgentRunsEnabled();
+  return (
+    <label className="flex cursor-pointer items-start justify-between gap-4" data-testid="agent-runs-setting">
+      <span>
+        <span className="block text-zinc-300">Agent runs</span>
+        <span className="block text-xs text-zinc-500">Read the automation bot's comments as steps on My work and a timeline in the issue panel (run, PRs, branch, QA results). Saved on this device.</span>
+      </span>
+      <input
+        type="checkbox"
+        role="switch"
+        checked={on}
+        onChange={(e) => setOn(e.target.checked)}
+        className="mt-1 h-4 w-4 shrink-0 cursor-pointer accent-blue-500"
+        aria-label="Show agent runs"
+      />
+    </label>
   );
 }
 

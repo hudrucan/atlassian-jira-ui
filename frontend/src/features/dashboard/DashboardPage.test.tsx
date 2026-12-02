@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import App from "../../App";
+import { AGENT_RUNS_KEY } from "../../lib/preferences";
 import { _handleSettingsUrl } from "../../test/fetchMock";
 import { mockIssueDetail, mockIssues, mockPriorities, mockProjects } from "../../test/fixtures";
 import { createWrapper, fetchCalls, fetchMock } from "../../test/utils";
@@ -145,14 +146,15 @@ describe("Feature: Home is my work", () => {
     await waitFor(() => expect(window.location.search).toContain("issue=BAH-91"));
   });
 
-  it("Given due dates, activity and Agent run comments, then rows show them, with one activity call for all rows", async () => {
+  it("Given due dates, activity and agent-run comments (agent runs on), then rows show them, with one activity call for all rows", async () => {
+    localStorage.setItem(AGENT_RUNS_KEY, "true");
     const issues = myIssues();
     const isoDay = (offset: number) => { const d = new Date(); d.setDate(d.getDate() + offset); return d.toLocaleDateString("en-CA"); };
     issues[1].dueDate = isoDay(-2); // BAH-2: overdue
     issues[0].dueDate = isoDay(1);  // BAH-1: due tomorrow
     const agentRun = {
       id: "c:1:9", type: "comment", direct: true, epochMs: Date.now() - 3_600_000, timestamp: new Date().toISOString(),
-      actor: { accountId: "bot", displayName: "Agent run Bot", avatarUrl: "" },
+      actor: { accountId: "bot", displayName: "Automation Bot", avatarUrl: "" },
       issue: { key: "BAH-1", summary: "x", type: "Story", status: "", statusCategory: "" },
       excerpt: "QA passed All required tests passed on run 501.",
     };

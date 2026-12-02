@@ -15,7 +15,7 @@ import { RelativeTime } from "../../components/ui/RelativeTime";
 
 export const COMMENT_PAGE_SIZE = 50;
 
-/** The issue's comments (newest page first); shared by the comments section and the Agent run card. */
+/** The issue's comments (newest page first); shared by the comments section and the agent runs card. */
 export function useIssueComments(issueKey: string) {
   return useInfiniteQuery({
     queryKey: ["comments", issueKey],

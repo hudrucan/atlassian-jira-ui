@@ -13,6 +13,7 @@ import { SearchableSelect } from "../../components/ui/SearchableSelect";
 import { IssueTypeIcon, PriorityIcon, StatusBadge, statusColor } from "../../components/ui/StatusBadge";
 import { DueChip, PeopleStack, SinceChip, useIssueActivity } from "./IssueContext";
 import { AgentRunsSection } from "./AgentRunsSection";
+import { useAgentRunsEnabled } from "../../lib/preferences";
 import { useIssueComments } from "./Comments";
 import { AttachmentList } from "./Attachments";
 import { AttachmentViewer } from "./AttachmentViewer";
@@ -118,8 +119,9 @@ export function IssueDetailPanel({
   });
 
   // Context like Home's rows: days in status and who worked on it (reused from Home's batch when
-  // opened from there), and the Agent run step with its run and PRs from the bot's comments.
+  // opened from there), and (if turned on in Settings) agent runs from the bot's comments.
   const activity = useIssueActivity(issue?.id);
+  const [agentRunsOn] = useAgentRunsEnabled();
   const commentPages = useIssueComments(issueKey);
   const comments = useMemo(() => (commentPages.data?.pages ?? []).flatMap((p) => p.comments ?? []), [commentPages.data]);
 
@@ -267,8 +269,8 @@ export function IssueDetailPanel({
             </button>
           </div>
 
-          {/* Agent run: the bot's reports as a timeline (run, PRs, branch, QA tests) */}
-          <AgentRunsSection comments={comments} />
+          {/* Agent runs (opt-in): the bot's reports as a timeline (run, PRs, branch, QA tests) */}
+          {agentRunsOn && <AgentRunsSection comments={comments} />}
 
           {/* Description (ADF with rich text edit, or editable plain text) */}
           <div>

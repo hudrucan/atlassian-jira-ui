@@ -4,8 +4,8 @@ import { API, CACHE_LIST } from "../../lib/api";
 import type { AdfNode, IssueComment, NotificationEvent } from "../../types";
 
 /* ── Issue context shared by Home ("My work") and the issue panel ──
- * Agent run step, due date, days in the current status and who has worked on an issue.
- * Agent run comes from the bot's comments (already loaded); status-since and people from
+ * Agent run step (opt-in), due date, days in the current status and who has worked on an issue.
+ * Agent runs come from the automation bot's comments (already loaded); status-since and people from
  * GET /api/issues/activity (one call for many issues, cached).
  */
 
@@ -93,7 +93,8 @@ function adfLines(paragraph: AdfNode): { text: string; links: { href: string; te
   }));
 }
 
-const FIELD = /^(Ticket|Action|Agent run|PR\(s\)|Branch|Tasks completed|Reason)\s*:\s*(.*)$/i;
+// "<Bot name> run: Run #N" is matched by shape, so no product name lives in the code.
+const FIELD = /^(Ticket|Action|\w+ run|PR\(s\)|Branch|Tasks completed|Reason)\s*:\s*(.*)$/i;
 
 /** One Agent run bot comment as a timeline step (null if it isn't one). */
 export function parseAgentRunComment(c: IssueComment): AgentRunEvent | null {
@@ -120,7 +121,7 @@ export function parseAgentRunComment(c: IssueComment): AgentRunEvent | null {
         if (field) {
           const [, name, value] = field;
           afterPrs = /^PR/i.test(name);
-          if (/^Agent run/i.test(name)) ev.runUrl ??= line.links.find((l) => /runs\/\d+/.test(l.href))?.href;
+          if (/^\w+ run$/i.test(name)) ev.runUrl ??= line.links.find((l) => /runs\/\d+/.test(l.href))?.href;
           else if (/^Branch/i.test(name)) ev.branch = value.replace(/`/g, "").trim();
           else if (/^Tasks/i.test(name)) ev.tasks = value.trim();
           else if (/^Reason/i.test(name)) ev.reason = value.trim();

@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import App from "../../App";
+import { AGENT_RUNS_KEY } from "../../lib/preferences";
 import { createWrapper, fetchMock } from "../../test/utils";
 
 /** Make /api/settings report an unconfigured connection; everything else keeps the default mock. */
@@ -64,7 +65,19 @@ describe("Feature: API-token-only connection (no OAuth login)", () => {
       render(<App />, { wrapper: createWrapper() });
       expect(await screen.findByText("Jira Connection")).toBeInTheDocument();
       expect(screen.queryByText(/OAuth/)).not.toBeInTheDocument();
-      expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+      // the only switch is the agent-runs preference, no auth toggles
+      expect(screen.getAllByRole("switch").map((s) => s.getAttribute("aria-label"))).toEqual(["Show agent runs"]);
+    });
+
+    it("Given agent runs are off by default, when the switch is turned on, then it is saved on this device", async () => {
+      const user = userEvent.setup();
+      localStorage.setItem("jira-ui-view", JSON.stringify("settings"));
+      render(<App />, { wrapper: createWrapper() });
+      const toggle = await screen.findByRole("switch", { name: "Show agent runs" });
+      expect(toggle).not.toBeChecked();
+      await user.click(toggle);
+      expect(toggle).toBeChecked();
+      expect(localStorage.getItem(AGENT_RUNS_KEY)).toBe("true");
     });
   });
 });

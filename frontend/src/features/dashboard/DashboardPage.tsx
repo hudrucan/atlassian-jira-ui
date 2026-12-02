@@ -12,6 +12,7 @@ import { ActorAvatar, describe, fetchNotificationPage } from "../notifications/N
 import { isRead, useReadState } from "../notifications/readState";
 import { AgentRunChip, DueChip, PeopleStack, SinceChip, agentRunStages, useActivity } from "../issue/IssueContext";
 import type { AgentRunStage, Person } from "../issue/IssueContext";
+import { useAgentRunsEnabled } from "../../lib/preferences";
 
 /* ── Home: My work ──
  * What is assigned to me, across every project: a row of counts per workflow step (click one to
@@ -293,7 +294,8 @@ export function DashboardPage({ onSetView, onSelectIssue, onOpenPage }: {
     enabled: false,
   });
   const events = useMemo(() => (feed?.pages ?? []).flatMap((p) => p.events), [feed]);
-  const agentRun = useMemo(() => agentRunStages(events), [events]);
+  const [agentRunsOn] = useAgentRunsEnabled();
+  const agentRun = useMemo(() => (agentRunsOn ? agentRunStages(events) : new Map<string, AgentRunStage>()), [agentRunsOn, events]);
   // When each issue entered its status and who worked on it: fetched after the list shows (it
   // never blocks it), one backend call for all of them.
   const ids = useMemo(() => (data?.issues ?? []).map((i) => i.id), [data]);

@@ -5,7 +5,7 @@ import type { IssueComment } from "../../types";
 import { AgentRunChip, agentRunMeta, agentRunTimeline } from "./IssueContext";
 import type { AgentRunEvent } from "./IssueContext";
 
-/* ── Agent run in the issue panel ──
+/* ── Agent runs in the issue panel (opt-in: Settings → Agent runs) ──
  * The bot's comments, read as a timeline: where the run is now, its PRs and branch, and what QA
  * found (each test, with the reason when it failed). Built from comments the panel already loads.
  * Phones: links are full-width chips and each step's meta sits on its own line.
@@ -163,7 +163,7 @@ export function AgentRunsSection({ comments }: { comments: IssueComment[] }) {
   return (
     <section className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-3" data-testid="agent-run-card">
       <div className="flex items-center gap-2">
-        <span className="text-sm font-medium text-zinc-200">Agent run</span>
+        <span className="text-sm font-medium text-zinc-200">Agent runs</span>
         <AgentRunChip stage={latest.stage} />
         <span className="ml-auto text-xs text-zinc-500">{timeline.length} {timeline.length === 1 ? "step" : "steps"}</span>
       </div>

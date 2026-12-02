@@ -5,7 +5,7 @@ import type { AdfNode, IssueComment } from "../../types";
 import { AgentRunsSection } from "./AgentRunsSection";
 import { agentRunTimeline } from "./IssueContext";
 
-/* Shapes follow the Agent run bot's real comments: a heading, "Label: value" lines split by hard
+/* Shapes follow the automation bot's comments: a heading, "Label: value" lines split by hard
  * breaks, a PR list under "PR(s):", and a test list with ✅/❌ and a failure reason. */
 
 const t = (text: string, href?: string): AdfNode => (href ? { type: "text", text, marks: [{ type: "link", attrs: { href } }] } : { type: "text", text });
@@ -18,7 +18,7 @@ const RUN = "https://agents.example/runs/500";
 function comment(id: string, created: string, ...content: AdfNode[]): IssueComment {
   return {
     id, created, updated: null, updateAuthor: null, visibility: null, jsdPublic: true, parentId: null,
-    author: { accountId: "bot", displayName: "Agent run Bot", avatarUrl: "" },
+    author: { accountId: "bot", displayName: "Automation Bot", avatarUrl: "" },
     bodyAdf: { type: "doc", content },
   };
 }
@@ -28,7 +28,7 @@ const implemented = (id: string, created: string) => comment(id, created,
   para(t("Ticket: "), t("BAH-1", "https://x/browse/BAH-1"), br, t("Action: automated implementation"), br, t("Agent run: "), t("Run #500", RUN), br, t("PR(s): ")),
   list([t("PR #1234 (frontend)", "https://github.com/acme/frontend/pull/1234")]),
   para(t("Branch: agent/bah-1/run-500/t1"), br, t("Tasks completed: T1")),
-  para(t("Implemented automatically by Claude Code — agentRun")),
+  para(t("Implemented automatically by Claude Code — automation")),
 );
 
 const qaException = comment("q1", "2026-11-30T18:39:26.000+1000",
@@ -44,10 +44,10 @@ const comments = [
   implemented("i1", "2026-11-30T16:02:00.000+1000"),
   implemented("i2", "2026-11-30T18:38:00.000+1000"),
   qaException,
-  comment("x", "2026-11-30T19:00:00.000+1000", para(t("A human comment, not Agent run"))),
+  comment("x", "2026-11-30T19:00:00.000+1000", para(t("A human comment, not the bot"))),
 ];
 
-describe("Feature: Agent run timeline from the bot's comments", () => {
+describe("Feature: Agent runs timeline from the bot's comments", () => {
   it("Given the bot's reports, then they become steps, newest first, with repeats folded and details parsed", () => {
     const [qa, impl] = agentRunTimeline(comments);
     expect(agentRunTimeline(comments)).toHaveLength(2); // the human comment is ignored, the two identical reports fold
@@ -96,7 +96,7 @@ describe("Feature: Agent run timeline from the bot's comments", () => {
     expect(within(step).getByTitle("Copy branch name")).toBeInTheDocument();
   });
 
-  it("Given no Agent run comments, then nothing is shown", () => {
+  it("Given no agent-run comments, then nothing is shown", () => {
     const { container } = render(<AgentRunsSection comments={[comment("x", "2026-11-30T19:00:00.000+1000", para(t("hello")))]} />);
     expect(container).toBeEmptyDOMElement();
   });
