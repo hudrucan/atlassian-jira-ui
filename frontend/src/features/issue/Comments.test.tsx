@@ -23,6 +23,17 @@ describe("Feature: Issue comments", () => {
     });
   });
 
+  describe("Scenario: Copy a comment's link", () => {
+    it("Given a comment, when Copy link is clicked, then its Jira link (focused on that comment) is copied", async () => {
+      const { user, panel } = await openIssuePanel(); // user-event provides the clipboard
+      const [first] = await within(panel).findAllByTestId("comment");
+      await waitFor(() => expect(within(first).getByLabelText("Copy link to comment")).toBeInTheDocument());
+      await user.click(within(first).getByLabelText("Copy link to comment"));
+      expect(await navigator.clipboard.readText()).toMatch(/^https:\/\/test\.atlassian\.net\/browse\/PROJ-1\?focusedCommentId=\w+$/);
+      expect(within(first).getByLabelText("Link copied")).toBeInTheDocument();
+    });
+  });
+
   describe("Scenario: Long comments fold like the description", () => {
     it("Given a very tall comment, then it is clamped behind Show more, and a short one is not", async () => {
       // jsdom has no layout: the first comment's body is tall, the rest are short.
