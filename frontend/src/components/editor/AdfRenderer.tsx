@@ -71,7 +71,7 @@ export function AdfRenderer({ node }: { node: AdfNode }) {
       for (const mark of node.marks) {
         if (mark.type === "strong") element = <strong>{element}</strong>;
         else if (mark.type === "em") element = <em>{element}</em>;
-        else if (mark.type === "code") element = <code className="rounded bg-zinc-800 px-1 py-0.5 text-sm font-mono text-pink-400">{element}</code>;
+        else if (mark.type === "code") element = <code className="rounded border border-amber-200 bg-amber-100 px-1 py-px font-mono text-[0.9em] text-amber-800 dark:border-amber-500/25 dark:bg-amber-500/12 dark:text-amber-300">{element}</code>;
         else if (mark.type === "link" && safeHref(mark.attrs?.href)) {
           element = <AdfLink href={safeHref(mark.attrs?.href)!}>{element}</AdfLink>;
         }
