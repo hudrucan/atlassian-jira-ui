@@ -13,6 +13,7 @@ import { isRead, useReadState } from "../notifications/readState";
 import { AgentRunChip, DueChip, PeopleStack, SinceChip, agentRunStages, useActivity } from "../issue/IssueContext";
 import type { AgentRunStage, Person } from "../issue/IssueContext";
 import { useAgentRunsEnabled } from "../../lib/preferences";
+import { WorkOverview } from "./WorkOverview";
 
 /* ── Home: My work ──
  * What is assigned to me, across every project: a row of counts per workflow step (click one to
@@ -23,6 +24,8 @@ import { useAgentRunsEnabled } from "../../lib/preferences";
  */
 
 export const DONE_DAYS = 7;
+/** Done work is fetched this far back so this week can be compared with last week. */
+const DONE_FETCH_DAYS = DONE_DAYS * 2;
 /** Work nobody has touched for this long is stale and left off Home (it's still in the List). */
 export const STALE_DAYS = 90;
 const MAX_ISSUES = 100;
@@ -53,15 +56,6 @@ export function stepOf(issue: Issue): Step {
   return rank <= 1 ? "doing" : rank <= 3 ? "review" : rank === 4 ? "signoff" : "release";
 }
 
-// A small dot tells the steps apart (no coloured borders).
-const STEPS: { id: Step; label: string; short?: string; dot: string }[] = [
-  { id: "doing", label: "Doing", dot: "bg-blue-500" },
-  { id: "review", label: "Review", dot: "bg-purple-500" },
-  { id: "signoff", label: "Sign-off", dot: "bg-amber-500" },
-  { id: "release", label: "Release", dot: "bg-teal-500" },
-  { id: "todo", label: "To do", dot: "bg-zinc-500" },
-  { id: "done", label: "Done this week", short: "Done", dot: "bg-green-500" },
-];
 
 interface RowExtras {
   agentRun?: AgentRunStage;
@@ -130,35 +124,6 @@ function Section({ title, count, action, children, testId }: { title: string; co
       </div>
       {children}
     </section>
-  );
-}
-
-function StepCards({ counts, active, onPick }: { counts: Record<Step, number>; active: Step | null; onPick: (s: Step | null) => void }) {
-  return (
-    <div className="grid grid-cols-3 gap-2 sm:gap-3 lg:grid-cols-6" role="group" aria-label="Work by step">
-      {STEPS.map((s) => {
-        const on = active === s.id;
-        return (
-          <button
-            key={s.id}
-            onClick={() => onPick(on ? null : s.id)}
-            aria-pressed={on}
-            className={`rounded-lg border px-3 py-2.5 text-left transition-colors cursor-pointer sm:px-4 sm:py-3 ${
-              on ? "border-blue-500 bg-blue-600/10" : "border-zinc-700 bg-zinc-900/60 hover:border-zinc-600 hover:bg-zinc-800/60"
-            }`}
-            data-testid={`step-${s.id}`}
-          >
-            <span className="flex min-w-0 items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-              <span className={`h-2 w-2 shrink-0 rounded-full ${s.dot}`} aria-hidden="true" />
-              <span className="truncate">
-                {s.short ? <><span className="sm:hidden">{s.short}</span><span className="hidden sm:inline">{s.label}</span></> : s.label}
-              </span>
-            </span>
-            <span className="mt-0.5 block text-2xl font-semibold tabular-nums text-zinc-100">{counts[s.id]}</span>
-          </button>
-        );
-      })}
-    </div>
   );
 }
 
@@ -266,7 +231,7 @@ export function DashboardPage({ onSetView, onSelectIssue, onOpenPage }: {
     queryKey: ["my-work"],
     queryFn: async () => {
       const params = new URLSearchParams({
-        assignee: "me", done_days: String(DONE_DAYS), updated_days: String(STALE_DAYS),
+        assignee: "me", done_days: String(DONE_FETCH_DAYS), updated_days: String(STALE_DAYS),
         max_results: String(MAX_ISSUES), sort_by: "updated", sort_order: "DESC",
       });
       const res = await fetch(`${API}/api/issues?${params}`);
@@ -298,8 +263,16 @@ export function DashboardPage({ onSetView, onSelectIssue, onOpenPage }: {
   const agentRun = useMemo(() => (agentRunsOn ? agentRunStages(events) : new Map<string, AgentRunStage>()), [agentRunsOn, events]);
   // When each issue entered its status and who worked on it: fetched after the list shows (it
   // never blocks it), one backend call for all of them.
-  const ids = useMemo(() => (data?.issues ?? []).map((i) => i.id), [data]);
+  // Done work from the week before only feeds the comparison; everything else shows this week's.
+  const { issues: current, doneLastWeek } = useMemo(() => {
+    const cutoff = Date.now() - DONE_DAYS * 86_400_000;
+    const all = data?.issues ?? [];
+    const old = (i: Issue) => (i.status?.category || "new") === "done" && Date.parse(i.statusChangedAt || i.updated) < cutoff;
+    return { issues: all.filter((i) => !old(i)), doneLastWeek: all.filter(old).length };
+  }, [data]);
+  const ids = useMemo(() => current.map((i) => i.id), [current]);
   const { data: activity } = useActivity(ids);
+  const sinceById = useMemo(() => Object.fromEntries(Object.entries(activity ?? {}).map(([id, a]) => [id, a?.since])), [activity]);
   const extras = (i: Issue): RowExtras => ({ agentRun: agentRun.get(i.key), since: activity?.[i.id]?.since, people: activity?.[i.id]?.people });
   const [focus, setFocus] = useState<Step | null>(null);
   const [showDone, setShowDone] = useState(false);
@@ -308,7 +281,7 @@ export function DashboardPage({ onSetView, onSelectIssue, onOpenPage }: {
   const { counts, inProgress, toDo, done } = useMemo(() => {
     const order = new Map((priorities ?? []).map((p, i) => [p.name, i]));
     const rank = (name?: string) => (name && order.has(name) ? order.get(name)! : order.size);
-    const issues = data?.issues ?? [];
+    const issues = current;
     const c = { doing: 0, review: 0, signoff: 0, release: 0, todo: 0, done: 0 } as Record<Step, number>;
     for (const i of issues) c[stepOf(i)]++;
     const visible = focus ? issues.filter((i) => stepOf(i) === focus) : issues;
@@ -319,7 +292,7 @@ export function DashboardPage({ onSetView, onSelectIssue, onOpenPage }: {
       toDo: groupByStatus(cat("new"), rank),
       done: cat("done").sort((a, b) => Date.parse(b.updated) - Date.parse(a.updated)),
     };
-  }, [data, priorities, focus]);
+  }, [current, priorities, focus]);
   const inProgressCount = inProgress.reduce((n, g) => n + g.issues.length, 0);
   const toDoCount = toDo.reduce((n, g) => n + g.issues.length, 0);
   const total = Object.values(counts).reduce((a, b) => a + b, 0);
@@ -365,7 +338,18 @@ export function DashboardPage({ onSetView, onSelectIssue, onOpenPage }: {
         </p>
       </div>
 
-      {data && <StepCards counts={counts} active={focus} onPick={setFocus} />}
+      {data && (
+        <WorkOverview
+          issues={current}
+          stepOf={stepOf}
+          since={sinceById}
+          activityLoaded={!!activity}
+          doneLastWeek={doneLastWeek}
+          active={focus}
+          onPick={setFocus}
+          onSelectIssue={onSelectIssue}
+        />
+      )}
 
       <NeedsYou events={events} onSelectIssue={onSelectIssue} onOpenPage={onOpenPage} />
 

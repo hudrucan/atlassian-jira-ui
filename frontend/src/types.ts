@@ -20,6 +20,8 @@ export interface Issue {
   updated: string;
   /** yyyy-mm-dd, when set in Jira. */
   dueDate?: string | null;
+  /** When it entered its status category (for done work: when it was finished). */
+  statusChangedAt?: string | null;
 }
 
 export interface TimeTracking {

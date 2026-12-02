@@ -72,6 +72,8 @@ def _format_issue(issue: dict) -> dict:
         "created": fields.get("created"),
         "updated": fields.get("updated"),
         "dueDate": fields.get("duedate"),
+        # When it entered its status category (for done work: when it was finished).
+        "statusChangedAt": fields.get("statuscategorychangedate"),
     }
 
 
@@ -193,7 +195,7 @@ async def list_issues(
     jql += f" ORDER BY {jql_field} {order}"
 
     # No description: lists never show it, and its ADF is most of the payload (~25KB per issue).
-    fields = "summary,status,priority,issuetype,assignee,reporter,project,labels,created,updated,duedate"
+    fields = "summary,status,priority,issuetype,assignee,reporter,project,labels,created,updated,duedate,statuscategorychangedate"
     data = await authed_jira_request(
         request,
         "GET",

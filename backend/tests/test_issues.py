@@ -19,6 +19,7 @@ MOCK_ISSUES_RESPONSE = {
                 "labels": ["bug"],
                 "updated": "2026-03-11T10:00:00.000+0000",
                 "duedate": "2026-04-01",
+                "statuscategorychangedate": "2026-03-09T08:00:00.000+0000",
             },
         },
     ],
@@ -66,6 +67,8 @@ async def test_list_issues_returns_mapped_data(client):
     assert issue["summary"] == "Fix login page"
     assert issue["status"]["name"] == "In Progress"
     assert issue["assignee"]["displayName"] == "Alice"
+    assert issue["statusChangedAt"] == "2026-03-09T08:00:00.000+0000"  # when it entered its status category
+    assert "statuscategorychangedate" in mock.call_args.kwargs["params"]["fields"]
 
 
 @pytest.mark.asyncio

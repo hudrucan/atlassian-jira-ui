@@ -14,6 +14,7 @@ function myIssues() {
     assignee: { accountId: "me", displayName: "Me", avatarUrl: "" }, type: { id: "1", name: type, iconUrl: "" },
     updated: new Date(Date.now() - updatedHoursAgo * 3_600_000).toISOString(),
     dueDate: null as string | null,
+    statusChangedAt: null as string | null,
   });
   return [
     issue("BAH-1", "Ready for sign-off", "indeterminate", "Medium", 1),
@@ -45,16 +46,46 @@ async function openHome() {
 }
 
 describe("Feature: Home is my work", () => {
-  it("Given issues assigned to me, then Home asks Jira once for my open work plus this week's finished", async () => {
+  it("Given issues assigned to me, then Home asks Jira once for my open work plus the last two weeks of finished work", async () => {
     mockMyWork();
     await openHome();
     await screen.findByTestId("my-work-in-progress");
     const calls = fetchCalls().map(([u]) => String(u)).filter((u) => u.includes("done_days="));
     expect(calls).toHaveLength(1);
     expect(calls[0]).toContain("assignee=me");
-    expect(calls[0]).toContain("done_days=7");
+    expect(calls[0]).toContain("done_days=14"); // this week shown, last week for the comparison
     expect(calls[0]).toContain("updated_days=90"); // stale work stays off Home
     expect(calls[0]).not.toContain("project=");
+  });
+
+  it("Given how long work has sat and its due dates, then the overview shows the flow, what's stuck, waiting and due, and done vs last week", async () => {
+    const user = userEvent.setup();
+    const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+    const isoDay = (offset: number) => { const d = new Date(); d.setDate(d.getDate() + offset); return d.toLocaleDateString("en-CA"); };
+    const issues = myIssues();
+    issues[1].dueDate = isoDay(-1); // BAH-2 (In Progress): overdue
+    issues[4].statusChangedAt = ago(0); // BAH-5 done today
+    const lastWeek = { ...issues[4], id: "BAH-6", key: "BAH-6", statusChangedAt: ago(10) }; // done last week
+    mockMyWork([...issues, lastWeek], { activity: {
+      "BAH-1": { since: ago(4), people: [] }, // Sign-off 4d → waiting on others
+      "BAH-2": { since: ago(9), people: [] }, // Doing 9d → stuck with you
+    } });
+    await openHome();
+
+    const stuck = await screen.findByTestId("card-stuck");
+    await waitFor(() => expect(stuck).toHaveTextContent("BAH-2"));
+    const flow = screen.getByTestId("flow");
+    expect(within(flow).getByTestId("flow-doing")).toHaveAttribute("aria-label", expect.stringMatching(/^Doing: 1 \(50%\), oldest 9 days$/));
+    expect(within(flow).getByTestId("step-doing")).toHaveTextContent("oldest 9d");
+    expect(stuck).toHaveTextContent("Doing 9d");
+    expect(screen.getByTestId("card-waiting")).toHaveTextContent("Sign-off 4d");
+    expect(screen.getByTestId("card-due")).toHaveTextContent("overdue 1d");
+    // last week's done work only feeds the comparison
+    expect(screen.getByTestId("card-done")).toHaveTextContent("Same as last week");
+    expect(screen.getByTestId("step-done")).toHaveTextContent("Done this week1");
+
+    await user.click(within(stuck).getByRole("button", { name: /BAH-2/ }));
+    expect(await screen.findByRole("dialog", { name: /Issue detail/ })).toBeInTheDocument();
   });
 
   it("Given work in different steps, then In progress lists the earlier step first and To do the most urgent first", async () => {
